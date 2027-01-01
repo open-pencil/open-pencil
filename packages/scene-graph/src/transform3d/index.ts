@@ -10,6 +10,22 @@ export type {
   TransformOrigin,
   TransformOriginAxis
 } from './types'
+export {
+  drawnPlace,
+  getDrawnWorldMatrix,
+  isDrawnTilted,
+  isTilted,
+  layerTilt,
+  pointOnDrawnLayer
+} from './drawn'
+export type { DrawnPlace, LayerTilt } from './drawn'
+export {
+  inFrontOfViewer,
+  isAffine,
+  projectedPoint,
+  projectedPolygon,
+  stretchAt
+} from './projection'
 export { scaledMatrix, scaledScene3d, scaledTransform3d, scaledTransformOrigin } from './scale'
 
 /** The perspective of a container that has none. */

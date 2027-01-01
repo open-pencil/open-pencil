@@ -1,10 +1,11 @@
 import type { Canvas, SkPicture } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import { getDrawnWorldMatrix } from '@open-pencil/scene-graph/transform3d'
 
 import { recordWorldPicture, withWorldViewport } from '#core/canvas/renderer/picture'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { isTranslation } from '#core/canvas/renderer/visual-bounds'
 import { clipNodeShape, withNodeOutline } from '#core/canvas/shapes'
 
 import type { RenderChunk } from './index'
@@ -20,8 +21,7 @@ export interface RecordedRenderChunk {
  * one clips under its matrix and restores it.
  */
 export function clipAncestor(r: SkiaRenderer, canvas: Canvas, node: SceneNode, world: Mat3): void {
-  const translated = world[0] === 1 && world[1] === 0 && world[3] === 0 && world[4] === 1
-  if (translated) {
+  if (isTranslation(world)) {
     const tx = world[2]
     const ty = world[5]
     const clipped = withNodeOutline(r, node, (outline) => {
@@ -58,6 +58,7 @@ function drawChunkContent(
   graph: SceneGraph,
   chunk: RenderChunk
 ): void {
+  if (chunk.context.hidden) return
   canvas.save()
   const { clipRect } = chunk.context
   if (clipRect) {
@@ -69,7 +70,7 @@ function drawChunkContent(
   }
   for (const ancestorId of chunk.context.ancestorClipIds) {
     const ancestor = graph.getNode(ancestorId)
-    if (ancestor) clipAncestor(r, canvas, ancestor, getWorldMatrix(ancestor, graph))
+    if (ancestor) clipAncestor(r, canvas, ancestor, getDrawnWorldMatrix(ancestor, graph))
   }
   canvas.concat(chunk.context.parentTransform)
   if (chunk.kind === 'self') r.renderNodeSelf(canvas, graph, chunk.nodeId)

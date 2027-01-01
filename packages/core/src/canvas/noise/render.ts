@@ -1,7 +1,7 @@
 import type { Canvas, Image, Shader } from '@open-pencil/canvaskit'
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { getDrawnWorldMatrix, isAffine } from '@open-pencil/scene-graph/transform3d'
 
 import { compiledBlender, compiledProgram, fillWithShader } from '#core/canvas/renderer/shaders'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -61,9 +61,10 @@ function drawNoises(
   noises: readonly Effect[]
 ): void {
   const output = r.images.supersampledOutput
-  const layerToOutput = output
-    ? Matrix.multiply(output.outputFromWorld, getWorldMatrix(node, graph))
-    : null
+  const world = output ? getDrawnWorldMatrix(node, graph) : null
+  // The shader steps by whole output pixels in straight lines, which perspective bends.
+  const layerToOutput =
+    output && world && isAffine(world) ? Matrix.multiply(output.outputFromWorld, world) : null
   const program = compiledProgram(r.ck, r.shaders, NOISE_GRAIN)
   const paint = r.auxFill
   paint.setBlender(compiledBlender(r.ck, r.shaders, NOISE_COVERAGE))

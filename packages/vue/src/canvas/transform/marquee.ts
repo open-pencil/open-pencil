@@ -1,6 +1,7 @@
 import { canvasRootId, type Editor } from '@open-pencil/core'
-import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
+import { transformedRectBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { getDrawnWorldMatrix } from '@open-pencil/scene-graph/transform3d'
 
 import { isPastPointerDragThreshold } from '#vue/shared/input/drag-threshold'
 import { marqueeRect } from '#vue/shared/input/marquee'
@@ -22,14 +23,17 @@ function encloses(outer: Rect, inner: Rect) {
 export function handleMarqueeMove(editor: Editor, d: DragMarquee, cx: number, cy: number) {
   const marquee = marqueeRect(d, cx, cy)
 
-  // Layers are compared by their canvas bounds, so rotated layers and containers match what is drawn.
+  // Layers are compared by their canvas bounds, so turned and tilted layers match what is drawn.
   const scopeId = d.containerId ?? editor.state.enteredContainerId
   const hits: string[] = []
   for (const node of editor.graph.getChildren(
     scopeId ?? canvasRootId(editor.graph, editor.state)
   )) {
     if (!node.visible || node.locked) continue
-    const bounds = getAxisAlignedWorldBounds(node, editor.graph)
+    const box = { x: 0, y: 0, width: node.width, height: node.height }
+    const bounds = visualBoundsToRect(
+      transformedRectBounds(getDrawnWorldMatrix(node, editor.graph), box)
+    )
     // As in Figma, on the page a frame or section holding layers needs to be fully enclosed.
     const enclose = !scopeId && editor.graph.isOpenContainer(node.id)
     if (enclose ? encloses(marquee, bounds) : intersects(marquee, bounds)) hits.push(node.id)

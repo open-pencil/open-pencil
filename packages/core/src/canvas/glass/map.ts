@@ -1,5 +1,6 @@
 import type { Canvas, Image, Paint, Shader } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { stretchAt } from '@open-pencil/scene-graph/transform3d'
 
 import { ResourceCache } from '#core/cache/resource'
 import { documentImageInfo } from '#core/canvas/renderer/colors'
@@ -57,9 +58,9 @@ function segmentsHash(segments: Float32Array): string {
   return `${segments.length}:${(hash >>> 0).toString(36)}`
 }
 
-/** How many device pixels a layer unit spans under the canvas's transform. */
-function deviceScale(canvas: Canvas): number {
-  const m = canvas.getTotalMatrix()
+/** How many device pixels a layer unit spans under the canvas's transform, at the layer's centre. */
+function deviceScale(canvas: Canvas, node: SceneNode): number {
+  const m = stretchAt(canvas.getTotalMatrix(), { x: node.width / 2, y: node.height / 2 })
   return Math.max(Math.hypot(m[0], m[3]), Math.hypot(m[1], m[4]))
 }
 
@@ -80,7 +81,7 @@ export function glassGeometryMap(
   const width = node.width + 2 * MAP_MARGIN
   const height = node.height + 2 * MAP_MARGIN
   // A power of two at or above the device scale, so a zoom keeps its map until the next step.
-  const step = 2 ** Math.ceil(Math.log2(Math.max(deviceScale(canvas), 1 / 64)))
+  const step = 2 ** Math.ceil(Math.log2(Math.max(deviceScale(canvas, node), 1 / 64)))
   const scale = Math.min(step, MAX_MAP_SIDE / Math.max(width, height))
   const key = `${r.documentColorSpace}:${node.id}:${node.width}x${node.height}:${depth}:${scale}:${segmentsHash(outline.segments)}`
   const cached = r.glassMaps.get(key)

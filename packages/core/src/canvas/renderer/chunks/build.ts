@@ -8,6 +8,7 @@ import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
+import { isDrawnTilted, layerTilt } from '@open-pencil/scene-graph/transform3d'
 
 import {
   backdropReach,
@@ -29,6 +30,8 @@ export interface RenderChunkContext {
   clipRect: VisualBounds | null
   /** Clipping ancestors that are rotated, flipped, scaled, or rounded, clipped under their matrix. */
   ancestorClipIds: string[]
+  /** Whether a layer holding the chunk is seen edge-on or from a hidden back, so it draws nothing. */
+  hidden: boolean
 }
 
 export interface RenderChunk {
@@ -171,11 +174,11 @@ export function indexableChunkBounds(
   node: SceneNode,
   kind: RenderChunkKind
 ): VisualBounds | null {
-  if (kind === 'subtree') {
-    return subtreeBounds(graph, node.id)
-  }
-  const bounds = worldNodeVisualBounds(graph, node)
-  return isFiniteVisualBounds(bounds) ? bounds : null
+  const bounds =
+    kind === 'subtree' ? subtreeBounds(graph, node.id) : worldNodeVisualBounds(graph, node)
+  if (bounds && isFiniteVisualBounds(bounds)) return bounds
+  // A layer wholly behind the viewer keeps its chunk, so the edit that brings it back draws it.
+  return node.visible && isDrawnTilted(graph, node) ? { minX: 0, minY: 0, maxX: 0, maxY: 0 } : null
 }
 
 /** One walk from the root composes the parent's transform and gathers the clips on the way. */
@@ -189,8 +192,14 @@ export function chunkContext(graph: SceneGraph, node: SceneNode): RenderChunkCon
   let matrix = Matrix.identity()
   let clipRect: VisualBounds | null = null
   const ancestorClipIds: string[] = []
+  let hidden = false
   for (let index = chain.length - 1; index >= 0; index--) {
     const ancestor = chain[index]
+    const tilt = layerTilt(graph, ancestor)
+    if (tilt) {
+      matrix = Matrix.multiply(matrix, tilt.matrix)
+      hidden ||= !tilt.shows
+    }
     matrix = Matrix.multiply(matrix, getNodeLocalMatrix(ancestor))
     if (!clipsChildren(ancestor)) continue
     if (isTranslation(matrix) && !nodeHasRadius(ancestor) && !nodeHasSmoothCorners(ancestor)) {
@@ -212,7 +221,7 @@ export function chunkContext(graph: SceneGraph, node: SceneNode): RenderChunkCon
       ancestorClipIds.push(ancestor.id)
     }
   }
-  return { parentTransform: matrix, clipRect, ancestorClipIds }
+  return { parentTransform: matrix, clipRect, ancestorClipIds, hidden }
 }
 
 export function countDescendants(graph: SceneGraph, nodeIds: string[]) {

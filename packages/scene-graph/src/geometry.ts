@@ -5,6 +5,7 @@ import { isVisibleNonZeroPaint } from './paints/shows'
 import { miterRatio } from './paths/miters'
 import type { Rect, Vector } from './primitives'
 import { textLengthPixels } from './text/lengths'
+import { isAffine, projectedPolygon } from './transform3d/projection'
 import type {
   ArcData,
   Effect,
@@ -129,10 +130,24 @@ export function pointBounds(points: Iterable<Vector>): VisualBounds | null {
   return bounds.minX === Infinity ? null : bounds
 }
 
-/** The axis-aligned box around `rect` once `matrix` maps it, so rotation and skew count. */
+/**
+ * The axis-aligned box around `rect` once `matrix` maps it, so rotation and skew count. Under
+ * perspective it holds the part in front of the viewer, and has no finite edges when none is.
+ */
 export function transformedRectBounds(matrix: Mat3, rect: Rect): VisualBounds {
   const right = rect.x + rect.width
   const bottom = rect.y + rect.height
+  if (!isAffine(matrix)) {
+    const seen = createBoundsAccumulator()
+    const box = [
+      { x: rect.x, y: rect.y },
+      { x: right, y: rect.y },
+      { x: right, y: bottom },
+      { x: rect.x, y: bottom }
+    ]
+    for (const { x, y } of projectedPolygon(matrix, box)) includePoint(seen, x, y)
+    return seen
+  }
   const corners = Matrix.mapPoints(matrix, [
     rect.x,
     rect.y,

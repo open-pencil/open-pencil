@@ -6,6 +6,8 @@ import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { isTilted, layerTilt, type LayerTilt } from '@open-pencil/scene-graph/transform3d'
 
 import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
 import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-bounds'
@@ -124,6 +126,36 @@ function worldMatrixIn(
 }
 
 /**
+ * How a layer's 3D transform changes where it is drawn, over where a timeline or a turn being
+ * previewed has it; null for a layer without one.
+ */
+function drawnTilt(graph: SceneGraph, node: SceneNode, overlays: RenderOverlays): LayerTilt | null {
+  if (!isTilted(node)) return null
+  const projected = projectedNode(node, overlays.rotationPreview)
+  const motion = layerMotionMatrix(node, overlays)
+  if (!motion) return layerTilt(graph, projected)
+  const corner = Matrix.translated(projected.x, projected.y)
+  const orientation = nodeOrientationMatrix(projected)
+  return layerTilt(graph, projected, Matrix.multiply(corner, motion, orientation))
+}
+
+/** The frame a tilted layer is placed in: its parent's, tilted with it, which all it draws follows. */
+function tiltedFrame(
+  tilt: LayerTilt | null,
+  frame: Mat3 | null,
+  parentAbsX: number,
+  parentAbsY: number
+): Mat3 | null {
+  if (!tilt) return frame
+  return Matrix.multiply(frame ?? Matrix.translated(parentAbsX, parentAbsY), tilt.matrix)
+}
+
+/** A frame moved as far as a presentation or a playing timeline moves the layer in it. */
+function movedFrame(frame: Mat3 | null, { x, y }: Vector): Mat3 | null {
+  return frame && (x !== 0 || y !== 0) ? Matrix.multiply(frame, Matrix.translated(x, y)) : frame
+}
+
+/**
  * Whether nothing a node and its subtree draw reaches the viewport: their rendered bounds
  * (`RenderedBoundsCache`), strokes, shadows, and blurs included, placed where the node lands.
  * Text set on a path draws its glyphs along the path, which those bounds do not follow.
@@ -189,11 +221,15 @@ function renderMaskNodeContent(
   overlays: RenderOverlays,
   absX: number,
   absY: number,
-  frame: Mat3 | null
+  parentFrame: Mat3 | null
 ): void {
   // A mask whose fonts are still prepared masks nothing in yet, so what it masks stays hidden too.
   if (fontManager.isNodeBlocked(graph, node.id)) return
+  const tilt = drawnTilt(graph, node, overlays)
+  if (tilt && !tilt.shows) return
+  const frame = tiltedFrame(tilt, parentFrame, absX, absY)
   canvas.save()
+  if (tilt) canvas.concat(tilt.matrix)
   canvas.translate(node.x, node.y)
   // As in Figma, a mask's opacity and layer blur reach what it masks; its blend mode does not.
   const opacity = applyLayerMotion(canvas, node, overlays) // as a presentation moves and fades it
@@ -317,7 +353,10 @@ export function renderNodeSelf(
   ) {
     return
   }
+  const tilt = drawnTilt(graph, node, overlays)
+  if (tilt && !tilt.shows) return
   canvas.save()
+  if (tilt) canvas.concat(tilt.matrix)
   canvas.translate(node.x, node.y)
   applyNodeTransforms(canvas, node, overlays)
   renderNodeContent(r, canvas, graph, node, overlays)
@@ -406,7 +445,7 @@ function drawsNode(graph: SceneGraph, node: SceneNode, overlays: RenderOverlays)
 }
 
 /**
- * Draws a layer and its subtree. `frame` is the world matrix of the nearest transformed ancestor,
+ * Draws a layer and its subtree. `parentFrame` is the world matrix of the nearest transformed ancestor,
  * or null when `parentAbsX`/`parentAbsY` place the layer; a chunk recorded in world space passes
  * its parent's transform.
  */
@@ -418,7 +457,7 @@ export function renderNode(
   overlays: RenderOverlays,
   parentAbsX = 0,
   parentAbsY = 0,
-  frame: Mat3 | null = null
+  parentFrame: Mat3 | null = null
 ): void {
   const found = graph.getNode(nodeId)
   if (!found || !drawsNode(graph, found, overlays)) return
@@ -427,6 +466,9 @@ export function renderNode(
     stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found,
     overlays
   )
+  const tilt = drawnTilt(graph, node, overlays)
+  if (tilt && !tilt.shows) return
+  const frame = tiltedFrame(tilt, parentFrame, parentAbsX, parentAbsY)
   r.drawCounts.nodes++
   const moved = layerMotionOffset(node, overlays) // culled and placed where a presentation draws it
   const absX = parentAbsX + node.x + moved.x
@@ -437,7 +479,7 @@ export function renderNode(
   if (
     !turnsOrScales(node, overlays) &&
     !holdsMovingLayer(graph, node, overlays) &&
-    isCulled(r, graph, node, absX, absY, frame, overlays.rotationPreview)
+    isCulled(r, graph, node, absX, absY, movedFrame(frame, moved), overlays.rotationPreview)
   ) {
     r.drawCounts.culled++
     return
@@ -445,6 +487,7 @@ export function renderNode(
 
   const entrySaves = canvas.save()
   try {
+    if (tilt) canvas.concat(tilt.matrix)
     canvas.translate(node.x, node.y)
     const opacity = applyLayerMotion(canvas, node, overlays)
     const needsNodeLayer = opacity < 1 || needsIsolatedBlendLayer(node.blendMode)

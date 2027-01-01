@@ -1,6 +1,7 @@
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import { isAffine } from '@open-pencil/scene-graph/transform3d'
 
 import type { ExportSource, ExportTarget } from './state'
 
@@ -69,6 +70,8 @@ export function coveredRasterPixels(
     return Number.POSITIVE_INFINITY
   }
   const matrix = target.canvas.getTotalMatrix()
+  // Perspective enlarges by place, so nothing here can tell what it covers.
+  if (!isAffine(matrix)) return Number.POSITIVE_INFINITY
   const band = stroke ? strokeBand(node, stroke) : { outward: 0, inward: 0 }
   const localArea = stroke
     ? strokeBandArea(node.width, node.height, band)

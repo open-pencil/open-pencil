@@ -3,6 +3,7 @@ import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import type { DrawnPoint } from '@open-pencil/scene-graph/hit-test'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { isTilted } from '@open-pencil/scene-graph/transform3d'
 
 import type { MotionView } from '#core/geometry/motion'
 import { createSceneGeometry } from '#core/geometry/scene'
@@ -31,18 +32,18 @@ function restingAlong(at: number, drawnSize: number, size: number): number {
 export function drawnPoints(graph: SceneGraph, view: MotionView): DrawnPoint {
   const drawn = createSceneGeometry(graph, null, view)
   const moved = new Map<string, boolean>()
-  /** Whether the timeline draws the layer, or a layer holding it, away from where it rests. */
+  /** Whether the timeline or a 3D transform draws the layer, or one holding it, elsewhere. */
   const movedByView = (node: SceneNode): boolean => {
     let known = moved.get(node.id)
     if (known === undefined) {
-      known = graph.closest(node.id, (each) => view.has(each.id)) !== undefined
+      known = graph.closest(node.id, (each) => view.has(each.id) || isTilted(each)) !== undefined
       moved.set(node.id, known)
     }
     return known
   }
   return (node, point) => {
     if (!movedByView(node)) return point
-    const local = drawn.toLocal(node, point)
+    const local = drawn.toDrawnLocal(node, point)
     if (!local) return NOWHERE
     const box = drawn.node(node)
     const resting = {
