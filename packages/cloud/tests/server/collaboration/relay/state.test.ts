@@ -134,27 +134,31 @@ describe('room state', () => {
     const [alice, bob] = [client(), client()]
     alice.document.clientID = 1
     bob.document.clientID = 2
-    const updates: Uint8Array[] = []
-    const write = (writer: typeof alice, received: number[], position: number) => {
-      for (const index of received) Y.applyUpdateV2(writer.document, updates[index])
-      updates.push(writer.edit((text) => text.insert(position, String(updates.length))))
+    const write = (
+      writer: typeof alice,
+      digit: string,
+      received: Uint8Array[],
+      position: number
+    ) => {
+      for (const update of received) Y.applyUpdateV2(writer.document, update)
+      return writer.edit((text) => text.insert(position, digit))
     }
-    write(alice, [], 0)
-    write(alice, [], 0)
-    write(bob, [0], 1)
-    write(bob, [0, 1], 0)
-    write(alice, [2, 3], 0)
-    write(alice, [0, 2, 4], 4)
+    const zero = write(alice, '0', [], 0)
+    const one = write(alice, '1', [], 0)
+    const two = write(bob, '2', [zero], 1)
+    const three = write(bob, '3', [zero, one], 0)
+    const four = write(alice, '4', [two, three], 0)
+    const five = write(alice, '5', [zero, two, four], 4)
 
     const other = new Y.Doc()
     other.getText('other').insert(0, 'long ago '.repeat(400))
-    const update = Y.mergeUpdatesV2([Y.encodeStateAsUpdateV2(other), updates[1], updates[4]])
+    const update = Y.mergeUpdatesV2([Y.encodeStateAsUpdateV2(other), one, four])
     const state = roomStateFromSaved({ format: 'v2', update }, [])
-    state.add(updates[2])
-    state.add(updates[5])
+    state.add(two)
+    state.add(five)
     const peer = new Y.Doc()
-    Y.applyUpdateV2(peer, updates[0])
-    Y.applyUpdateV2(peer, updates[3])
+    Y.applyUpdateV2(peer, zero)
+    Y.applyUpdateV2(peer, three)
     expect(sync(state, peer)).toBe('431052')
   })
 })
