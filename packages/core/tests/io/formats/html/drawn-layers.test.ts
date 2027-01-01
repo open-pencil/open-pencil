@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { squareCommandsBlob } from '#core-tests/helpers/saved-glyphs'
-
 import {
   sceneGraphToDesignDocument,
   sceneNodeToDesignDocument,
@@ -10,6 +8,8 @@ import {
 } from '@open-pencil/dom-css/export'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
+import { expectElement } from '@open-pencil/test-support/dom-css'
+import { rect, rectBlob } from '@open-pencil/test-support/geometry'
 
 import { maskImage, savedTextElement, vectorElement } from '#core/io/formats/html/vectors'
 
@@ -23,11 +23,7 @@ function frameWith(frame: Partial<SceneNode>, children: Partial<SceneNode>[]) {
   for (const child of children)
     graph.createNode('RECTANGLE', parent.id, { width: 40, height: 40, ...child })
   const [element] = sceneNodeToDesignDocument(graph, parent.id, { maskImage }).children
-  if (element?.type !== 'element') throw new Error('Expected an element')
-  return element.children.map((child) => {
-    if (child.type !== 'element') throw new Error('Expected an element')
-    return child
-  })
+  return expectElement(element).children.map(expectElement)
 }
 
 const maskSVG = (element: DesignElement) =>
@@ -114,7 +110,7 @@ describe('text whose font is missing', () => {
       fills: [colorToFill('#FF0000')],
       derivedTextGlyphs: [
         {
-          commandsBlob: squareCommandsBlob(),
+          commandsBlob: rectBlob(rect(0, 0, 1, 1)),
           x: 2,
           y: 22,
           fontSize: 20,
@@ -127,8 +123,7 @@ describe('text whose font is missing', () => {
     const [element] = sceneNodeToDesignDocument(graph, node.id, {
       textElement: savedTextElement
     }).children
-    if (element?.type !== 'element') throw new Error('Expected an element')
-    return element
+    return expectElement(element)
   }
 
   test('draws the outlines its document saved, and still reads as its text', () => {
@@ -146,7 +141,13 @@ describe('text whose font is missing', () => {
     expect(underline('WAVY')).toContain('"polyline"')
   })
 
-  const glyph = { commandsBlob: squareCommandsBlob(), x: 2, y: 21.6, fontSize: 20, advance: 20 }
+  const glyph = {
+    commandsBlob: rectBlob(rect(0, 0, 1, 1)),
+    x: 2,
+    y: 21.6,
+    fontSize: 20,
+    advance: 20
+  }
 
   test('paints overlapping glyphs one over another, as the canvas does', () => {
     const element = savedText({

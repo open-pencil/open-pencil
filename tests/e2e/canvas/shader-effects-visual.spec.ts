@@ -1,5 +1,10 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import {
+  expectCanvas,
+  pageScene,
+  showView,
+  waitForSettledScene
+} from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 import { shaderEffectsDriver } from '#tests/helpers/canvas/shader-effects/driver'
 import type * as ShaderEffectScenes from '#tests/helpers/canvas/shader-effects/scene'
@@ -24,10 +29,7 @@ test('a Shader effect draws its saved frame in place of the layer, its shadow st
   // The shadow falls past the layer's right edge, darker than the white canvas.
   expect(shadow[0]).toBeLessThan(200)
 
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(300, 300)).toMatchSnapshot(
-    'shader-effect-frame.png'
-  )
+  await expectCanvas(editor.canvas, 'shader-effect-frame', { region: { width: 300, height: 300 } })
 })
 
 test('a Shader effect the editor draws on a group shows only where its children are', async () => {
@@ -54,10 +56,7 @@ test('a Shader effect the editor draws on a group shows only where its children 
   expect(gap).toEqual(canvas)
   expect(corner).toEqual(canvas)
 
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(340, 220)).toMatchSnapshot(
-    'shader-effect-group.png'
-  )
+  await expectCanvas(editor.canvas, 'shader-effect-group', { region: { width: 340, height: 220 } })
 })
 
 test('a layer sharing a playing shader’s image stays still, and goes still when it stops', async () => {

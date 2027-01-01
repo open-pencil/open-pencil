@@ -1,11 +1,10 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type BlendMode, type Effect, type Fill } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
-
-import { expectRgbaPixels } from '../helpers'
 
 type RGB = [number, number, number]
 
@@ -20,12 +19,7 @@ const SURFACE_WIDTH = CELL * 16
 const SURFACE_HEIGHT = 32
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(
-  ck,
-  expectDefined(ck.MakeSurface(SURFACE_WIDTH, SURFACE_HEIGHT), 'surface')
-)
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SURFACE_WIDTH, SURFACE_HEIGHT)
 function solid([r, g, b]: RGB, blendMode: BlendMode = 'NORMAL'): Fill {
   return {
     type: 'SOLID',
@@ -71,7 +65,7 @@ function groupBlend(opacity: number): SourceLayer {
   }
 }
 
-function renderScene(build: (graph: SceneGraph, pageId: string) => void): Uint8Array {
+function renderScene(build: (graph: SceneGraph, pageId: string) => void): Pixels {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   build(graph, page.id)
@@ -79,21 +73,7 @@ function renderScene(build: (graph: SceneGraph, pageId: string) => void): Uint8A
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return expectRgbaPixels(
-      image.readPixels(0, 0, {
-        width: SURFACE_WIDTH,
-        height: SURFACE_HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface)
 }
 
 function renderSwatches(swatches: Swatch[], sourceLayer: SourceLayer): RGB[] {
@@ -110,8 +90,8 @@ function renderSwatches(swatches: Swatch[], sourceLayer: SourceLayer): RGB[] {
     })
   })
   return swatches.map((_, index) => {
-    const offset = ((CELL / 2) * SURFACE_WIDTH + index * CELL + CELL / 2) * 4
-    return [pixels[offset], pixels[offset + 1], pixels[offset + 2]]
+    const [red, green, blue] = pixels.at(index * CELL + CELL / 2, CELL / 2)
+    return [red, green, blue]
   })
 }
 
@@ -226,8 +206,8 @@ describe('soft light, as Figma draws it', () => {
         fills: [solid([0, 0, 0])]
       })
     }
-    const group = renderScene(turnedSource('group'))
-    const fill = renderScene(turnedSource('fill'))
+    const group = renderScene(turnedSource('group')).data
+    const fill = renderScene(turnedSource('fill')).data
     const worst = group.reduce(
       (largest, channel, index) => Math.max(largest, Math.abs(channel - fill[index])),
       0
@@ -240,11 +220,6 @@ describe('soft light, as Figma draws it', () => {
     expect(darkestRed).toBeLessThan(80)
   })
 })
-
-function pixelAt(pixels: Uint8Array, x: number, y: number): number[] {
-  const offset = (y * SURFACE_WIDTH + x) * 4
-  return Array.from(pixels.subarray(offset, offset + 4))
-}
 
 interface TranslucentSwatch {
   backdrop: { grey: number; opacity: number } | null
@@ -286,7 +261,7 @@ describe('soft light over a translucent backdrop, as Figma draws it', () => {
       })
     })
     const misses = TRANSLUCENT.map((swatch, index) => {
-      const [grey, , , alpha] = pixelAt(pixels, index * CELL + CELL / 2, CELL / 2)
+      const [grey, , , alpha] = pixels.at(index * CELL + CELL / 2, CELL / 2)
       return { ...swatch, rendered: [grey, alpha] }
     }).filter(({ figma, rendered }) => rendered.some((value, i) => Math.abs(value - figma[i]) > 2))
     expect(misses).toEqual([])
@@ -345,8 +320,8 @@ describe('soft light shadows of overlapping layers, as Figma draws them', () => 
           showShadowBehindNode
         })
       )
-      expect(Math.abs(pixelAt(pixels, 36, 8)[0] - BLACK_OVER_MID_GREY)).toBeLessThanOrEqual(1)
-      expect(pixelAt(pixels, 12, 8)[0]).toBe(128)
+      expect(Math.abs(pixels.at(36, 8)[0] - BLACK_OVER_MID_GREY)).toBeLessThanOrEqual(1)
+      expect(pixels.at(12, 8)[0]).toBe(128)
     })
   }
 
@@ -354,7 +329,7 @@ describe('soft light shadows of overlapping layers, as Figma draws them', () => 
     const pixels = renderScene(
       shadowedOverlap({ ...BLACK_SOFT_LIGHT_SHADOW, type: 'INNER_SHADOW', offset: { x: 6, y: 0 } })
     )
-    expect(Math.abs(pixelAt(pixels, 6, 8)[0] - BLACK_OVER_MID_GREY)).toBeLessThanOrEqual(1)
-    expect(pixelAt(pixels, 16, 8)[0]).toBe(128)
+    expect(Math.abs(pixels.at(6, 8)[0] - BLACK_OVER_MID_GREY)).toBeLessThanOrEqual(1)
+    expect(pixels.at(16, 8)[0]).toBe(128)
   })
 })

@@ -9,10 +9,8 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode, SharedStyleKind } from '@open-pencil/scene-graph'
 import { SHARED_STYLE_FIELDS, sharedStyleRefKey } from '@open-pencil/scene-graph/shared-styles'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { solid } from '@open-pencil/test-support/paints'
 
-const solid = (r: number, g: number, b: number): NodeChange['fillPaints'] => [
-  { type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-]
 const STYLE = { guid: guid(9) }
 
 type Fields = Partial<NodeChange>
@@ -30,13 +28,13 @@ interface Kind {
 const KINDS: Kind[] = [
   {
     reference: 'styleIdForFill',
-    source: { fillPaints: solid(0.1, 0.1, 0.1) },
-    middle: { fillPaints: solid(1, 1, 1) }
+    source: { fillPaints: [solid(0.1, 0.1, 0.1)] },
+    middle: { fillPaints: [solid(1, 1, 1)] }
   },
   {
     reference: 'styleIdForStrokeFill',
-    source: { strokePaints: solid(1, 0, 0) },
-    middle: { strokePaints: solid(0, 0, 1) }
+    source: { strokePaints: [solid(1, 0, 0)] },
+    middle: { strokePaints: [solid(0, 0, 1)] }
   },
   {
     reference: 'styleIdForEffect',

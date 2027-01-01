@@ -3,6 +3,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { imageCropDriver } from '#tests/helpers/canvas/image-crop/driver'
 import type { ImageCropScenePreset } from '#tests/helpers/canvas/image-crop/scene'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { readOverlayPixels } from '#tests/helpers/canvas/pixels'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -77,10 +78,8 @@ for (const [name, preset] of cases) {
     await crop.enterByDoubleClick(scene)
     await expect.poll(() => crop.edit()).toMatchObject({ nodeId: scene.nodeId })
     await editor.canvas.waitForRender()
-    editor.canvas.assertNoErrors()
-    const snapshot = await editor.canvas.screenshotCanvasRegion()
-    expect(snapshot).toMatchSnapshot(`image-crop-${name}.png`, {
-      maxDiffPixelRatio: 0.01
+    await expectCanvas(editor.canvas, `image-crop-${name}`, {
+      tolerance: { maxDiffPixelRatio: 0.01 }
     })
     const layout = await crop.layout()
     if (!layout) throw new Error('Missing crop overlay layout')

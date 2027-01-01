@@ -3,8 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import type { Browser } from '@playwright/test'
 import { toUint8Array } from 'js-base64'
 
-import { expect, test, openContext } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openContext, openEditor } from '#tests/e2e/fixtures'
 
 async function captureText(
   browser: Browser,
@@ -23,10 +22,7 @@ async function captureText(
     await cdp.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'color-gamut', value: gamut }]
     })
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
-    await canvas.clearCanvas()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers', { clear: true })
     const lease = await page.evaluateHandle(async (tiled) => {
       const store = window.openPencil?.getStore?.()
       const renderer = store?.canvasRenderers.find((candidate) => candidate.tracksSceneSettlement)

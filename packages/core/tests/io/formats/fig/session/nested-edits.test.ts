@@ -15,7 +15,7 @@ test('outer component edits win over inner defaults for later-loaded nested inst
   source.createInstance(inner.id, outer.id)
   source.createInstance(outer.id, second.id)
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   session.loadPage(session.pages[0].id)
   const graph = session.graph
   const liveInner = [...graph.getAllNodes()].find(

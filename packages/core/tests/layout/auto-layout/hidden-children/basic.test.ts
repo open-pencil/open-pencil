@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('hidden children', () => {
   test('hidden children preserve original size but collapse in layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 300,
       height: 100,
       itemSpacing: 10
@@ -31,7 +32,7 @@ describe('hidden children', () => {
 
   test('hidden children do not consume spacing', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 100,
       itemSpacing: 20
@@ -49,7 +50,7 @@ describe('hidden children', () => {
 
   test('hug frame ignores hidden children for sizing', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG'
     })
@@ -65,7 +66,7 @@ describe('hidden children', () => {
 
   test('hidden nested auto-layout children preserve size but collapse in layout', () => {
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       width: 300,
       height: 100,
       itemSpacing: 16
@@ -91,7 +92,7 @@ describe('hidden children', () => {
 
   test('hidden children in HUG auto-layout instances collapse layout', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const component = graph.createNode('COMPONENT', page, {
       name: 'Optional slot component',
       layoutMode: 'VERTICAL',
@@ -126,7 +127,7 @@ describe('hidden children', () => {
 
   test('a boolean with no operands takes no slot and no gap, as in Figma', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG',
       itemSpacing: 10

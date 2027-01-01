@@ -5,6 +5,7 @@ import type { Fill, GeometryPath, SceneNode, Stroke, VectorNetwork } from '@open
 import { cloneVectorNetwork, copyGeometryPaths, copyStrokes } from '@open-pencil/scene-graph/copy'
 import { collectResizeDescendants } from '@open-pencil/scene-graph/resize'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
 import { applyResize, commitResizePreview } from '#vue/shared/input/resize/apply'
 import type { DragResize } from '#vue/shared/input/types'
@@ -54,12 +55,7 @@ const STROKE: Stroke = {
 }
 
 function movePath(x: number, y: number): GeometryPath {
-  const commandsBlob = new Uint8Array(9)
-  const view = new DataView(commandsBlob.buffer)
-  commandsBlob[0] = 1
-  view.setFloat32(1, x, true)
-  view.setFloat32(5, y, true)
-  return { windingRule: 'NONZERO', commandsBlob }
+  return { windingRule: 'NONZERO', commandsBlob: moveBlob(x, y) }
 }
 
 function pathPoint(path: GeometryPath | undefined) {

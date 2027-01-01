@@ -18,6 +18,8 @@ import type { RoomSnapshot } from './persistence'
 export type RoomState = {
   /** The encoded size of what the room holds, which only a compaction shrinks. */
   readonly bytes: number
+  /** Whether the room is already one update, so `encode` has nothing to merge. */
+  readonly merged: boolean
   /**
    * Whether `update` is a V2 update the relay can read, whether it adds structures, and whether it
    * deletes any. The relay reads the whole update once, so one cut short is turned away here
@@ -45,12 +47,24 @@ export type RoomState = {
   /** What the room holds that a peer with `stateVector` lacks. */
   syncReply(stateVector: Uint8Array): SyncAnswer
   /**
-   * Takes an editor's whole document in place of the room's when it is smaller, adding whatever the
-   * room holds that the editor's copy lacks, deletions included, so nothing the room has is lost.
-   * Whether the room took it. A copy no smaller than the room is turned away unread, since what
-   * the room adds to it only grows it.
+   * Takes an editor's whole document in place of what the room last merged, when the copy holds all
+   * of that, deletions included, keeping the updates since that the copy lacks apart. Copies and
+   * updates are compared as they stream past, so this needs little memory beside the two documents.
+   *
+   * A copy that lacks something is turned away unless `merge` allows adding it, which merges the
+   * whole room, and then only when that leaves the room smaller. So is one that would grow the room
+   * past `budget` bytes, which would leave no space for the next edit. Null when the room did not
+   * take the copy; either way nothing the room has is lost.
    */
-  compactWith(document: Uint8Array): boolean
+  compactWith(document: Uint8Array, options: { merge: boolean; budget: number }): Compaction | null
+}
+
+/** A room as an editor's copy left it. */
+export type Compaction = {
+  /** The document the room now holds, but for `left`. */
+  document: Uint8Array
+  /** The room's updates that `document` lacks. */
+  left: Uint8Array[]
 }
 
 /**
@@ -138,6 +152,45 @@ function clocksWith(clocks: Clocks, update: Uint8Array): Clocks | null {
   return whole ? next : null
 }
 
+/** What an update deletes, as ranges of each client's structures. */
+type Deletions = ReturnType<typeof Y.decodeUpdateV2>['ds']['clients']
+
+/** What `update` deletes, and the clocks its structures end at, read as it streams past. */
+function readEnds(update: Uint8Array): { to: Clocks; deletions: Deletions } {
+  const { to } = Y.parseUpdateMetaV2(update)
+  // Cutting away every structure first leaves only the deletions to decode.
+  const cut = Y.diffUpdateV2(update, Y.encodeStateVector(to))
+  return { to, deletions: Y.decodeUpdateV2(cut).ds.clients }
+}
+
+/**
+ * Tells whether an update adds nothing to `document`, neither structures nor deletions. Null for a
+ * document with a gap, whose clocks do not say what it holds.
+ */
+function holderOf(document: Uint8Array): ((update: Uint8Array) => boolean) | null {
+  const clocks = clocksWith(new Map(), document)
+  if (!clocks) return null
+  // A document lists each client's deletions in order, with neighbours joined.
+  const { deletions } = readEnds(document)
+  return (update) => {
+    const other = readEnds(update)
+    for (const [client, end] of other.to) if (end > (clocks.get(client) ?? 0)) return false
+    for (const [client, ranges] of other.deletions) {
+      const held = deletions.get(client) ?? []
+      let index = 0
+      for (const { clock, len } of ranges.toSorted((a, b) => a.clock - b.clock)) {
+        let range = held[index]
+        while (range && range.clock + range.len < clock + len) {
+          index += 1
+          range = held[index]
+        }
+        if (!range || range.clock > clock) return false
+      }
+    }
+    return true
+  }
+}
+
 export function createRoomState(initial: Uint8Array): RoomState {
   /** The room as of the last merge, and the updates since, merged in only when something reads it. */
   let base = initial
@@ -193,6 +246,9 @@ export function createRoomState(initial: Uint8Array): RoomState {
     get bytes() {
       return bytes
     },
+    get merged() {
+      return recent.length === 0
+    },
     read(update) {
       try {
         const { from, to } = Y.parseUpdateMetaV2(update)
@@ -247,25 +303,39 @@ export function createRoomState(initial: Uint8Array): RoomState {
       const edits = latest()
       return { latest: edits && lacked(edits.update), reply: deflateRawSync(lacked(base)) }
     },
-    compactWith(document) {
+    compactWith(document, { merge, budget }) {
+      // Without updates to merge in, a copy is worth taking only when it is smaller.
+      const useful = recent.length > 0 || document.byteLength < base.byteLength
+      const holds = useful ? holderOf(document) : null
+      if (holds?.(base)) {
+        const left = recent.filter((update) => !holds(update))
+        const size = left.reduce((total, update) => total + update.byteLength, document.byteLength)
+        if (size <= Math.max(bytes, budget)) {
+          replace(document)
+          recent = left
+          bytes = size
+          return { document, left: [...left] }
+        }
+      }
+      if (!merge) return null
       const current = encode()
-      if (document.byteLength >= current.byteLength) return false
+      if (document.byteLength >= current.byteLength) return null
       const missing = Y.diffUpdateV2(current, Y.encodeStateVectorFromUpdateV2(document))
       const next = Y.mergeUpdatesV2([document, missing])
-      if (next.byteLength >= current.byteLength) return false
+      if (next.byteLength >= current.byteLength) return null
       replace(next)
-      return true
+      return { document: next, left: [] }
     }
   }
 }
 
 /**
- * A room's state as its store saves it. Every server reads V1; one released before V2 snapshots
+ * A room's V2 document as its store saves it. Every server reads V1; one released before V2 snapshots
  * could be read would misread them, so V2 is written only once no deployment rolls back to one.
  */
-export const savedState = (state: RoomState): RoomSnapshot => ({
+export const savedDocument = (document: Uint8Array): RoomSnapshot => ({
   format: 'v1',
-  update: Y.convertUpdateFormatV2ToV1(state.encode())
+  update: Y.convertUpdateFormatV2ToV1(document)
 })
 
 /** Updates as the room's log keeps them: one V1 update for each save. */

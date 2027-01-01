@@ -6,6 +6,7 @@ import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { connectorDriver } from '#tests/helpers/canvas/connector-driver'
 import { pasteFigmaClipboard } from '#tests/helpers/canvas/figma-paste'
 import { layerDriver } from '#tests/helpers/canvas/layers'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const layers = layerDriver(() => editor.page)
@@ -15,8 +16,7 @@ test('FigJam connectors draw their elbows, curve, caps, dashes, and label as Fig
   const html = await readFile(repoPath('tests/fixtures/clipboard/figjam-connectors.html'), 'utf8')
   await pasteFigmaClipboard(editor.page, html)
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('figjam-connectors.png')
+  await expectCanvas(editor.canvas, 'figjam-connectors')
 })
 
 test('dragging a sticky routes the connectors attached to it again', async () => {
@@ -27,26 +27,19 @@ test('dragging a sticky routes the connectors attached to it again', async () =>
   await editor.canvas.drag(center.x, center.y, center.x - 260, center.y - 120)
   await layers.clearSelection()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-    'figjam-connectors-moved.png'
-  )
+  await expectCanvas(editor.canvas, 'figjam-connectors-moved')
 })
 
 test('connectors draw their filled caps, the end handles of a selected one, and an attach target', async () => {
   await connectors.showCapsAndHandles()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-    'connector-caps-and-handles.png'
-  )
+  await expectCanvas(editor.canvas, 'connector-caps-and-handles')
 })
 
 test("connectors draw FigJam's line styles, dashes rounding the elbows as the solid line does", async () => {
   await connectors.showLineStyles()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('connector-line-styles.png')
+  await expectCanvas(editor.canvas, 'connector-line-styles')
 })
 
 test('connector ends pinned to points of a section stop short of them, reached along the longer axis', async () => {

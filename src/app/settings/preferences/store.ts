@@ -207,6 +207,8 @@ export interface AppPreferences {
   }
   navigation: {
     zoomSpeed: ZoomSpeed
+    /** Dragging with the Zoom tool scrubs zoom smoothly instead of drawing a zoom box. */
+    scrubbyZoom: boolean
     /** An overview of the page in the canvas's corner; View → Minimap. */
     showMinimap: boolean
   }
@@ -253,7 +255,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1, showMinimap: true },
+  navigation: { zoomSpeed: 1, scrubbyZoom: false, showMinimap: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -344,6 +346,7 @@ const appPreferencesSchema = section({
   }),
   navigation: section({
     zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
+    scrubbyZoom: v.fallback(v.boolean(), defaults.navigation.scrubbyZoom),
     showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
   }),
   designCheck: section({

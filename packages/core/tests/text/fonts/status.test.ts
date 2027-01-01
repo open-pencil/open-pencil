@@ -9,24 +9,21 @@ import {
   UnsupportedFontFormatError
 } from '@open-pencil/core/text'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('documentFontStatus', () => {
   test('reports loaded faces and their source without false warnings', async () => {
     const graph = new SceneGraph()
     const manager = new FontManager()
     await manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'Title',
       text: 'Hello',
       fontFamily: 'Inter',
       fontWeight: 400
     })
 
-    expect(documentFontStatus(graph, pageId(graph), manager)).toEqual({
+    expect(documentFontStatus(graph, firstPageId(graph), manager)).toEqual({
       faithful: true,
       faces: [
         {
@@ -49,7 +46,7 @@ describe('documentFontStatus', () => {
     const graph = new SceneGraph()
     const manager = new FontManager()
     await manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       text: 'Hello',
       fontFamily: 'Inter',
       fontWeight: 400
@@ -65,14 +62,14 @@ describe('documentFontStatus', () => {
     const graph = new SceneGraph()
     const manager = new FontManager()
     await manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Unavailable label',
       text: 'Hello',
       fontFamily: 'Missing Sans',
       fontWeight: 400
     })
 
-    const status = documentFontStatus(graph, pageId(graph), manager)
+    const status = documentFontStatus(graph, firstPageId(graph), manager)
 
     expect(status.faithful).toBe(false)
     expect(status.issues).toEqual([
@@ -94,7 +91,7 @@ describe('documentFontStatus', () => {
     const graph = new SceneGraph()
     const manager = new FontManager()
     await manager.markLoaded('Example Sans', 'Regular', new ArrayBuffer(8), 'local')
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Mixed text',
       text: 'Bold and serif',
       fontFamily: 'Example Sans',
@@ -108,7 +105,7 @@ describe('documentFontStatus', () => {
       ]
     })
 
-    const status = documentFontStatus(graph, pageId(graph), manager)
+    const status = documentFontStatus(graph, firstPageId(graph), manager)
 
     expect(status.issues).toEqual([
       {
@@ -145,7 +142,7 @@ describe('documentFontStatus', () => {
       if (host === 'unsupported') throw new UnsupportedFontFormatError(family, style)
       return host === 'drawable' ? new ArrayBuffer(8) : null
     })
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Chinese label',
       text: '按钮',
       fontFamily: 'PingFang SC',
@@ -153,7 +150,7 @@ describe('documentFontStatus', () => {
     })
 
     expect(await manager.loadLocalFont('PingFang SC', 'Regular')).toBeNull()
-    expect(documentFontStatus(graph, pageId(graph), manager).issues).toEqual([
+    expect(documentFontStatus(graph, firstPageId(graph), manager).issues).toEqual([
       {
         family: 'PingFang SC',
         style: 'Regular',
@@ -173,13 +170,13 @@ describe('documentFontStatus', () => {
 
     host = 'drawable'
     expect(await manager.loadLocalFont('PingFang SC', 'Regular')).not.toBeNull()
-    expect(documentFontStatus(graph, pageId(graph), manager).faithful).toBe(true)
+    expect(documentFontStatus(graph, firstPageId(graph), manager).faithful).toBe(true)
   })
 
   test('names faces as their text does, and keeps two faces of one weight apart', () => {
     const graph = new SceneGraph()
     // As pasted from Figma: Avenir's Roman and Book are both weight 400.
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'Mixed',
       text: 'Roman then Book then Bold',
       fontFamily: 'Avenir',
@@ -191,7 +188,7 @@ describe('documentFontStatus', () => {
       ]
     })
 
-    const issues = documentFontStatus(graph, pageId(graph), new FontManager()).issues
+    const issues = documentFontStatus(graph, firstPageId(graph), new FontManager()).issues
     // Faces their weight cannot pick load by their own names.
     expect(issues.map(({ name, style }) => [name, style])).toEqual([
       ['Bold', 'Bold'],
@@ -202,7 +199,7 @@ describe('documentFontStatus', () => {
 
   test('a named face is available once it is loaded by its name', async () => {
     const graph = new SceneGraph()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'Book',
       text: 'Book',
       fontFamily: 'Avenir',
@@ -211,7 +208,7 @@ describe('documentFontStatus', () => {
     const manager = new FontManager()
     await manager.markLoaded('Avenir', 'Book', new ArrayBuffer(8), 'local')
 
-    expect(documentFontStatus(graph, pageId(graph), manager)).toMatchObject({
+    expect(documentFontStatus(graph, firstPageId(graph), manager)).toMatchObject({
       faithful: true,
       faces: [{ family: 'Avenir', name: 'Book', style: 'Book', status: 'available' }]
     })
@@ -224,7 +221,7 @@ describe('DocumentFontUses', () => {
     const manager = new FontManager()
     await manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
     await manager.markLoaded('Example Sans', 'Regular', new ArrayBuffer(8), 'local')
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const title = graph.createNode('TEXT', page, {
       name: 'Title',
       text: 'Hello',
@@ -272,7 +269,7 @@ describe('DocumentFontUses', () => {
     const graph = new SceneGraph()
     const manager = new FontManager()
     await manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, { name: 'Frame' })
     graph.createNode('TEXT', frame.id, { text: 'Hi', fontFamily: 'Inter', fontWeight: 400 })
     const uses = new DocumentFontUses(graph, page)
@@ -294,7 +291,7 @@ describe('text drawn from its saved glyphs', () => {
   test('reports a missing face whose texts all draw saved glyphs apart from a substitution', async () => {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Saved label',
       text: 'Hello',
       fontFamily: 'Acme Condensed',
@@ -302,7 +299,7 @@ describe('text drawn from its saved glyphs', () => {
       derivedTextGlyphs: savedGlyphs('Hello')
     })
 
-    expect(documentFontStatus(graph, pageId(graph), manager)).toEqual({
+    expect(documentFontStatus(graph, firstPageId(graph), manager)).toEqual({
       faithful: false,
       faces: [expect.objectContaining({ family: 'Acme Condensed', status: 'saved-glyphs' })],
       issues: [
@@ -324,19 +321,19 @@ describe('text drawn from its saved glyphs', () => {
   test('keeps a face substituted while any of its texts lays out in the substitute', async () => {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       text: 'Saved',
       fontFamily: 'Acme Condensed',
       fontWeight: 400,
       derivedTextGlyphs: savedGlyphs('Saved')
     })
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       text: 'Typed',
       fontFamily: 'Acme Condensed',
       fontWeight: 400
     })
 
-    const [issue] = documentFontStatus(graph, pageId(graph), manager).issues
+    const [issue] = documentFontStatus(graph, firstPageId(graph), manager).issues
     expect(issue).toMatchObject({ status: 'substituted', substituteFamily: 'Inter' })
     expect(issue.nodeIds).toHaveLength(2)
   })
@@ -345,14 +342,14 @@ describe('text drawn from its saved glyphs', () => {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
     await manager.markLoaded('Acme Condensed', 'Regular', new ArrayBuffer(8), 'local')
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       text: 'Bold',
       fontFamily: 'Acme Condensed',
       fontWeight: 700,
       derivedTextGlyphs: savedGlyphs('Bold')
     })
 
-    expect(documentFontStatus(graph, pageId(graph), manager).issues).toEqual([
+    expect(documentFontStatus(graph, firstPageId(graph), manager).issues).toEqual([
       expect.objectContaining({
         style: 'Bold',
         status: 'substituted',
@@ -378,7 +375,7 @@ describe('text drawn from its saved glyphs', () => {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
     await manager.markLoaded('Acme Condensed', 'Regular', new ArrayBuffer(8), 'local')
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       text: 'Bold',
       fontFamily: 'Acme Condensed',
       fontWeight: 700,
@@ -393,7 +390,7 @@ describe('text drawn from its saved glyphs', () => {
           }
         : null
     })
-    return documentFontStatus(graph, pageId(graph), manager).issues.map((issue) => [
+    return documentFontStatus(graph, firstPageId(graph), manager).issues.map((issue) => [
       issue.style,
       issue.status
     ])
@@ -415,7 +412,7 @@ describe('text drawn from its saved glyphs', () => {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
     await manager.markLoaded('Example Sans', 'Regular', new ArrayBuffer(8), 'local')
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       text: 'Bold and condensed',
       fontFamily: 'Example Sans',
       fontWeight: 700,
@@ -423,7 +420,7 @@ describe('text drawn from its saved glyphs', () => {
       derivedTextGlyphs: savedGlyphs('Bold and condensed')
     })
 
-    const issues = documentFontStatus(graph, pageId(graph), manager).issues
+    const issues = documentFontStatus(graph, firstPageId(graph), manager).issues
     expect(issues.map((issue) => [issue.family, issue.style, issue.status])).toEqual([
       ['Acme Condensed', 'Bold', 'saved-glyphs'],
       ['Example Sans', 'Bold', 'saved-glyphs']
@@ -432,14 +429,14 @@ describe('text drawn from its saved glyphs', () => {
 
   test('reports no substitute for saved text when even the default font is missing', () => {
     const graph = new SceneGraph()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       text: 'Hello',
       fontFamily: 'Acme Condensed',
       fontWeight: 400,
       derivedTextGlyphs: savedGlyphs('Hello')
     })
 
-    expect(documentFontStatus(graph, pageId(graph), new FontManager()).issues).toEqual([
+    expect(documentFontStatus(graph, firstPageId(graph), new FontManager()).issues).toEqual([
       expect.objectContaining({ status: 'saved-glyphs', substituteFamily: null })
     ])
   })
@@ -448,13 +445,13 @@ describe('text drawn from its saved glyphs', () => {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
     const glyphs = savedGlyphs('Hello')
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       text: 'Hello',
       fontFamily: 'Acme Condensed',
       fontWeight: 400,
       derivedTextGlyphs: glyphs
     })
-    const uses = new DocumentFontUses(graph, pageId(graph))
+    const uses = new DocumentFontUses(graph, firstPageId(graph))
     const statuses = () => uses.status(manager).issues.map((issue) => issue.status)
     expect(statuses()).toEqual(['saved-glyphs'])
 
@@ -471,13 +468,13 @@ describe('text drawn from its saved glyphs', () => {
   test('counts the text open for editing as laid out in the substitute', async () => {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       text: 'Hello',
       fontFamily: 'Acme Condensed',
       fontWeight: 400,
       derivedTextGlyphs: savedGlyphs('Hello')
     })
-    const uses = new DocumentFontUses(graph, pageId(graph))
+    const uses = new DocumentFontUses(graph, firstPageId(graph))
     const statuses = (editingTextId: string | null) =>
       uses.status(manager, 'en', editingTextId).issues.map((issue) => issue.status)
 

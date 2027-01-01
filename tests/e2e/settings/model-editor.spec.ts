@@ -1,9 +1,7 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('model editing keeps the Settings shell stable and isolates the form', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-ai').click()
   const dialog = page.getByTestId('app-settings-dialog')
@@ -58,8 +56,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   }) => {
     await page.emulateMedia({ reducedMotion })
     await page.setViewportSize({ width: 900, height: 700 })
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
     await page.getByTestId('app-settings-trigger').click()
     await page.getByTestId('settings-section-ai').click()
     const dialog = page.getByTestId('app-settings-dialog')
@@ -80,8 +77,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
 }
 
 test('page rows keep the same compact height while renaming', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const row = page.getByTestId('pages-row').first()
   await expect(row).toHaveCSS('height', '24px')
   await row.getByRole('button').dblclick()

@@ -51,7 +51,7 @@ const options = computed<ToolbarOption<Alignment>[]>(() => [
   { value: 'bottom', label: panels.value.alignBottom, icon: IconAlignEndHorizontal },
   ...(['tidyUp', 'distributeHorizontal', 'distributeVertical'] as const).flatMap((id) => {
     const command = getCommand(`selection.${id}`)
-    return command.enabled ? [{ value: id, label: command.label }] : []
+    return command.enabled.value ? [{ value: id, label: command.label }] : []
   })
 ])
 
@@ -73,7 +73,7 @@ function align(value: Alignment) {
     <ToolbarOptions :label="panels.alignment" :options="options" :selected="null" @select="align" />
   </ToolbarMenu>
   <IconButton
-    v-if="getCommand('selection.wrapInSection').enabled"
+    v-if="getCommand('selection.wrapInSection').enabled.value"
     size="md"
     :label="getCommand('selection.wrapInSection').label"
     data-property="toolbar-wrap-section"

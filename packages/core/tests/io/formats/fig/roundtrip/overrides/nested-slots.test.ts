@@ -1,5 +1,6 @@
-import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
+import type { Editor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
@@ -9,12 +10,10 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { createEditor } from '#core/editor'
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 import { populateFigPage } from '#core/kiwi/fig/session/document-state'
-
-type Editor = ReturnType<typeof createEditor>
 
 interface SlotAssignment {
   varValue?: { value?: { slotContentIdValue?: { guid?: GUID }; textValue?: string } }
@@ -33,20 +32,6 @@ type SlotRecord = NodeChange & {
 
 beforeAll(async () => {
   await initCodec()
-})
-
-const editors: Editor[] = []
-
-function openEditor(...args: Parameters<typeof createEditor>): Editor {
-  const editor = createEditor(...args)
-  editors.push(editor)
-  return editor
-}
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) {
-    editor.dispose()
-  }
 })
 
 const firstPage = (graph: SceneGraph) => expectDefined(graph.getPages().at(0)).id
@@ -87,7 +72,7 @@ function instanceOf(graph: SceneGraph, component: SceneNode, parent: string, nam
  * and the page holds Use, an instance of Outer, beside a Free layer and an Item component.
  */
 function authored(depth = 1): Editor {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const inner = slotComponent(graph, page, 'Inner')
@@ -117,7 +102,7 @@ async function save(graph: SceneGraph): Promise<{ bytes: Uint8Array; records: Sl
 const open = (bytes: Uint8Array) => parseFigFile(bytes.slice().buffer)
 
 const editorFor = async (editor: Editor): Promise<Editor> =>
-  openEditor({ graph: await open((await save(editor.graph)).bytes) })
+  openTestEditor({ graph: await open((await save(editor.graph)).bytes) })
 
 function assignedContent(assignments: SlotAssignment[] = []): string[] {
   return assignments.flatMap(({ varValue }) => {
@@ -294,7 +279,7 @@ describe('a slot filled inside a nested instance', () => {
 
 describe('an instance that is the default content of a slot', () => {
   function withLeafInDefault() {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const { graph } = editor
     const page = editor.state.currentPageId
     const leaf = slotComponent(graph, page, 'Leaf')
@@ -320,7 +305,7 @@ describe('an instance that is the default content of a slot', () => {
   )
 
   test('writes its text value on its record and as a claim on itself', async () => {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const { graph } = editor
     const page = editor.state.currentPageId
     const leaf = graph.createNode('COMPONENT', page, {
@@ -371,7 +356,7 @@ test('a slot filled inside a nested instance pastes from the Figma clipboard', a
   draw(editor, slotIn(graph, use.id))
   editor.select([use.id])
   const { html } = await editor.prepareCopy()
-  const target = openEditor()
+  const target = openTestEditor()
   await target.pasteFromHTML(html)
   expect(shownIn(target.graph)).toEqual(['Default', 'Drawn'])
 })

@@ -1,38 +1,8 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { getNodeById, getPageChildren, getSelectedIds } from '#tests/helpers/store'
 const editor = useEditorSetup()
-
-function getNodeById(id: string) {
-  return editor.page.evaluate((nodeId) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const n = store.graph.getNode(nodeId)
-    if (!n) return null
-    return { type: n.type, name: n.name, componentId: n.componentId, childIds: n.childIds }
-  }, id)
-}
-
-function getSelectedIds() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds]
-  })
-}
-
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      componentId: n.componentId
-    }))
-  })
-}
 
 let componentId: string
 
@@ -43,11 +13,11 @@ test('create component from selection (⌘⌥K)', async () => {
   await editor.page.keyboard.press('Meta+Alt+k')
   await editor.canvas.waitForRender()
 
-  const ids = await getSelectedIds()
+  const ids = await getSelectedIds(editor.page)
   expect(ids).toHaveLength(1)
 
   const selectedId = expectDefined(ids[0], 'selected component id')
-  const node = await getNodeById(selectedId)
+  const node = await getNodeById(editor.page, selectedId)
   expect(node?.type).toBe('COMPONENT')
   componentId = selectedId
 })
@@ -70,7 +40,7 @@ test('component visible in layers panel', async () => {
 })
 
 test('create instance from component (context menu)', async () => {
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   const comp = children.find((c) => c.type === 'COMPONENT')
   expect(comp).toBeTruthy()
 
@@ -82,14 +52,14 @@ test('create instance from component (context menu)', async () => {
   }, expectDefined(comp, 'component').id)
   await editor.canvas.waitForRender()
 
-  const updated = await getPageChildren()
+  const updated = await getPageChildren(editor.page)
   const instance = updated.find((c) => c.type === 'INSTANCE')
   expect(instance).toBeTruthy()
   expect(instance?.componentId).toBe(expectDefined(comp, 'component').id)
 })
 
 test('instance shows INSTANCE type in design panel', async () => {
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   const instance = expectDefined(
     children.find((c) => c.type === 'INSTANCE'),
     'instance node'
@@ -145,7 +115,7 @@ test('modifying component propagates to instance', async () => {
   await editor.canvas.waitForRender()
 
   // Check instance got the same fill
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   const instance = expectDefined(
     children.find((c) => c.type === 'INSTANCE'),
     'instance node'
@@ -162,7 +132,7 @@ test('modifying component propagates to instance', async () => {
 })
 
 test('detach instance converts to frame', async () => {
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   const instance = expectDefined(
     children.find((c) => c.type === 'INSTANCE'),
     'instance node'
@@ -182,8 +152,8 @@ test('detach instance converts to frame', async () => {
   })
   await editor.canvas.waitForRender()
 
-  const ids = await getSelectedIds()
-  const detached = await getNodeById(expectDefined(ids[0], 'detached selected id'))
+  const ids = await getSelectedIds(editor.page)
+  const detached = await getNodeById(editor.page, expectDefined(ids[0], 'detached selected id'))
   expect(detached?.type).toBe('FRAME')
 
   editor.canvas.assertNoErrors()

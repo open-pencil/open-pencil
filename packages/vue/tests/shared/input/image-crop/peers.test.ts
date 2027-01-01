@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { type Editor } from '@open-pencil/core'
 import { SceneGraph, type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { copyFills } from '@open-pencil/scene-graph/copy'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { enterImageCrop } from '#vue/shared/input/image-crop/mode'
 
@@ -78,7 +79,7 @@ describe('crop drags that come to nothing', () => {
 
   test('undo of a picture drag leaves a fill someone else added during it', () => {
     const { editor, node } = measuredCrop()
-    const added: Fill = { type: 'SOLID', color: CROP.color, opacity: 1, visible: true }
+    const added = paint(CROP.color)
     const drag = startCrop(editor, 100, 60)
     drag.update(120, 60, NO_KEYS)
     peerSets(editor, node, {

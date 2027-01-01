@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 export function createNumericPrefixDirectionScene(graph: SceneGraph, pageId: string) {
   // Compare the automatic row with explicit LTR and RTL, in that order.

@@ -1,18 +1,16 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { effect, solid } from '#core-tests/canvas/blur/helpers'
+import { effect } from '#core-tests/canvas/blur/helpers'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { minOf } from '@open-pencil/std/arrays'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 describe('a frame casting its drop shadow from a child past its box', () => {
   const childRight = 100 + 60 + 100
 
@@ -41,33 +39,13 @@ describe('a frame casting its drop shadow from a child past its box', () => {
       height: 40,
       fills: [solid(0, 0, 1)]
     })
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page, [frame.id], {
-        scale: 1,
-        format: 'PNG',
-        trimTransparent: false
-      })
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png))
-    try {
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: image.width(),
-          height: image.height(),
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
-      const offset = (image.width() - 400) / 2
-      const row: number[] = []
-      for (let x = childRight + 2; x <= childRight + 10; x++) {
-        row.push(pixels[((120 + offset) * image.width() + x + offset) * 4 + 3])
-      }
-      return row
-    } finally {
-      image.delete()
+    const image = exportedPixels(ck, renderer, graph, page, [frame.id], { trimTransparent: false })
+    const offset = (image.width - 400) / 2
+    const row: number[] = []
+    for (let x = childRight + 2; x <= childRight + 10; x++) {
+      row.push(image.at(x + offset, 120 + offset)[3])
     }
+    return row
   }
 
   const shadow = effect('DROP_SHADOW', 20)

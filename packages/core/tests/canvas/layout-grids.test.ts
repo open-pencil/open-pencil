@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
-import { RED, WHITE, solid } from '#core-tests/helpers/patterns'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { RED, WHITE } from '#core-tests/helpers/patterns'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { createEditor } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { MAX_LAYOUT_GUIDE_LINES } from '@open-pencil/scene-graph/layout'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { layoutGridShapes } from '#core/canvas/layout-grids'
 
@@ -25,7 +25,7 @@ const gridRects = (node: SceneNode) => layoutGridShapes(node).flatMap(({ rects }
 describe('layout grid rendering', () => {
   test('the editor draws a raw grid over the artwork in front of it, clipped by its parent', async () => {
     const ck = await getCanvasKit()
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(100, 100)))
+    const renderer = testRenderer(ck, 100, 100)
     const editor = createEditor()
     try {
       const graph = editor.graph
@@ -46,7 +46,7 @@ describe('layout grid rendering', () => {
         x: 20,
         width: 6,
         height: 60,
-        fills: [solid(WHITE)]
+        fills: [paint(WHITE)]
       })
       // A later sibling of the parent, drawn over all of it.
       graph.createNode('RECTANGLE', editor.state.currentPageId, {
@@ -54,11 +54,12 @@ describe('layout grid rendering', () => {
         y: parent.y,
         width: 4,
         height: 60,
-        fills: [solid(WHITE)]
+        fills: [paint(WHITE)]
       })
       const draw = () =>
         renderer.renderFromEditorState(editor.state, graph, null, 100, 100, false, 'overlays')
-      const pixel = (x: number) => pixelAt(ck, renderer.surface, parent.x + x, parent.y + 10)
+      const pixel = (x: number) =>
+        surfacePixels(ck, renderer.surface).at(parent.x + x, parent.y + 10)
       draw()
       expect(pixel(10)).toEqual([255, 0, 0, 255])
       expect(pixel(22)).toEqual([255, 0, 0, 255]) // over the rectangle
@@ -69,7 +70,6 @@ describe('layout grid rendering', () => {
       expect(pixel(10)[3]).toBe(0)
     } finally {
       editor.dispose()
-      renderer.destroy()
     }
   })
 
