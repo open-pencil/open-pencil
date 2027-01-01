@@ -1,8 +1,8 @@
-import type { Fill, SceneNode, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
+import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
-import { looseSegments, regionSVGPaths } from '@open-pencil/scene-graph/vector-network'
+import { looseSegments } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { dashCycle } from '#core/canvas/strokes/draw'
@@ -29,31 +29,6 @@ import { fillOutlines, outlineElements } from '#core/io/formats/svg/regions'
 import { savedVectorStroke } from '#core/io/formats/svg/strokes'
 
 import { shapeWithTextElements } from './with-text'
-
-/**
- * A vector network's paths: its regions as they are traced, and its open segments as the canvas
- * strokes them, rounded and pulled back under their heads.
- */
-function networkElements(
-  node: SceneNode,
-  network: VectorNetwork,
-  common: Record<string, string | number | undefined>,
-  ctx: SVGExportContext
-): SVGNode[] {
-  const regions = regionSVGPaths(network).flatMap((d, index) =>
-    d
-      ? [
-          svg('path', {
-            d,
-            'fill-rule': network.regions[index].windingRule === 'EVENODD' ? 'evenodd' : undefined,
-            ...common
-          })
-        ]
-      : []
-  )
-  if (looseSegments(network).length === 0) return regions
-  return [...regions, ...openPathElements(node, network, common, ctx, looseSegments)]
-}
 
 type SVGAttrs = Record<string, string | number | undefined>
 
@@ -113,9 +88,8 @@ function vectorElements(
   const common = stroked ? attrs : withFlatEnds(node, attrs, ctx)
   const outline = stroked ? { ...common, stroke: 'none' } : common
   appendAll(elements, outlineElements(node, filled?.outlines ?? [], outline, ctx, fallbackFills))
-  if (network && !filled) appendAll(elements, networkElements(node, network, common, ctx))
   // Traced regions leave the open segments, which the canvas strokes, to add here.
-  else if (network && filled?.traced && looseSegments(network).length > 0)
+  if (network && (!filled || filled.traced) && looseSegments(network).length > 0)
     appendAll(elements, openPathElements(node, network, common, ctx, looseSegments))
   if (stroked) {
     appendAll(elements, savedVectorStroke(node, filled?.outlines, strokeAttrs, ctx))
