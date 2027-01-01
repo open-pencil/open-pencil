@@ -1,12 +1,11 @@
 import { once } from 'es-toolkit/function'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { inLayoutFlow, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import { inLayoutFlow, layoutSizingInParent, turnOf } from '@open-pencil/scene-graph/layout'
 import { computeLayout, type LayoutNode } from '@open-pencil/taffy'
 
 import { layoutPadding } from '#core/layout/node'
 import { measureTextForLayout } from '#core/layout/text/measurement'
-import { turnOf } from '#core/layout/turn/kind'
 
 import { gridCells, SPAN, tracksAround, type GridAxis } from './cells'
 

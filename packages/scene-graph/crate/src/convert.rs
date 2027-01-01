@@ -226,7 +226,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
         strokes,
         layout,
         component: Component::of(record, node_type),
-        fills: paint::fills(record.fill_paints()),
+        fills: paint::fills(paint::record_fill_paints(record)),
         effects: effect::effects(record.effects()),
         fill_style_id: style_id(record.style_id_for_fill()),
         stroke_style_id: style_id(record.style_id_for_stroke_fill()),

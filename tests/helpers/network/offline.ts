@@ -108,4 +108,15 @@ export async function keepOffline(context: BrowserContext): Promise<void> {
       })
     }
   )
+  // Google's fonts, which a page finds through the Cloud server, would stand in for Fontsource's in
+  // every test, so its lists are empty; a spec about them serves its own (`mockGoogleFonts`).
+  await context.route('https://cloud.openpencil.dev/api/fonts/google*', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: route.request().url().includes('google-icons')
+        ? `)]}'\n{"families":[]}`
+        : '{"familyMetadataList":[]}'
+    })
+  )
 }

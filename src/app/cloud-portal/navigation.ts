@@ -14,6 +14,14 @@ export function continuationPath(value: unknown): string {
   return cloudRedirectPath(value, PORTAL_HOME)
 }
 
+/**
+ * The page that asks for the second step of a password sign-in, then goes on to `redirect`. The
+ * server ends the browser's session until that step is done, even when it only signed in again.
+ */
+export function twoStepRoute(redirect: string): RouteLocationRaw {
+  return { name: 'two-factor', query: { redirect } }
+}
+
 /** An absolute URL for a path on this server. */
 export function portalURL(path: string): string {
   return new URL(path, globalThis.location.origin).href
