@@ -1,57 +1,18 @@
+import { cloudTestApp } from '#cloud-tests/helpers/app'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { contractClient } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
 import { saveDocument } from '#cloud-tests/helpers/save'
 import { cloudChecksum } from '#cloud/client'
-import {
-  createBetterAuthAdapter,
-  createCloudApp,
-  parseCloudServerConfig,
-  type CloudActor,
-  type CloudServerConfig
-} from '#cloud/server'
 import { testClient } from 'hono/testing'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
-
-const alice: CloudActor = { userId: 'alice', email: 'alice@example.com', name: 'Alice' }
-
-/** Every gallery's database, until `closeGalleries` closes them after a test. */
-const opened: { close(): Promise<void> }[] = []
-
-/** Closes the databases of the galleries a test made; run after each test. */
-export async function closeGalleries(): Promise<void> {
-  for (const runtime of opened.splice(0)) await runtime.close()
-}
+const config = cloudTestConfig()
 
 /**
  * Alice's server with two workspaces: Community, which the deployment names as its gallery, and
  * Studio, which stays private. Requests to `community` come from nobody signed in.
  */
 export async function gallery() {
-  const runtime = await createCloudTestDatabase()
-  opened.push(runtime)
-  const objects = createMemoryObjectStore()
-  const app = (serverConfig: CloudServerConfig, signedIn: boolean) =>
-    createCloudApp({
-      config: serverConfig,
-      database: runtime.database,
-      auth: createBetterAuthAdapter(serverConfig, runtime.database),
-      objects: objects.store,
-      resolveSession: async () => (signedIn ? alice : null)
-    })
-  const ownerApp = app(config, true)
-  const ownerAPI = contractClient(ownerApp)
+  const { runtime, objects, api: ownerAPI, appFor } = await cloudTestApp({ config })
 
   async function workspace(name: string) {
     const created = await ownerAPI.workspaces.create({ body: { name } })
@@ -122,7 +83,9 @@ export async function gallery() {
 
   const communityId = await workspace('Community')
   const studioId = await workspace('Studio')
-  const community = app({ ...config, community: { workspaceId: communityId } }, false)
+  const community = appFor(null, {
+    config: { ...config, community: { workspaceId: communityId } }
+  })
   return {
     runtime,
     ownerAPI,
@@ -138,7 +101,9 @@ export async function gallery() {
     request: (path: string, init?: RequestInit) => community.request(path, init),
     /** The gallery's server, naming `tour` as the tour editors open. */
     withTour: (tour: string) =>
-      app({ ...config, community: { workspaceId: communityId, tourDocumentId: tour } }, false),
-    withoutGalleryAPI: contractClient(app(config, false))
+      appFor(null, {
+        config: { ...config, community: { workspaceId: communityId, tourDocumentId: tour } }
+      }),
+    withoutGalleryAPI: contractClient(appFor(null, { config }))
   }
 }

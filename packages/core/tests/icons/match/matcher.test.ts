@@ -7,6 +7,8 @@ import { loadIndex } from 'whaticon'
 import { DEFAULT_SIZE, HASH_BYTES, dHashFromPixels, parseIndex } from 'whaticon/hash'
 import { coverageFromRGBA } from 'whaticon/match'
 
+import { fetchStub, routeStub } from '@open-pencil/test-support/fetch'
+
 import { getCanvasKit } from '#core/canvaskit'
 import type { IconProvider } from '#core/icons'
 import {
@@ -156,30 +158,28 @@ describe('naming icons by how they draw', () => {
 describe("whaticon's index", () => {
   test('gives up at its deadline even when the fetcher ignores the signal', async () => {
     const signals: AbortSignal[] = []
-    const fetcher = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const fetcher = fetchStub((_input, init) => {
       if (init?.signal) signals.push(init.signal)
       return new Promise<Response>(noop)
     })
-    const withPreconnect = Object.assign(fetcher, { preconnect: fetch.preconnect })
 
-    expect(await fetchIconIndex(withPreconnect, 20).catch(String)).toContain('stopped')
+    expect(await fetchIconIndex(fetcher, 20).catch(String)).toContain('stopped')
     expect(signals).toHaveLength(2)
     expect(signals.every((signal) => signal.aborted)).toBe(true)
   })
 
   test('cancels the other download when one fails', async () => {
     const signals: AbortSignal[] = []
-    const fetcher = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetcher = routeStub((url, init) => {
       if (init?.signal) signals.push(init.signal)
-      if (String(input).endsWith('names.txt.gz')) return new Response('', { status: 503 })
+      if (url.pathname.endsWith('names.txt.gz')) return new Response('', { status: 503 })
       // The hashes stall until they are cancelled.
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
       })
     })
 
-    const withPreconnect = Object.assign(fetcher, { preconnect: fetch.preconnect })
-    expect(await fetchIconIndex(withPreconnect).catch(String)).toContain('503')
+    expect(await fetchIconIndex(fetcher).catch(String)).toContain('503')
     expect(signals).toHaveLength(2)
     expect(signals.every((signal) => signal.aborted)).toBe(true)
   })

@@ -3,16 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { renderNodesToPPTX } from '@open-pencil/core/io'
 import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import {
-  makeGraph,
-  pageId,
-  slideXML,
-  solidFill,
-  solidStroke,
-  stubRasterize,
-  unzipPPTX
-} from './helpers'
+import { makeGraph, slideXML, solidFill, solidStroke, stubRasterize, unzipPPTX } from './helpers'
 
 const SHADER: Fill = {
   type: 'CUSTOM',
@@ -41,7 +34,7 @@ interface Slide {
 
 async function slide({ root = {}, layer: { type, ...layer } }: Slide) {
   const graph = makeGraph()
-  const frame = graph.createNode('FRAME', pageId(graph), {
+  const frame = graph.createNode('FRAME', firstPageId(graph), {
     name: 'Slide',
     width: 1280,
     height: 720,
@@ -56,7 +49,7 @@ async function slide({ root = {}, layer: { type, ...layer } }: Slide) {
     ...layer
   })
   const data = expectDefined(
-    await renderNodesToPPTX(graph, pageId(graph), [frame.id], { rasterize: stubRasterize })
+    await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], { rasterize: stubRasterize })
   )
   const files = unzipPPTX(data)
   return {

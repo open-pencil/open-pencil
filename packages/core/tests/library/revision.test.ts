@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { fittedLayerRenderer, headlessRenderNodes } from '@open-pencil/core/io/formats/raster'
 import {
   createLibraryRevision,
@@ -15,14 +14,12 @@ import {
   validateLibraryRevision
 } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { paint } from '@open-pencil/test-support/paints'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
-
-function solid(): Fill {
-  return { type: 'SOLID', color: RED, opacity: 1, visible: true }
-}
 
 /** A design system: a primitives collection, a semantic one aliasing it, a style, a button. */
 function designSystem() {
@@ -35,13 +32,13 @@ function designSystem() {
   const style = graph.createNode('RECTANGLE', page.id, {
     name: 'Surface',
     sharedStyleType: 'FILL',
-    fills: [solid()]
+    fills: [paint(RED)]
   })
   style.source.id = 'S:surface,'
   const button = graph.createNode('COMPONENT', page.id, {
     name: 'Button',
     componentKey: 'button',
-    fills: [solid()],
+    fills: [paint(RED)],
     strokeStyleId: 'S:surface,'
   })
   graph.bindVariable(button.id, 'fills/0/color', accent.id)
@@ -95,9 +92,7 @@ describe('library revisions publish styles and variables', () => {
 
   test('keep the ID a style read from a file is linked by', async () => {
     await initCodec()
-    const file = await parseFigFile(
-      (await exportFigFile(designSystem().graph)).slice().buffer as ArrayBuffer
-    )
+    const file = await reopenFig(designSystem().graph)
 
     const revision = await createLibraryRevision({ libraryId: 'ds', name: 'DS', graph: file })
 
@@ -186,7 +181,7 @@ describe('library revisions publish styles and variables', () => {
       y: 0,
       width: 120,
       height: 30,
-      fills: [solid()]
+      fills: [paint(RED)]
     })
     graph.createNode('COMPONENT', set.id, {
       name: 'Size=Tall',
@@ -194,7 +189,7 @@ describe('library revisions publish styles and variables', () => {
       y: 40,
       width: 30,
       height: 360,
-      fills: [solid()]
+      fills: [paint(RED)]
     })
 
     const revision = await createLibraryRevision({

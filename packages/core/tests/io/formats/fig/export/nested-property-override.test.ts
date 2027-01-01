@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { applyComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 function dialogWithCaption() {
   const graph = new SceneGraph()
@@ -53,7 +53,7 @@ function instanceProxy(graph: SceneGraph, id: string) {
 }
 
 async function captionsAfterReopenAndSwitch(graph: SceneGraph): Promise<string[]> {
-  const reopened = await parseFigFile(Uint8Array.from(await exportFigFile(graph)).buffer)
+  const reopened = await reopenFig(graph)
   const nodes = [...reopened.getAllNodes()]
   const placed = expectDefined(nodes.find((node) => node.name === 'Placed dialog'))
   const cancel = expectDefined(nodes.find((node) => node.name === 'Kind=Cancel'))

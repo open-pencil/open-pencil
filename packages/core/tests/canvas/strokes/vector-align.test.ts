@@ -1,12 +1,13 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph, type Stroke, type VectorNetwork } from '@open-pencil/scene-graph'
 import { strokeOverflow } from '@open-pencil/scene-graph/geometry'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -72,27 +73,15 @@ function inks(align: Stroke['align'], network = SQUARE, span = SIDE): (x: number
   const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
   const renderer = new SkiaRenderer(ck, surface)
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page.id, [vector.id], { scale: 1, format: 'PNG' }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width: image.width(),
-        height: image.height()
-      }),
-      'pixels'
-    )
+    const image = exportedPixels(ck, renderer, graph, page.id, [vector.id])
     // The export starts where the stroke's ink can reach, outside the square's left edge.
-    const left = (image.width() - span) / 2
-    const row = Math.floor(image.height() / 2)
-    const width = image.width()
-    image.delete()
-    return (x) => pixels[(row * width + Math.floor(left + x)) * 4 + 3] > 128
+    const left = (image.width - span) / 2
+    const row = Math.floor(image.height / 2)
+    return (x) => {
+      const column = Math.floor(left + x)
+      // Past the export's edge there is no ink.
+      return column < image.width && image.at(column, row)[3] > 128
+    }
   } finally {
     surface.delete()
   }

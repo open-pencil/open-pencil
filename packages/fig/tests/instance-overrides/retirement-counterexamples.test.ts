@@ -4,8 +4,8 @@ import { expectPathError } from '#fig-tests/helpers/errors'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
-const guid = (localID: number) => ({ sessionID: 1, localID })
 for (const similarity of ['equal-values', 'equal-fields', 'matching-suffix'] as const) {
   test(`missing paths remain errors despite ${similarity}`, () => {
     const common =

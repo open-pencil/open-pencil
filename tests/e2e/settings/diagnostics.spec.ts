@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
+import { openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { expect, test } from '#tests/helpers/chat/fixture'
 import { openAppMenu } from '#tests/helpers/menu'
@@ -88,8 +89,7 @@ async function reloadAndOpenDiagnostics(page: Page) {
 test('diagnostics retention offers presets and accepts a bounded custom value', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await openDiagnostics(page)
   const row = page
     .locator('[data-slot="settings-row"]')
@@ -167,8 +167,7 @@ test('uncaught errors are listed with their stack and can be filtered and copied
 test('Help › Diagnostics opens its own page, and usage history is switched on the Usage page', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const menu = await openAppMenu(page, 'Help')
   await menu.getByRole('menuitem', { name: 'Diagnostics…' }).click()
   await expect(page.getByTestId('settings-section-diagnostics')).toHaveAttribute(

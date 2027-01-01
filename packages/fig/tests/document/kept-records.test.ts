@@ -7,6 +7,8 @@ import { createFigDocumentSession } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
+import { solid } from '@open-pencil/test-support/paints'
 
 function deepFreeze(value: unknown, seen = new Set<object>()): void {
   if (value === null || typeof value !== 'object' || ArrayBuffer.isView(value)) return
@@ -43,27 +45,22 @@ function freezeServedRecords(): () => number {
   return () => served
 }
 
-const paint = (r: number): NonNullable<NodeChange['fillPaints']> => [
-  { type: 'SOLID', color: { r, g: 1 - r, b: 0, a: 1 }, visible: true, opacity: 1 }
-]
-
 /** A card component nesting an icon, on one page, and overridden instances of it on another. */
 const records: NodeChange[] = [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  ...pageRecords(),
   { guid: guid(7), type: 'CANVAS', parentIndex: { guid: guid(0), position: '"' } },
   { guid: guid(2), type: 'SYMBOL', parentIndex: { guid: guid(1), position: '!' } },
   {
     guid: guid(3),
     type: 'ROUNDED_RECTANGLE',
     parentIndex: { guid: guid(2), position: '!' },
-    fillPaints: paint(1)
+    fillPaints: [solid(1, 0, 0)]
   },
   {
     guid: guid(4),
     type: 'SYMBOL',
     parentIndex: { guid: guid(1), position: '"' },
-    fillPaints: paint(0)
+    fillPaints: [solid(0, 1, 0)]
   },
   {
     guid: guid(5),
@@ -91,7 +88,7 @@ const records: NodeChange[] = [
     type: 'INSTANCE',
     parentIndex: { guid: guid(7), position: '"' },
     symbolData: { symbolID: guid(4) },
-    fillPaints: paint(0.5)
+    fillPaints: [solid(0.5, 0.5, 0)]
   }
 ] as NodeChange[]
 

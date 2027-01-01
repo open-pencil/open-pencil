@@ -10,25 +10,13 @@ use serde::Deserialize;
 
 use super::geometry::Placed;
 use super::{Properties, component_properties, keeps, references, styles};
-use crate::expand::{Expansion, FieldFilter, Layer, Source};
+use crate::expand::{Expansion, Layer, Source};
 use crate::index::{NO_GUID, RecordFlags, RecordId};
-use crate::kiwi::{Span, from_message, from_message_where};
+use crate::kiwi::{Span, from_message};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, NodeChange, NodeField, StyleId,
 };
 use crate::{Document, Error};
-
-/// The fields preparing a record writes besides its style references and a text style's fields:
-/// what the other styles it names give it, the bindings a deleted text style leaves it, and
-/// property references from its map.
-const PREPARED_FIELDS: &[NodeField] = &[
-    NodeField::FillPaints,
-    NodeField::StrokePaints,
-    NodeField::Effects,
-    NodeField::LayoutGrids,
-    NodeField::ParameterConsumptionMap,
-    NodeField::ComponentPropRefs,
-];
 
 /// A record's component property assignments, read on their own.
 #[derive(Deserialize, Default)]
@@ -46,8 +34,11 @@ struct Definitions {
     list: Option<Vec<ComponentPropDef>>,
 }
 
-/// The fields an entry gives a layer, and the fields it clears below it.
-type LayerFields = (NodeChange, styles::Cleared);
+/// An entry prepared, and the fields it clears on the layers below it.
+struct Prepared {
+    fields: Rc<NodeChange>,
+    cleared: styles::Cleared,
+}
 
 /// A record's name, read on its own.
 #[derive(Deserialize, Default)]
@@ -60,20 +51,15 @@ struct Named {
 /// shares it, so one is meant to serve everything a host reads of the document.
 pub struct Records<'a> {
     document: &'a Document,
-    /// The model's field for each field of the file's `NodeChange`, by position.
-    node_fields: Vec<Option<NodeField>>,
-    /// Whole records prepared as the reader prepares them.
-    prepared: RefCell<HashMap<RecordId, Rc<NodeChange>>>,
-    /// Records being prepared, so a style reached again while it is prepared names nothing.
-    preparing: RefCell<Vec<RecordId>>,
-    /// The fields each entry gives the layers that apply it, with the fields it clears below
-    /// it, by entry and filter.
-    layer_fields: RefCell<HashMap<(Source, FieldFilter), Rc<LayerFields>>>,
+    /// Entries whole, prepared as the reader prepares them, by source.
+    prepared: RefCell<HashMap<Source, Rc<Prepared>>>,
+    /// Entries being prepared, so a style reached again while it is prepared names nothing.
+    preparing: RefCell<Vec<Source>>,
     /// The fields each swapped instance leaves to its replacement, by record.
     pub(super) unedited: RefCell<HashMap<RecordId, Rc<[NodeField]>>>,
     /// Property definitions completed from those of the records above, by record.
     definitions: RefCell<HashMap<RecordId, Rc<[ComponentPropDef]>>>,
-    /// Entries decoded whole, by source.
+    /// Entries whole as the file saves them, by source.
     entries: RefCell<HashMap<Source, Rc<NodeChange>>>,
     /// What placing layers reads of each entry, by source.
     placed: RefCell<HashMap<Source, Placed>>,
@@ -82,16 +68,10 @@ pub struct Records<'a> {
 impl<'a> Records<'a> {
     /// Made by `Document::records`.
     pub(crate) fn new(document: &'a Document) -> Self {
-        let definition = &document.schema.definitions[document.index.ids.node_change];
-        let fields = definition.fields.iter();
         Self {
             document,
-            node_fields: fields
-                .map(|field| NodeField::from_name(&field.name))
-                .collect(),
             prepared: RefCell::default(),
             preparing: RefCell::default(),
-            layer_fields: RefCell::default(),
             unedited: RefCell::default(),
             definitions: RefCell::default(),
             entries: RefCell::default(),
@@ -160,70 +140,29 @@ impl<'a> Records<'a> {
         .map_err(|_| Error::Message)
     }
 
-    /// The fields of the `NodeChange` at `span` a layer applies, prepared, the rest skipped in the
-    /// bytes. Its style references are read too, since the record the reader layers takes their
-    /// values before the layer picks its fields; `cleared` gets the fields it clears below it.
+    /// The fields of its entry a layer applies, prepared, or `None` for a layer whose values are
+    /// not an entry's. They are picked from the whole entry, whose values they share; `cleared`
+    /// gets the fields it clears below it.
     pub(super) fn layer_fields(
         &self,
-        span: Span,
         layer: &Layer,
         cleared: &mut styles::Cleared,
-    ) -> crate::Result<NodeChange> {
-        let key = (layer.source, layer.only);
-        if let Some(found) = self.layer_fields.borrow().get(&key) {
-            cleared.clone_from(&found.1);
-            return Ok(found.0.clone());
-        }
-        let fields = self.read_layer_fields(span, layer, cleared)?;
-        self.layer_fields
-            .borrow_mut()
-            .insert(key, Rc::new((fields.clone(), cleared.clone())));
-        Ok(fields)
-    }
-
-    fn read_layer_fields(
-        &self,
-        span: Span,
-        layer: &Layer,
-        cleared: &mut styles::Cleared,
-    ) -> crate::Result<NodeChange> {
-        let derived = matches!(layer.source, Source::Derived(_));
-        let mut fields: NodeChange = from_message_where(
-            &self.document.schema,
-            &self.document.message,
-            span.start as usize,
-            self.document.index.ids.node_change,
-            &|at| {
-                self.node_fields[at].is_some_and(|field| {
-                    keeps(layer, field) || (!derived && styles::REFERENCES.contains(&field))
-                })
-            },
-        )
-        .map_err(|_| Error::Message)?;
-        self.prepare(&mut fields, derived, Some(cleared));
-        // Only the fields preparing reads or writes can be ones the layer does not apply.
-        let prepared = [
-            styles::REFERENCES,
-            styles::TEXT_STYLE_FIELDS,
-            PREPARED_FIELDS,
-        ];
-        for &field in prepared.into_iter().flatten() {
-            if !keeps(layer, field) {
-                fields.clear(field);
-            }
-        }
-        cleared.retain(|&field| keeps(layer, field));
+    ) -> crate::Result<Option<NodeChange>> {
+        let Some(whole) = self.prepared_entry(layer.source)? else {
+            return Ok(None);
+        };
         let unedited = self.swapped_unedited(layer)?;
-        for &field in unedited.iter() {
-            fields.clear(field);
-        }
-        cleared.retain(|field| !unedited.contains(field));
-        Ok(fields)
-    }
-
-    /// A record whole.
-    pub(super) fn record(&self, record: RecordId) -> crate::Result<NodeChange> {
-        self.decode(self.document.index.records[record].span)
+        let applies = |field| keeps(layer, field) && !unedited.contains(&field);
+        let mut fields = whole.fields.as_ref().clone();
+        fields.retain(applies);
+        cleared.extend(
+            whole
+                .cleared
+                .iter()
+                .copied()
+                .filter(|&field| applies(field)),
+        );
+        Ok(Some(fields))
     }
 
     /// Readies an entry's fields as the reader readies a record: property records normalized,
@@ -248,25 +187,37 @@ impl<'a> Records<'a> {
         }
     }
 
-    /// A record whole and prepared as the reader prepares a record it reads, library references
-    /// resolved, once per record; `None` while it is being prepared, as a style reached again
-    /// through its own references.
-    pub fn prepared(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
-        if let Some(found) = self.prepared.borrow().get(&record) {
-            return Ok(Some(found.clone()));
+    /// An entry whole and prepared as the reader prepares a record it reads, once per entry.
+    /// `None` for a layer whose values are not an entry's, and while the entry is being prepared,
+    /// as a style reached again through its own references.
+    fn prepared_entry(&self, source: Source) -> crate::Result<Option<Rc<Prepared>>> {
+        if let Some(found) = self.prepared.borrow().get(&source) {
+            return Ok(Some(Rc::clone(found)));
         }
-        if self.preparing.borrow().contains(&record) {
+        if self.preparing.borrow().contains(&source) {
             return Ok(None);
         }
-        self.preparing.borrow_mut().push(record);
-        let read = self.record(record).map(|mut whole| {
-            self.prepare(&mut whole, false, None);
-            whole
-        });
+        let Some(saved) = self.entry(source)? else {
+            return Ok(None);
+        };
+        self.preparing.borrow_mut().push(source);
+        // A copy shares what the entry holds, all but the values preparing changes.
+        let mut fields = saved.as_ref().clone();
+        let mut cleared = styles::Cleared::new();
+        let derived = matches!(source, Source::Derived(_));
+        self.prepare(&mut fields, derived, Some(&mut cleared));
         self.preparing.borrow_mut().pop();
-        let prepared = Rc::new(read?);
-        self.prepared.borrow_mut().insert(record, prepared.clone());
+        let fields = Rc::new(fields);
+        let prepared = Rc::new(Prepared { fields, cleared });
+        let kept = Rc::clone(&prepared);
+        self.prepared.borrow_mut().insert(source, kept);
         Ok(Some(prepared))
+    }
+
+    /// A record whole and prepared, as `prepared_entry` keeps it.
+    pub fn prepared(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
+        let prepared = self.prepared_entry(Source::Record(record))?;
+        Ok(prepared.map(|whole| Rc::clone(&whole.fields)))
     }
 
     /// A record prepared, with its property definitions that name a parent definition completed

@@ -41,16 +41,6 @@ export function paths(svg: string): string[] {
   return Array.from(svg.matchAll(/<path\b[^>]*>/g), ([element]) => element)
 }
 
-/** A move command, enough for a vector geometry to export as a path. */
-export function moveTo(x: number, y: number): Uint8Array {
-  const blob = new Uint8Array(9)
-  blob[0] = 1
-  const view = new DataView(blob.buffer)
-  view.setFloat32(1, x, true)
-  view.setFloat32(5, y, true)
-  return blob
-}
-
 export function solid(r: number, g: number, b: number, a: number, opacity: number): Fill {
   return { type: 'SOLID', color: { r, g, b, a }, opacity, visible: true }
 }

@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
+import { nodeChangeToProps } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 const OPSZ = 0x6f70737a
 
@@ -25,14 +26,7 @@ test('writes the detached optical size only when the text has one', () => {
   const page = graph.getPages()[0].id
   const write = (opticalSizeFromFontSize: boolean) => {
     const node = graph.createNode('TEXT', page, { text: 'Faces', opticalSizeFromFontSize })
-    return sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )[0]
+    return layerRecord(graph, node)
   }
   expect(write(false).detachOpticalSizeFromFontSize).toBe(true)
   expect(write(true).detachOpticalSizeFromFontSize).toBeUndefined()
@@ -71,14 +65,7 @@ test('reads and writes an optical size detached for a range, as Figma saves one'
     text: 'Auto Fixed',
     styleRuns: props.styleRuns
   })
-  const [written] = sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )
+  const written = layerRecord(graph, node)
   expect(written.detachOpticalSizeFromFontSize).toBeUndefined()
   expect(written.textData?.styleOverrideTable?.[0]?.detachOpticalSizeFromFontSize).toBe(true)
 })

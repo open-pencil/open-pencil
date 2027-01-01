@@ -46,6 +46,8 @@
   "navigationDescription": "设置滚动和缩放时画布的移动方式。",
   "zoomSpeed": "缩放速度",
   "zoomSpeedDescription": "鼠标滚轮每滚动一格或触控板每次捏合时画布的缩放幅度。",
+  "scrubbyZoom": "细微缩放",
+  "scrubbyZoomDescription": "使用缩放工具左右拖动即可围绕指针平滑缩放画布，而无需绘制缩放框。",
   "usage": "使用情况",
   "privacy": "隐私",
   "diagnostics": "诊断",

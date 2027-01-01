@@ -71,6 +71,34 @@ export async function canvasAtOrigin(
   return canvas.screenshotCanvasRegion(size?.width, size?.height)
 }
 
+/** Fails on a single differing pixel, for drawings too small for the default tolerance to notice. */
+const EXACT_PIXELS = { maxDiffPixelRatio: 0, threshold: 0 }
+
+type SnapshotTolerance = { maxDiffPixels?: number; maxDiffPixelRatio?: number; threshold?: number }
+
+/**
+ * Compares the canvas's top-left region with the snapshot `${name}.png`, after checking that the
+ * page raised no errors. It takes the canvas as it stands: a test whose scene is still drawing
+ * waits for it first (`waitForSettledScene`).
+ */
+export async function expectCanvas(
+  canvas: CanvasHelper,
+  name: string,
+  {
+    region,
+    exact = false,
+    tolerance
+  }: {
+    region?: { width: number; height: number }
+    exact?: boolean
+    tolerance?: SnapshotTolerance
+  } = {}
+) {
+  canvas.assertNoErrors()
+  const shot = await canvas.screenshotCanvasRegion(region?.width, region?.height)
+  expect(shot).toMatchSnapshot(`${name}.png`, exact ? EXACT_PIXELS : tolerance)
+}
+
 function sceneSettledInPage(): boolean {
   const store = window.openPencil?.getStore?.()
   const renderer = store?.canvasRenderers.find((r) => r.tracksSceneSettlement)

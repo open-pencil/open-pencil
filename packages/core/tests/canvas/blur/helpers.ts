@@ -1,14 +1,11 @@
 import { expect } from 'bun:test'
 
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
+import { exportedPixels, type Pixels } from '#core-tests/helpers/pixels'
 
-import type { Image } from '@open-pencil/canvaskit'
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { maxOf } from '@open-pencil/std/arrays'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
 
@@ -56,13 +53,6 @@ export const FIGMA: Record<string, number[]> = {
   ]
 }
 
-export const solid = (r: number, g: number, b: number, opacity = 1) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity,
-  visible: true
-})
-
 export function effect(type: Effect['type'], radius: number): Effect {
   return {
     type,
@@ -88,7 +78,7 @@ export function expectFigmaEdge(row: number[], figma: number[], from = 60) {
 type SceneBuild = (graph: SceneGraph, frameId: string) => void
 
 export function pixelProbes(renderer: SkiaRenderer) {
-  function renderFrame<T>(build: SceneBuild, read: (image: Image) => T): T {
+  function renderFrame(build: SceneBuild): Pixels {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id
     const frame = graph.createNode('FRAME', page, {
@@ -98,45 +88,25 @@ export function pixelProbes(renderer: SkiaRenderer) {
       clipsContent: false
     })
     build(graph, frame.id)
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page, [frame.id], {
-        scale: 1,
-        format: 'PNG',
-        trimTransparent: false
-      })
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png))
-    try {
-      return read(image)
-    } finally {
-      image.delete()
-    }
+    return exportedPixels(ck, renderer, graph, page, [frame.id], { trimTransparent: false })
   }
 
   function edgeRow(build: SceneBuild, channel: 0 | 3): number[] {
-    return renderFrame(build, (image) => {
-      const offset = (image.width() - 400) / 2
-      const pixels = unpremultipliedPixels(ck, image)
-      const row: number[] = []
-      for (let x = 60; x <= 140; x++) {
-        row.push(pixels[((200 + offset) * image.width() + x + offset) * 4 + channel])
-      }
-      return row
-    })
+    const image = renderFrame(build)
+    const offset = (image.width - 400) / 2
+    const row: number[] = []
+    for (let x = 60; x <= 140; x++) row.push(image.at(x + offset, 200 + offset)[channel])
+    return row
   }
 
   /** How many pixels of a 400px frame `build` fills draw anything into. */
   function inkArea(build: SceneBuild): number {
-    return renderFrame(build, (image) => {
-      const pixels = unpremultipliedPixels(ck, image)
-      let area = 0
-      for (let index = 3; index < pixels.length; index += 4) {
-        if (pixels[index] > 127) {
-          area++
-        }
-      }
-      return area
-    })
+    const pixels = renderFrame(build).data
+    let area = 0
+    for (let index = 3; index < pixels.length; index += 4) {
+      if (pixels[index] > 127) area++
+    }
+    return area
   }
 
   return { edgeRow, inkArea }

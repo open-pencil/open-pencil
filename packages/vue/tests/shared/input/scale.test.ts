@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { snapshotScale } from '@open-pencil/scene-graph/scaling'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import {
   applyScale,
@@ -18,8 +19,6 @@ import type { DragState } from '#vue/shared/input/types'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 const PLAIN: ScaleModifiers = { centred: false, disableSnapping: false }
 
 function current(id: string) {
@@ -30,7 +29,7 @@ function current(id: string) {
 
 /** A selected 200×100 frame at the origin, with text and a stroke, beside an optional layer. */
 function card(neighbour?: Rect) {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.state.snappingPreferences = { geometry: true, objects: true, pixelGrid: true }
   const page = editor.state.currentPageId
   const frame = editor.graph.createNode('FRAME', page, { width: 200, height: 100, strokeWeight: 2 })
@@ -180,7 +179,7 @@ describe('Scale tool input', () => {
   })
 
   test('scales a turned layer from its own corner, keeping its angle', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const rect = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
       width: 200,
       height: 100,
@@ -204,7 +203,7 @@ describe('Scale tool input', () => {
   })
 
   test('scales layers in one parent together about their box', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const left = editor.graph.createNode('RECTANGLE', page, { width: 50, height: 50 })
     const right = editor.graph.createNode('RECTANGLE', page, {
@@ -225,7 +224,7 @@ describe('Scale tool input', () => {
   })
 
   test("a line's end scales it from the other end", () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const line = editor.graph.createNode('LINE', editor.state.currentPageId, {
       width: 100,
       height: 0,
@@ -240,7 +239,7 @@ describe('Scale tool input', () => {
   })
 
   test('a multi-selection with a locked layer scales about the box its handles show', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const free = editor.graph.createNode('RECTANGLE', page, { width: 50, height: 50 })
     const locked = editor.graph.createNode('RECTANGLE', page, {

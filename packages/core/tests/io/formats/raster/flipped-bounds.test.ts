@@ -1,8 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { flippedCases } from '#core-tests/helpers/flipped-layers'
+import { decodePNG } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
   computeContentBounds,
@@ -14,25 +15,13 @@ import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-
-afterAll(() => renderer.destroy())
+const renderer = testRenderer(ck)
 
 function decode(png: Uint8Array) {
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  const width = image.width()
-  const height = image.height()
-  const pixels = expectDefined(
-    image.readPixels(0, 0, {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width,
-      height
-    }),
-    'pixels'
-  )
-  image.delete()
+  const image = decodePNG(ck, png)
+  const width = image.width
+  const height = image.height
+  const pixels = image.data
   return { width, height, pixels }
 }
 

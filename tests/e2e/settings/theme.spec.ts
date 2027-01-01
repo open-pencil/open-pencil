@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, openEditor, test } from '#tests/e2e/fixtures'
 
 /** Opens the editor on a new theme, from Settings › Your themes, and names it. */
 async function newTheme(page: Page, name: string): Promise<void> {
@@ -17,9 +16,7 @@ test('Appearance groups theme and animation controls and uses the persisted app 
   page
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   const appearance = page.getByRole('region', { name: 'Appearance', exact: true })
   await expect(appearance.getByRole('combobox', { name: 'Animations', exact: true })).toBeVisible()
@@ -53,9 +50,7 @@ test('A bundled theme recolors the interface, persists, and starts the splash on
   page
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const token = (name: string) =>
     page.evaluate(
       (property) => getComputedStyle(document.documentElement).getPropertyValue(property).trim(),
@@ -99,9 +94,7 @@ test("A theme of one's own is made in the editor, used at once, and deleted back
   page
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   await newTheme(page, 'Night shift')
   const editor = page.getByRole('dialog', { name: 'New theme' })
@@ -131,9 +124,7 @@ test("A theme of one's own is made in the editor, used at once, and deleted back
 
 test('A theme restyles the controls of the app with classes only it names', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   await newTheme(page, 'Spaced')
   const editor = page.getByRole('dialog', { name: 'New theme' })
@@ -154,9 +145,7 @@ test('A theme file imported from disk is listed, used, and restyles the controls
   page
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   const file = {
     type: 'open-pencil-theme',
@@ -194,9 +183,7 @@ test('A theme file imported from disk is listed, used, and restyles the controls
 test('Accent color recolors the interface, persists, and a cancelled custom pick restores it', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const accent = () =>
     page.evaluate(() => document.documentElement.style.getPropertyValue('--color-accent'))
   const initial = await accent()
@@ -229,9 +216,7 @@ test('Accent color recolors the interface, persists, and a cancelled custom pick
 test('Escape during a custom accent drag puts back only that drag; closing then restores the accent', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   const accent = () =>
     page.evaluate(() => document.documentElement.style.getPropertyValue('--color-accent'))
   const initial = await accent()
@@ -268,9 +253,7 @@ test('Escape during a custom accent drag puts back only that drag; closing then 
 })
 
 test('Escape during the first custom accent drag keeps the preset chosen', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   const accent = () =>
     page.evaluate(() => document.documentElement.style.getPropertyValue('--color-accent'))
 
@@ -301,9 +284,7 @@ test('A theme this device cannot keep leaves the editor open and the selection a
   page
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   // Storage refuses the theme list, as a full one does.
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem
@@ -337,9 +318,7 @@ test('A theme this device cannot let go stays listed and chosen, and Settings sa
   page
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   const dark = page.getByRole('combobox', { name: 'Dark theme' })
   await newTheme(page, 'Stuck')

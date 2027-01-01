@@ -7,6 +7,7 @@ import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinat
 import { shapeWithTextLabel } from '@open-pencil/scene-graph/generated'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 
@@ -23,13 +24,6 @@ function page(graph: SceneGraph): SceneNode {
 
 function shapes(graph: SceneGraph): SceneNode[] {
   return [...graph.getAllNodes()].filter((node) => node.type === 'SHAPE_WITH_TEXT')
-}
-
-function named(graph: SceneGraph, name: string): SceneNode {
-  return expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === name),
-    name
-  )
 }
 
 function labelOf(graph: SceneGraph, node: SceneNode): string {
@@ -78,7 +72,7 @@ flowchart TD
 describe('opening Mermaid files', () => {
   test('a Markdown label draws its emphasis as ranges of its text', async () => {
     const graph = await read('flowchart LR\n  a["`**Ship** _it_`"] -->|"`**go**`"| b')
-    const label = shapeWithTextLabel(graph, named(graph, 'Ship it'))
+    const label = shapeWithTextLabel(graph, layerNamed(graph, 'Ship it'))
     expect(label?.text).toBe('Ship it')
     expect(label?.styleRuns).toEqual([
       { start: 0, length: 4, style: { fontWeight: 700 } },
@@ -111,15 +105,15 @@ describe('opening Mermaid files', () => {
       Orders: 'ENG_DATABASE',
       Shipped: 'ELLIPSE'
     })
-    const fulfilment = named(graph, 'Fulfilment')
-    const warehouse = named(graph, 'Warehouse')
+    const fulfilment = layerNamed(graph, 'Fulfilment')
+    const warehouse = layerNamed(graph, 'Warehouse')
     expect(fulfilment.type).toBe('SECTION')
     expect(warehouse.parentId).toBe(fulfilment.id)
     // A node belongs to the subgraph that closes first, as in Mermaid.
-    expect(named(graph, 'Collect payment').parentId).toBe(fulfilment.id)
-    expect(named(graph, 'Orders').parentId).toBe(warehouse.id)
-    expect(named(graph, 'Shipped').parentId).toBe(warehouse.id)
-    expect(named(graph, 'Start').parentId).toBe(page(graph).id)
+    expect(layerNamed(graph, 'Collect payment').parentId).toBe(fulfilment.id)
+    expect(layerNamed(graph, 'Orders').parentId).toBe(warehouse.id)
+    expect(layerNamed(graph, 'Shipped').parentId).toBe(warehouse.id)
+    expect(layerNamed(graph, 'Start').parentId).toBe(page(graph).id)
   })
 
   test('lays the chart out along its direction without overlaps, sections around their members', async () => {
@@ -128,18 +122,21 @@ describe('opening Mermaid files', () => {
     for (const [i, a] of boxes.entries()) {
       for (const b of boxes.slice(i + 1)) expect(overlap(a, b)).toBe(false)
     }
-    const start = box(graph, named(graph, 'Start'))
-    const decision = box(graph, named(graph, 'Cart empty?'))
+    const start = box(graph, layerNamed(graph, 'Start'))
+    const decision = box(graph, layerNamed(graph, 'Cart empty?'))
     expect(start.y + start.height).toBeLessThan(decision.y)
     expect(
-      contains(box(graph, named(graph, 'Fulfilment')), box(graph, named(graph, 'Collect payment')))
+      contains(
+        box(graph, layerNamed(graph, 'Fulfilment')),
+        box(graph, layerNamed(graph, 'Collect payment'))
+      )
     ).toBe(true)
     expect(
-      contains(box(graph, named(graph, 'Warehouse')), box(graph, named(graph, 'Shipped')))
+      contains(box(graph, layerNamed(graph, 'Warehouse')), box(graph, layerNamed(graph, 'Shipped')))
     ).toBe(true)
 
     const across = await read('flowchart LR\n  A --> B')
-    const [a, b] = ['A', 'B'].map((name) => box(across, named(across, name)))
+    const [a, b] = ['A', 'B'].map((name) => box(across, layerNamed(across, name)))
     expect(expectDefined(a).x + expectDefined(a).width).toBeLessThan(expectDefined(b).x)
   })
 
@@ -152,8 +149,8 @@ describe('opening Mermaid files', () => {
       expectDefined(
         lines.find(
           (line) =>
-            line.connectorStart?.nodeId === named(graph, from).id &&
-            line.connectorEnd?.nodeId === named(graph, to).id
+            line.connectorStart?.nodeId === layerNamed(graph, from).id &&
+            line.connectorEnd?.nodeId === layerNamed(graph, to).id
         ),
         `${from} → ${to}`
       )
@@ -181,8 +178,8 @@ describe('opening Mermaid files', () => {
       classDef default fill:#eeeeee
       style B stroke:#2a9d8f,stroke-width:2px
       linkStyle 1 stroke:#ff0000`)
-    const a = named(graph, 'A')
-    const b = named(graph, 'B')
+    const a = layerNamed(graph, 'A')
+    const b = layerNamed(graph, 'B')
     expect(colorToHex(expectDefined(a.fills[0]).color)).toBe('#FFD6A5')
     expect(colorToHex(expectDefined(a.strokes[0]).color)).toBe('#E85D04')
     expect(colorToHex(expectDefined(shapeWithTextLabel(graph, a)?.fills[0]).color)).toBe('#7A2E00')

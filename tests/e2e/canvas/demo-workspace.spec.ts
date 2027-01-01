@@ -4,7 +4,7 @@ import type * as ThemeModule from '@/app/shell/theme'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { openTour } from '#tests/helpers/demo'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
@@ -97,9 +97,11 @@ test('the tour opens on its first chapter, the rest below it', async ({ page, to
   expect(opened.first.x + opened.first.width).toBeLessThanOrEqual(box.width)
   expect(opened.first.y + opened.first.height).toBeLessThanOrEqual(box.height)
   await waitForSettledScene(page)
-  canvas.assertNoErrors()
-  expect(await canvas.screenshotCanvasRegion(1200, 900)).toMatchSnapshot('demo-tour-dark.png', {
-    maxDiffPixels: 100
+  await expectCanvas(canvas, 'demo-tour-dark', {
+    region: { width: 1200, height: 900 },
+    tolerance: {
+      maxDiffPixels: 100
+    }
   })
 })
 

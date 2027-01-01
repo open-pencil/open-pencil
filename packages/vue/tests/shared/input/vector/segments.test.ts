@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { describe, expect, mock, test } from 'bun:test'
 
 import { ref } from 'vue'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { handleNodeEditPointerUp } from '#vue/canvas/vector-input/input'
 import type { DragState } from '#vue/shared/input/types'
@@ -16,13 +17,11 @@ import {
 let editor: Editor
 let exitNodeEditMode: ReturnType<typeof mock>
 
-afterEach(() => editor.dispose())
-
 const zero = { x: 0, y: 0 }
 
 /** An open path (0,0) → (100,0) → (100,100) in edit mode, with nothing selected. */
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const path = editor.graph.createNode('VECTOR', editor.state.currentPageId, {
     width: 100,
     height: 100,

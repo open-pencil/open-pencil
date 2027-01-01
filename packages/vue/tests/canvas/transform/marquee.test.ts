@@ -1,12 +1,11 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { handleMarqueeMove } from '#vue/canvas/transform/marquee'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 function marquee(from: [number, number], to: [number, number], containerId?: string) {
   editor.clearSelection()
@@ -20,7 +19,7 @@ function marquee(from: [number, number], to: [number, number], containerId?: str
 
 describe('marquee selection', () => {
   test('on the page, encloses a rotated frame by its drawn bounds', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     // 200×100 turned a quarter about its center: drawn at x 50…150, y −50…150.
     const frame = editor.graph.createNode('FRAME', page, { width: 200, height: 100, rotation: 90 })
@@ -30,7 +29,7 @@ describe('marquee selection', () => {
   })
 
   test('inside a rotated frame, selects the children the marquee touches on the canvas', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const frame = editor.graph.createNode('FRAME', page, { width: 200, height: 100, rotation: 90 })
     // Local (150…180, 40…60) is drawn near the bottom of the turned frame, around y 100…130.

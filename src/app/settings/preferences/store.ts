@@ -209,6 +209,8 @@ export interface AppPreferences {
   }
   navigation: {
     zoomSpeed: ZoomSpeed
+    /** Dragging with the Zoom tool scrubs zoom smoothly instead of drawing a zoom box. */
+    scrubbyZoom: boolean
     /** An overview of the page in the canvas's corner; View → Minimap. */
     showMinimap: boolean
   }
@@ -256,7 +258,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1, showMinimap: true },
+  navigation: { zoomSpeed: 1, scrubbyZoom: false, showMinimap: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -351,6 +353,7 @@ const appPreferencesSchema = section({
   }),
   navigation: section({
     zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
+    scrubbyZoom: v.fallback(v.boolean(), defaults.navigation.scrubbyZoom),
     showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
   }),
   designCheck: section({
@@ -455,7 +458,6 @@ export const appPreferences = useLocalStorage<AppPreferences>(
  * in a reactive proxy; spread into the next value, those would be stored too and make the
  * preferences impossible to clone or save.
  */
-/** The preferences as stored, to change one field of without touching the rest. */
 export function storedPreferences(): AppPreferences {
   return toRaw(appPreferences.value)
 }
@@ -575,14 +577,13 @@ export function updateStartupUpdateCheck(checkOnStartup: boolean): void {
 
 export function updateUpdateChannel(channel: UpdateChannelPreference): void {
   appPreferences.value = {
-    ...appPreferences.value,
-    updates: { ...appPreferences.value.updates, channel }
+    ...storedPreferences(),
+    updates: { ...storedPreferences().updates, channel }
   }
 }
 
 export function updatePromptPreferences(changes: Partial<PromptPreferences>): void {
-  // Raw, so the stored value holds plain objects rather than reactive views of them.
-  const current = toRaw(appPreferences.value)
+  const current = storedPreferences()
   appPreferences.value = {
     ...current,
     prompts: { ...current.prompts, design: { ...current.prompts.design }, ...changes }

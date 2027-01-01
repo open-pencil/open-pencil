@@ -24,12 +24,9 @@ import {
 import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { observeWrites } from '../helpers/observe'
-
-function solid(r: number, g: number, b: number): SceneNode['fills'] {
-  return [{ type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
 
 /** Card holds a rectangle, a frame with a label, and an instance of Badge with its own dot. */
 function kit() {
@@ -235,15 +232,15 @@ describe('swapping a nested instance', () => {
   test('a swapped nested instance follows the component swapped in, whichever syncs last', () => {
     for (const order of ['pill first', 'card first']) {
       const { graph, page, card, nested, instance } = kit()
-      const pill = graph.createNode('COMPONENT', page, { name: 'Pill', fills: solid(0, 0, 1) })
-      graph.updateNode(nested.id, { fills: solid(1, 0, 0) })
+      const pill = graph.createNode('COMPONENT', page, { name: 'Pill', fills: [solid(0, 0, 1)] })
+      graph.updateNode(nested.id, { fills: [solid(1, 0, 0)] })
       const copyId = instanceLayerId(instance.id, [nested.id])
       graph.swapInstanceComponent(copyId, pill.id)
 
       const components = order === 'pill first' ? [pill, card] : [card, pill]
       for (const component of components) graph.syncInstances(component.id)
 
-      expect(graph.getNode(copyId)?.fills).toEqual(solid(0, 0, 1))
+      expect(graph.getNode(copyId)?.fills).toEqual([solid(0, 0, 1)])
     }
   })
 

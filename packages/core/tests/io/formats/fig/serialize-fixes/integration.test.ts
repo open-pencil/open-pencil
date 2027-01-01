@@ -1,19 +1,19 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { lineHeightPixels, pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { ROOT_GUID, pageId } from './helpers'
+import { toKiwi } from './helpers'
 
 describe('Integration: auto-layout component with all fixes', () => {
   test('full component roundtrip preserves layout structure', async () => {
     const graph = new SceneGraph()
 
     // Parent auto-layout frame (like a card component)
-    const card = graph.createNode('FRAME', pageId(graph), {
+    const card = graph.createNode('FRAME', firstPageId(graph), {
       name: 'StatCard',
       x: 100,
       y: 100,
@@ -61,14 +61,7 @@ describe('Integration: auto-layout component with all fixes', () => {
     })
 
     // Verify kiwi output directly
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, card.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, card.id), graph)
 
     const cardNc = changes[0]
     const titleNc = expectDefined(
@@ -104,8 +97,7 @@ describe('Integration: auto-layout component with all fixes', () => {
     expect(expectDefined(valueNc.fontName, 'Value fontName').family).toBe('Inter')
 
     // Roundtrip through export/parse
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const nodes = [...reimported.nodes.values()]
     const cardNode = expectDefined(

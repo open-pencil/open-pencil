@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { nodeChangeToProps } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 // Figma desktop, 2026-10-10: a copied polygon or star carries its point count and a star its inner
 // scale, and no geometry; Figma draws it from those fields.
@@ -17,14 +18,7 @@ describe('polygon and star records', () => {
     const write = (id: string) => {
       const node = graph.getNode(id)
       if (!node) throw new Error('Expected the node')
-      return sceneNodeToKiwi(
-        node,
-        { sessionID: 1, localID: 1 },
-        0,
-        { value: 2 },
-        graph,
-        new FigBlobTable()
-      )[0]
+      return layerRecord(graph, node)
     }
     expect(write(star.id)).toMatchObject({ type: 'STAR', count: 6, starInnerScale: 0.5 })
     const written = write(polygon.id)
@@ -69,14 +63,7 @@ describe('polygon and star records', () => {
     graph.updateNode(star.id, { source: { ...star.source, id: '2496617298:3' } })
     const node = graph.getNode(star.id)
     if (!node) throw new Error('Expected the star')
-    const [record] = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const record = layerRecord(graph, node)
     expect(record.guid).toEqual({ sessionID: 1, localID: 2 })
   })
 })

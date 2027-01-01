@@ -13,6 +13,8 @@ import { stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 function fixture() {
   const graph = new SceneGraph()
   const component = graph.createNode('COMPONENT', graph.getPages()[0].id)
@@ -40,19 +42,11 @@ test('geometry snapshots merge retained fields without authoring claims or mutat
 
 // Figma saves layers that have no override key with the unset GUID, so many siblings share it.
 test('layers saved with the unset override key keep distinct geometry addresses', () => {
-  const at = (localID: number) => ({ sessionID: 1, localID })
   const transform = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
   const { graph } = materializeDocument([
-    { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document', phase: 'CREATED' },
+    ...pageRecords({ sessionID: 0, name: 'Page', fields: { phase: 'CREATED' } }),
     {
-      guid: { sessionID: 0, localID: 1 },
-      parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-      type: 'CANVAS',
-      name: 'Page',
-      phase: 'CREATED'
-    },
-    {
-      guid: at(1),
+      guid: guid(1),
       parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
       type: 'SYMBOL',
       name: 'Card',
@@ -61,9 +55,9 @@ test('layers saved with the unset override key keep distinct geometry addresses'
       transform
     },
     ...['Title', 'Body'].map((name, index) => ({
-      guid: at(2 + index),
+      guid: guid(2 + index),
       overrideKey: { ...UNSET_GUID },
-      parentIndex: { guid: at(1), position: index === 0 ? '!' : '"' },
+      parentIndex: { guid: guid(1), position: index === 0 ? '!' : '"' },
       type: 'ROUNDED_RECTANGLE',
       name,
       phase: 'CREATED',
@@ -71,14 +65,14 @@ test('layers saved with the unset override key keep distinct geometry addresses'
       transform: { ...transform, m12: index * 20 }
     })),
     {
-      guid: at(4),
+      guid: guid(4),
       parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '"' },
       type: 'INSTANCE',
       name: 'Card use',
       phase: 'CREATED',
       size: { x: 100, y: 40 },
       transform,
-      symbolData: { symbolID: at(1) }
+      symbolData: { symbolID: guid(1) }
     }
   ] as NodeChange[])
   const page = graph.getPages()[0]

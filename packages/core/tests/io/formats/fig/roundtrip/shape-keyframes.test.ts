@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
@@ -9,6 +9,8 @@ import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
 
@@ -35,13 +37,11 @@ function shapedGraph(): SceneGraph {
   return graph
 }
 
-const morphOf = (graph: SceneGraph) =>
-  expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Morph'))
+const morphOf = (graph: SceneGraph) => layerNamed(graph, 'Morph')
 
 describe('shape keyframes in .fig files', () => {
   test('are kept beside the layer and read back onto its path', async () => {
-    const bytes = await exportFigFile(shapedGraph())
-    const track = morphOf(await parseFigFile(bytes.slice().buffer)).keyframeTracks[SHAPE_ADDRESS]
+    const track = morphOf(await reopenFig(shapedGraph())).keyframeTracks[SHAPE_ADDRESS]
     expect(track.keyframes.map((keyframe) => keyframe.time)).toEqual([0, 0.5])
     expect(track.keyframes[1].easing).toEqual(easingPreset('OUT_CUBIC'))
     const value = track.keyframes[1].value
@@ -59,7 +59,7 @@ describe('shape keyframes in .fig files', () => {
       vectorNetwork: parseSVGPath('M0 0 L40 0 L40 40 L0 40 Z', 'NONZERO'),
       keyframeTracks: { [SHAPE_ADDRESS]: early }
     })
-    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const reopened = await reopenFig(graph)
     const track = morphOf(reopened).keyframeTracks[SHAPE_ADDRESS]
     expect(track.keyframes.map((keyframe) => keyframe.time)).toEqual([-0.25, 0.5])
     const value = track.keyframes[1].value
@@ -88,7 +88,7 @@ describe('shape keyframes in .fig files', () => {
       )
     }
     graph.updateNode(morph.id, { keyframeTracks: { [SHAPE_ADDRESS]: eased } })
-    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const reopened = await reopenFig(graph)
     const id = morphOf(reopened).keyframeTracks[SHAPE_ADDRESS].keyframes[1].easingVariableId
     expect(reopened.variables.get(expectDefined(id))?.name).toBe('Easing/Snappy')
   })

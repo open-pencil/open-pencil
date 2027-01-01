@@ -1,12 +1,11 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Variable } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
+import { parseFixture, reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { runsHeavyTests } from '@open-pencil/test-support/heavy'
 
 import { createEditor } from '#core/editor'
@@ -24,8 +23,7 @@ describe('variable roundtrip', () => {
     graph.createVariable('visible', 'BOOLEAN', col.id, true)
     graph.createVariable('label', 'STRING', col.id, 'Hello')
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     expect(reimported.variables.size).toBe(4)
     expect(reimported.variableCollections.size).toBe(1)
@@ -70,7 +68,7 @@ describe('variable roundtrip', () => {
     const accent = graph.createVariable('accent', 'COLOR', library.id, { r: 0, g: 0, b: 1, a: 1 })
     Object.assign(accent, { key: 'brand-accent', version: '1:1', hiddenFromPublishing: true })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const copy = [...reimported.variables.values()].find((variable) => variable.name === 'accent')
     expect(copy).toMatchObject({ key: 'brand-accent', hiddenFromPublishing: true })
   })
@@ -84,8 +82,7 @@ describe('variable roundtrip', () => {
     const text = graph.createNode('TEXT', page.id, { name: 'Label', text: '9+' })
     graph.bindVariable(text.id, 'text', label.id)
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const node = expectDefined(
       [...reimported.getAllNodes()].find(
         (candidate) => candidate.type === 'TEXT' && candidate.name === 'Label'
@@ -128,7 +125,7 @@ describe('variable roundtrip', () => {
     const instanceIcon = expectDefined(graph.getChildren(instance.id)[0], 'instance icon')
     graph.bindVariable(instanceIcon.id, 'fills/0/color', onSurfaceVariant.id)
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const nameOf = (id: string | undefined) => reimported.variables.get(id ?? '')?.name
     const nodes = [...reimported.getAllNodes()]
     const componentIcon = nodes.find(
@@ -188,8 +185,7 @@ describe('variable roundtrip', () => {
     graph.bindVariable(rect.id, 'fills/0/color', fillVar.id)
     graph.bindVariable(rect.id, 'strokes/0/color', strokeVar.id)
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const reimportedRectMatch = [...reimported.getAllNodes()].find((n) => n.name === 'Bound Rect')
     expect(reimportedRectMatch).toBeDefined()
@@ -232,8 +228,7 @@ describe('variable roundtrip', () => {
     })
     graph.createNode('RECTANGLE', frame.id, { name: 'Scoped child' })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const importedFrame = expectDefined(
       [...reimported.getAllNodes()].find((node) => node.name === 'Dark scope'),
       'dark scope'
@@ -280,8 +275,7 @@ describe('variable roundtrip', () => {
     graph.updateNode(page.id, { variableModes: { [collection.id]: darkId } })
 
     const pageModes = async (source: SceneGraph) => {
-      const exported = await exportFigFile(source)
-      return (await parseFigFile(exported.buffer as ArrayBuffer)).getPages()[0].variableModes
+      return (await reopenFig(source)).getPages()[0].variableModes
     }
     expect(await pageModes(graph)).toEqual({ [collection.id]: darkId })
     graph.updateNode(page.id, { variableModes: {} })
@@ -318,7 +312,7 @@ describe('variable roundtrip', () => {
       ]
     })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const variable = expectDefined(reimported.variables.get('5:2'), 'radius variable')
     expect(variable).toMatchObject({
@@ -364,7 +358,7 @@ describe('variable roundtrip', () => {
       expressions: { '4:7': { css: 'clamp(1rem, 4vw, 2rem)', resolved: 16 } }
     })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const page = expectDefined(reimported.variables.get('5:10'), 'page token')
     expect(page).toMatchObject({
@@ -392,7 +386,7 @@ describe('variable roundtrip', () => {
       [collection.defaultModeId]: { css: 'calc(100vw / 3)', resolved: 1234.567 }
     }
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const imported = [...reimported.variables.values()].find((v) => v.name === 'Gutter')
     expect(imported?.expressions?.[collection.defaultModeId]?.css).toBe('calc(100vw / 3)')
@@ -407,7 +401,7 @@ describe('variable roundtrip', () => {
       [collection.defaultModeId]: { css: 'clamp(1rem, 4vw, 2rem)', resolved: 16 }
     }
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const imported = [...reimported.variables.values()].find((v) => v.name === 'Gutter')
     expect(imported?.valuesByMode[collection.defaultModeId]).toBe(20)
@@ -428,7 +422,7 @@ describe('variable roundtrip', () => {
     background.valuesByMode.dark = { r: 0, g: 0, b: 0, a: 1 }
     graph.setDefaultMode(collection.id, 'dark')
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const imported = expectDefined(
       [...reimported.variableCollections.values()].find((c) => c.name === 'Theme'),
@@ -457,7 +451,7 @@ describe('variable roundtrip', () => {
   }
 
   async function reimportedTheme(graph: SceneGraph) {
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const theme = expectDefined(
       [...reimported.variableCollections.values()].find((c) => c.name === 'Theme'),
       'theme collection'
@@ -519,8 +513,7 @@ describe('variable roundtrip', () => {
     async () => {
       const original = await parseFixture('material3.fig')
 
-      const exported = await exportFigFile(original)
-      const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+      const reimported = await reopenFig(original)
 
       expect(reimported.variables.size).toBe(original.variables.size)
       expect(reimported.variableCollections.size).toBeGreaterThanOrEqual(
@@ -559,8 +552,7 @@ describe('variable roundtrip', () => {
     rect.setPluginData('testKey', 'testValue')
 
     // Round-trip through the codec
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     // Find all nodes with pluginData
     let nodesWithPluginData = 0

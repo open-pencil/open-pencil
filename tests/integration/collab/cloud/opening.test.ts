@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { accountRoomIdentity } from '@/app/cloud/rooms/identity'
 import { cloudRoomPermissions } from '@/app/cloud/rooms/live'
@@ -66,8 +66,7 @@ describe('Cloud document rooms, reopening', () => {
     const dot = grace.graph.createNode('ELLIPSE', page.id, { name: 'Dot' })
 
     // The saver uploads the document; opening that file numbers its layers afresh.
-    const saved = await exportFigFile(grace.graph)
-    const reopened = createEditorStore(await parseFigFile(Uint8Array.from(saved).buffer))
+    const reopened = createEditorStore(await reopenFig(grace.graph))
     cleanups.push(() => reopened.preparationController.dispose())
     openRoom(relay, reopened, { documentId, name: 'Ada' })
     await until(() => reopened.graph.getNode(dot.id) !== undefined)

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecords } from '@open-pencil/test-support/fig/export'
 
 describe('Figma mask export', () => {
   test('exports schema mask fields', () => {
@@ -13,14 +13,7 @@ describe('Figma mask export', () => {
       maskIsOutline: true
     })
 
-    const changes = sceneNodeToKiwi(
-      mask,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = layerRecords(graph, mask)
 
     expect(changes[0].mask).toBe(true)
     expect(changes[0].maskType).toBe('LUMINANCE')

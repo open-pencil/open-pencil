@@ -1,5 +1,5 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { sectionClicksDriver } from '#tests/helpers/canvas/section-clicks/driver'
 
 // Each case repeats a click in Figma desktop 126 on a section holding two frames.
@@ -8,9 +8,7 @@ let scene: ReturnType<typeof sectionClicksDriver>
 let canvas: CanvasHelper
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  canvas = await openEditor(page)
   scene = sectionClicksDriver(() => page)
   await scene.build()
 })

@@ -46,6 +46,8 @@
   "navigationDescription": "Contrôlez le déplacement du canevas lors du défilement et du zoom.",
   "zoomSpeed": "Vitesse du zoom",
   "zoomSpeedDescription": "L’ampleur du zoom à chaque cran de molette ou pincement sur le trackpad.",
+  "scrubbyZoom": "Zoom dynamique",
+  "scrubbyZoomDescription": "Faites glisser vers la droite ou la gauche avec l’outil Zoom pour zoomer en continu autour du pointeur au lieu de tracer un cadre.",
   "usage": "Utilisation",
   "privacy": "Confidentialité",
   "diagnostics": "Diagnostics",

@@ -46,6 +46,8 @@
   "navigationDescription": "Lege fest, wie sich die Leinwand beim Scrollen und Zoomen bewegt.",
   "zoomSpeed": "Zoomgeschwindigkeit",
   "zoomSpeedDescription": "Wie weit jeder Mausradschritt oder jede Trackpad-Zoomgeste die Leinwand zoomt.",
+  "scrubbyZoom": "Flüssiges Zoomen",
+  "scrubbyZoomDescription": "Mit dem Zoom-Werkzeug nach rechts oder links ziehen, um stufenlos um den Zeiger zu zoomen statt ein Zoom-Rechteck aufzuziehen.",
   "usage": "Nutzung",
   "privacy": "Datenschutz",
   "diagnostics": "Diagnose",

@@ -224,9 +224,10 @@ describe('Paragraph', () => {
   })
 
   test('makes checklist items, ticked where `checked` says', async () => {
-    const { node } = await renderText(
+    const { node, warnings } = await renderText(
       '<Text><Paragraph list="checklist">Pay</Paragraph><Paragraph list="checklist" checked>Ship</Paragraph></Text>'
     )
+    expect(warnings).toEqual([])
     expect(node.textParagraphs).toEqual([
       { listType: 'CHECKLIST', indentation: 1 },
       { listType: 'CHECKLIST', indentation: 1, checked: true }

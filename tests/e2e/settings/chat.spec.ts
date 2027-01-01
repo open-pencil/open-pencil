@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function openChatSettings(page: Page) {
@@ -17,8 +17,7 @@ async function reloadAndOpenChatSettings(page: Page) {
 test('chat step limit validates, persists and preserves reasoning preferences', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await openChatSettings(page)
   // The control must sit in a row that names it; an accessible name alone left
   // it unlabeled in the panel.
