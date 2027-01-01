@@ -160,7 +160,8 @@ const position = useFlowMotion(
 )
 
 watch(
-  () => currentVisit(flow.value).key,
+  // The visit itself, as a run that starts over names its first as the one before did.
+  () => currentVisit(flow.value),
   () => {
     const place = placesOf(currentVisit(flow.value)).get(WHOLE_SCREEN)
     scroller?.scrollTo({ left: place?.x ?? 0, top: place?.y ?? 0, behavior: 'instant' })
@@ -358,6 +359,7 @@ useEventListener(useActiveWindow(), 'keydown', (event: KeyboardEvent) => {
 <template>
   <div
     ref="stage"
+    class="relative"
     data-test-id="flow-stage"
     :data-screen="current.screenId"
     :style="{

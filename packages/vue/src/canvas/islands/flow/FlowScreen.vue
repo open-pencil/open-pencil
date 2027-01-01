@@ -58,7 +58,7 @@ const viewport = computed(() => ({
       }"
     >
       <FlowStage
-        class="relative m-auto shrink-0"
+        class="m-auto shrink-0"
         :start-id="startId"
         :run="run"
         :tokens="tokens"

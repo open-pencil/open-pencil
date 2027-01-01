@@ -16,6 +16,9 @@ import AppButton from '@/components/ui/button/AppButton.vue'
  */
 const store = useEditorStore()
 const messages = useMessages('editor')
+/** Modal, so the keyboard stays off the editor behind, which a window shows this over. */
+const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+/** What fills the screen, as a dialog itself may not. */
 const root = useTemplateRef<HTMLElement>('root')
 
 // The editor behind takes no keys while it shows.
@@ -26,6 +29,7 @@ let wasFullscreen = false
 /** Whether it only fills the window, which has no way of its own to leave. */
 const windowed = ref(false)
 onMounted(() => {
+  dialog.value?.showModal()
   // A browser may refuse full screen; the prototype then fills the window.
   void enter()
     .catch(noop)
@@ -45,29 +49,37 @@ onDeactivated(leave)
 </script>
 
 <template>
-  <div
+  <!-- Escape reaches the prototype first, which asks to leave once it has nothing to close. -->
+  <dialog
     v-if="store.state.fullScreenPreview"
-    ref="root"
-    tabindex="-1"
-    dir="ltr"
-    role="application"
-    :aria-label="messages.previewing"
-    data-test-id="full-screen-preview"
-    class="fixed inset-0 z-50 bg-black outline-none"
+    ref="dialog"
+    class="fixed inset-0 m-0 size-full max-h-none max-w-none border-0 p-0"
+    @cancel.prevent
+    @close="leave"
   >
-    <FlowScreen
-      :start-id="store.state.fullScreenPreview.startId"
-      :run="store.state.fullScreenPreview.run"
-      @leave="leave"
-    />
-    <AppButton
-      size="xs"
-      variant="soft"
-      :data-windowed="windowed || undefined"
-      class="absolute top-4 inset-e-4 not-data-windowed:pointer-events-none not-data-windowed:not-focus-visible:opacity-0"
-      @click="leave"
+    <div
+      ref="root"
+      tabindex="-1"
+      dir="ltr"
+      role="application"
+      :aria-label="messages.previewing"
+      data-test-id="full-screen-preview"
+      class="relative size-full bg-black outline-none"
     >
-      {{ messages.leaveFullScreen }}
-    </AppButton>
-  </div>
+      <FlowScreen
+        :start-id="store.state.fullScreenPreview.startId"
+        :run="store.state.fullScreenPreview.run"
+        @leave="leave"
+      />
+      <AppButton
+        size="xs"
+        variant="soft"
+        :data-windowed="windowed || undefined"
+        class="absolute top-4 inset-e-4 not-data-windowed:pointer-events-none not-data-windowed:not-focus-visible:opacity-0"
+        @click="leave"
+      >
+        {{ messages.leaveFullScreen }}
+      </AppButton>
+    </div>
+  </dialog>
 </template>

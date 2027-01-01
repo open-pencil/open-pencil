@@ -14,10 +14,28 @@ const scenes = pageScene<typeof FlowScenes>(
 )
 
 /** Previews the page at its own size; `stage` is what plays from the first screen. */
+/**
+ * Waits until the canvas has taken the room of the panels preview hides and the view has caught up
+ * with it. Before that a screen is still to move, and the pointer would miss it.
+ */
+async function previewPlaced() {
+  await editor.page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-test-id="canvas-element"]')
+    const stage = document.querySelector<HTMLElement>('[data-test-id="flow-stage"]')
+    const store = window.openPencil?.getStore?.()
+    const screen = store?.graph.getNode(stage?.dataset.screen ?? '')
+    if (!canvas || !stage || !store || !screen) return false
+    const { left, width } = canvas.getBoundingClientRect()
+    const placed = left + store.state.panX + screen.x * store.state.zoom
+    return width === window.innerWidth && Math.abs(stage.getBoundingClientRect().left - placed) < 1
+  })
+}
+
 async function play() {
   await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
   await waitForSettledScene(editor.page)
   await startPreview(editor.page)
+  await previewPlaced()
   const stage = editor.page.getByTestId('flow-stage').first()
   const layer = (name: string) => stage.locator(`[data-layer="${name}"]`)
   /** Where a layer is on the stage. */
@@ -56,6 +74,15 @@ test('a push moves both screens, and Smart animate the layers they share', async
   expect(coming?.x).toBeGreaterThan(60)
   expect(coming?.x).toBeLessThan(140)
   expect(going?.x).toBeLessThan(0)
+  // What reaches out of the stage is cut off.
+  const around = await stage.boundingBox()
+  const beside = around && { x: around.x + around.width + 20, y: around.y + 100 }
+  expect(
+    await stage.evaluate(
+      (element, point) => !!point && element.contains(document.elementFromPoint(point.x, point.y)),
+      beside
+    )
+  ).toBe(false)
   await editor.page.clock.runFor(SECOND_MS)
   await expect(screen(ids.home)).toHaveCount(0)
   expect(await at(screen(ids.details))).toEqual({ x: 0, y: 0 })
@@ -206,6 +233,20 @@ test('where the browser refuses full screen, a button leaves the preview', async
   }, names)
   try {
     await editor.page.getByRole('button', { name: 'Preview full screen' }).click()
+    // The editor behind stays out of the keyboard's reach, either way round.
+    const view = editor.page.getByTestId('full-screen-preview')
+    for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await editor.page.keyboard.press(key)
+      await expect
+        .poll(() =>
+          view.evaluate(
+            (element) =>
+              document.activeElement === document.body ||
+              element.closest('dialog')?.contains(document.activeElement)
+          )
+        )
+        .toBe(true)
+    }
     await editor.page.getByRole('button', { name: 'Leave full screen' }).click()
     await expect(editor.page.getByTestId('full-screen-preview')).toHaveCount(0)
   } finally {
