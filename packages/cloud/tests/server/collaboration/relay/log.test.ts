@@ -296,7 +296,8 @@ describe('room log', () => {
       alice.edit(log, (text) => text.delete(0, 1024 * 1024))
       await log.save({ closing: true })
       const opened = await openRoomLog(store, room, limits)
-      // Loading merged the deletion into the room, so a copy made before it lacks some of the room.
+      // Once the deletion is merged into the room, a copy made before it lacks some of the room.
+      opened.state.encode()
       alice.type(opened.log, 'a')
       await opened.log.save()
       expect(opened.log.wantsCopy()).toBe(true)
@@ -304,6 +305,21 @@ describe('room log', () => {
       expect(opened.log.wantsCopy()).toBe(false)
       expect(opened.state.merged).toBe(false)
       expect(textOf(opened.state) === alice.document.getText('t').toJSON()).toBe(true)
+    })
+
+    test('keeps a deletion it loaded from its log when a copy made before it lacks it', async () => {
+      const { log, store, alice } = await openLarge()
+      const stale = Y.encodeStateAsUpdateV2(alice.document)
+      alice.edit(log, (text) => text.delete(0, 1024 * 1024))
+      await log.save({ closing: true })
+      const opened = await openRoomLog(store, room, limits)
+      expect(opened.log.compactWith(stale, taking)).toBe(true)
+      await opened.log.save()
+      const saved = await store.load(room)
+      expect(saved.snapshot?.update).toEqual(Y.convertUpdateFormatV2ToV1(stale))
+      expect(saved.updates).toHaveLength(1)
+      const text = textOf((await openRoomLog(store, room, limits)).state)
+      expect(text === alice.document.getText('t').toJSON()).toBe(true)
     })
 
     test('keeps its log as it closes, and folds it without a copy only well past its limits', async () => {
