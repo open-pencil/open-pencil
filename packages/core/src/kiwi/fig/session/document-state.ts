@@ -48,13 +48,34 @@ export function registerReaderWorkerStop(graph: SceneGraph, stop: () => void): v
 
 function registerState(graph: SceneGraph, state: ReaderState): void {
   states.set(graph, state)
-  graph.isNeededByUnloadedLayers = (componentId) => unloadedNeeds(state).has(componentId)
+  graph.isNeededByUnloadedLayers = (componentId) => {
+    const needed = unloadedNeeds(state)
+    return needed.size > 0 && holdsNeeded(graph, componentId, needed)
+  }
 }
 
 /**
- * The components that loading the document's remaining pages builds, by ID, which is their
- * record's GUID. A load would read one deleted for good back from the file, without what was
- * edited since it opened.
+ * Whether a layer or one inside it is needed, such as a pattern's source, where the layers are
+ * now. A component nested in it is kept by itself, so its layers do not count.
+ */
+function holdsNeeded(graph: SceneGraph, id: string, needed: ReadonlySet<string>): boolean {
+  return (
+    needed.has(id) ||
+    graph
+      .getChildren(id)
+      .some(
+        (child) =>
+          child.type !== 'COMPONENT' &&
+          child.type !== 'COMPONENT_SET' &&
+          holdsNeeded(graph, child.id, needed)
+      )
+  )
+}
+
+/**
+ * The components and named layers that loading the document's remaining pages builds, by
+ * ID, which is their record's GUID. A load would read one deleted for good back from the file,
+ * without what was edited since it opened.
  */
 function unloadedNeeds(state: ReaderState): ReadonlySet<string> {
   const { session, checkpoint, componentNeeds } = state

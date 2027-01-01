@@ -145,6 +145,21 @@ test.each<[string, object]>([
   expect(componentsIn(records, needed(records, [PARTS, INTERNAL]))).toEqual(['1:10', '1:11'])
 })
 
+test.each<[string, object]>([
+  ['a pattern', { fillPaints: [{ type: 'PATTERN', sourceNodeId: guid(30) }] }],
+  [
+    'a slot’s content',
+    {
+      type: 'INSTANCE',
+      componentPropAssignments: [
+        { varValue: { value: { slotContentIdValue: { guid: guid(30) } } } }
+      ]
+    }
+  ]
+])('%s naming a layer inside a component needs that layer', (_, layer) => {
+  expect(needed(document(layer), [PARTS, INTERNAL])).toContain('1:30')
+})
+
 test('a variant on an unloaded page needs its whole set', () => {
   const uses = document({ type: 'INSTANCE', symbolData: { symbolID: guid(SMALL) } })
   expect(needed(uses, [PARTS, INTERNAL])).toEqual(['1:12', '1:13', '1:14'])

@@ -284,3 +284,66 @@ test('a deleted variant is not offered as one the file still has to build', asyn
   await editor.switchPage(pageNamed(editor.graph, 'Empty'))
   expect(offered()).toEqual([{ value: 'Small', available: true }])
 })
+
+/**
+ * Parts holds a Card frame with a Tile component inside, which has a Mark, and a Plain layer; the
+ * `named` one of them is the source of a pattern on Uses, a page not loaded yet.
+ */
+async function openWithPatternOf(named: string, tileIsVariant = false): Promise<Editor> {
+  const graph = new SceneGraph()
+  const [parts] = graph.getPages()
+  const card = graph.createNode(tileIsVariant ? 'COMPONENT_SET' : 'COMPONENT', parts.id, {
+    name: 'Card'
+  })
+  const tile = graph.createNode('COMPONENT', card.id, { name: 'Tile' })
+  const frame = graph.createNode('FRAME', tile.id, { name: 'Frame' })
+  graph.createNode('RECTANGLE', frame.id, { name: 'Mark', width: 100 })
+  graph.createNode('RECTANGLE', parts.id, { name: 'Plain', width: 100 })
+  const uses = graph.addPage('Uses')
+  graph.createNode('RECTANGLE', uses.id, {
+    name: 'Layer',
+    ...paintWith(layer(graph, named).id)
+  })
+  return openSaved(graph)
+}
+
+describe('a pattern on a page not loaded yet names a layer inside a component', () => {
+  test.each<[string, boolean, string, string]>([
+    ['the component', false, 'Tile', 'Tile'],
+    ['a component around its component, which goes', false, 'Card', 'Tile'],
+    ['the set its variant is in', true, 'Card', 'Card']
+  ])('deleting %s keeps the layer with its edits', async (_, isVariant, deleted, kept) => {
+    const editor = await openWithPatternOf('Mark', isVariant)
+    const mark = layer(editor.graph, 'Mark').id
+    editor.updateNodeWithUndo(mark, { width: 200 }, 'Resize')
+    remove(deleted)(editor)
+    await editor.switchPage(pageNamed(editor.graph, 'Uses'))
+    expect(editor.graph.getNode(mark)?.width).toBe(200)
+    const internal = expectDefined(editor.graph.getPages(true).find((page) => page.internalOnly))
+    expect(editor.graph.getChildren(internal.id).map(({ name }) => name)).toEqual([kept])
+    editor.undo.undo()
+    expect(layers(editor.graph, 'Mark').map(({ id, width }) => [id, width])).toEqual([[mark, 200]])
+  })
+
+  test('deleting a component the layer was moved into keeps it', async () => {
+    const editor = await openWithPatternOf('Plain')
+    const plain = layer(editor.graph, 'Plain').id
+    editor.graph.reparentNode(plain, layer(editor.graph, 'Tile').id)
+    remove('Tile')(editor)
+    expect(editor.graph.getNode(plain)).toBeDefined()
+  })
+
+  test.each<[string, Step]>([
+    ['deleted', remove('Mark')],
+    [
+      'moved out',
+      ({ graph }) => graph.reparentNode(layer(graph, 'Mark').id, pageNamed(graph, 'Page 1'))
+    ]
+  ])('deleting the component after the layer was %s deletes it for good', async (_, step) => {
+    const editor = await openWithPatternOf('Mark')
+    const tile = layer(editor.graph, 'Tile').id
+    await step(editor)
+    remove('Tile')(editor)
+    expect(editor.graph.getNode(tile)).toBeUndefined()
+  })
+})
