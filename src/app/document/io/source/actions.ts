@@ -2,7 +2,11 @@ import { createEventHook } from '@vueuse/core'
 import { watch } from 'vue'
 
 import type { Editor, EditorState } from '@open-pencil/core'
-import { exportFigFile, exportFigFileStream } from '@open-pencil/core/io/formats/fig'
+import {
+  exportFigFile,
+  exportFigFileStream,
+  madeDuplicateResourcesLocal
+} from '@open-pencil/core/io/formats/fig'
 
 import { createAutosave } from '@/app/document/autosave'
 import { autosaveFilesEnabled, setAutosaveFilesEnabled } from '@/app/document/autosave/preferences'
@@ -342,6 +346,16 @@ export function createDocumentSourceActions({
     setSavedVersion(changes.revision())
   }
 
+  /**
+   * Marks a document just opened as saved, unless opening repaired it, as a file OpenPencil 0.17
+   * saved with a library resource pasted twice: that repair is a change the file does not have
+   * yet, which an autosave or the next save writes.
+   */
+  function markDocumentOpened() {
+    markDocumentSaved()
+    if (madeDuplicateResourcesLocal(editor.graph)) changes.markChanged()
+  }
+
   // Only names the person gives; a save's provisional name and the room's own are no rename.
   const renamed = createEventHook<string>()
   let renames = 0
@@ -380,7 +394,7 @@ export function createDocumentSourceActions({
     // An edit made after the document went in, such as an agent's while the page is fitted, is not
     // in the file, so it stays to save.
     const editedSinceOpening = changes.hasUnsavedDocumentEdits()
-    markDocumentSaved()
+    markDocumentOpened()
     if (editedSinceOpening) changes.markChanged()
     void recovery.markProtectedVersion(changes.revision())
     trackDocumentFormat('document_opened', sourceFormat)
@@ -409,7 +423,7 @@ export function createDocumentSourceActions({
     setStorageSaveBase(base)
     state.documentName = documentName
     state.autosaveEnabled = true
-    markDocumentSaved()
+    markDocumentOpened()
     void recovery.markProtectedVersion(changes.revision())
   }
 

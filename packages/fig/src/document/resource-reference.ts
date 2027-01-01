@@ -41,3 +41,14 @@ export function createResourceResolver(resources: readonly NodeChange[]) {
 
 /** Finds the record a style, variable set, or component reference names. */
 export type ResourceResolver = ReturnType<typeof createResourceResolver>
+
+/**
+ * Records past the first of a key and version, which Figma never writes: OpenPencil 0.17 saved
+ * one each time a paste brought in a library style or variable the document already had, and
+ * opening such a document makes them its own (`makeDuplicateResourcesLocal` in Core).
+ */
+export function duplicateResourceIds(resources: readonly NodeChange[]): string[] {
+  return [...resourceKeys(resources).values()].flatMap((versions) =>
+    [...versions.values()].flatMap((ids) => ids.slice(1))
+  )
+}

@@ -16,7 +16,7 @@ import {
 
 import { readFigArchiveParts, streamFigArchive, type FigImageEntry } from '../archive'
 import { figWriteSchema } from '../archive/kiwi-schema'
-import { createResourceResolver } from '../document/resource-reference'
+import { createResourceResolver, duplicateResourceIds } from '../document/resource-reference'
 import {
   collectionModeIds,
   isModeledVariableType,
@@ -68,6 +68,11 @@ export interface FigArchiveRecordInfo {
    * not model; a save writes them back as they are.
    */
   unreadVariables: FigUnreadVariable[]
+  /**
+   * Styles, variables, and collections past the first of a library key and version, which the
+   * document makes its own on opening (`duplicateResourceIds`).
+   */
+  duplicateResources: string[]
   /**
    * The slot content frames the file keeps and the records below them, for a save that writes
    * an instance's slot assignment without the layers to show its content.
@@ -135,7 +140,8 @@ export function figArchiveRecordInfo(archive: {
     imageHashes: [...archive.imageHashes],
     documentId: guidKey(archive.records.find((record) => record.type === 'DOCUMENT')?.guid) ?? null,
     slotContent: withCitedBlobs(archive.slotContent, archive.blobs),
-    unreadVariables: unreadVariables(archive.resources)
+    unreadVariables: unreadVariables(archive.resources),
+    duplicateResources: duplicateResourceIds(archive.records)
   }
 }
 

@@ -23,6 +23,7 @@ import {
 import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
+import { makeDuplicateResourcesLocal } from './duplicate-resources'
 import { FigFileTooLargeError, readFileBytes } from './file-bytes'
 
 export interface ParseFigFileOptions {
@@ -47,6 +48,7 @@ function parseFigFileSync(bytes: ArrayBuffer, options: ParseFigFileOptions = {})
   const archive = localFigArchive(bytes, () => archiveInfo)
   registerFigArchive(reader.graph, archive)
   registerOriginalArchiveRequest(reader.graph, () => archive.original())
+  makeDuplicateResourcesLocal(reader.graph, archiveInfo.duplicateResources)
   return reader.graph
 }
 
@@ -104,10 +106,12 @@ export async function parseFigFileViaWorker(
           registerFigPopulationWorker(graph, worker, channel.port1, () => archive.dropWorker())
           registerFigArchive(graph, archive)
           registerOriginalArchiveRequest(graph, () => archive.original())
+          makeDuplicateResourcesLocal(graph, archiveInfo.duplicateResources)
         } else {
           cleanupAbort()
           channel.port1.close()
           worker.terminate()
+          makeDuplicateResourcesLocal(graph, e.data.archiveInfo?.duplicateResources ?? [])
         }
         resolve(graph)
       } catch (error) {
