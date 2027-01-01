@@ -1,0 +1,1 @@
+- Undoing an edit that made a component keeps instances a collaborator has placed since: they stay linked, or become frames with their layers and overrides when the component turns back into the layers it was made from, and the saved file opens again (#3133).

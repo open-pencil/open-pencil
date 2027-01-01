@@ -9,7 +9,7 @@ import {
   isEmptyDocumentChange,
   type DocumentChange
 } from './document-change'
-import { applyDocumentChange, refreshReplayedBindings } from './restore'
+import { refreshReplayedBindings, replayDocumentChange } from './restore'
 
 /** What a script changed since its last `commitUndo`, still recording, and before each earlier one. */
 interface UndoRecording {
@@ -112,7 +112,7 @@ export function undoScript(api: object, pageId: string): void {
     const step = lost || isEmptyDocumentChange(change) ? committed.pop() : change
     if (step === null) throw new Error(LOST)
     if (step) {
-      applyDocumentChange(graphOf(api), step, 'before')
+      replayDocumentChange(graphOf(api), step, 'before')
       refreshReplayedBindings(graphOf(api), step)
     }
   } finally {

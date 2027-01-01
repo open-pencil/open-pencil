@@ -78,7 +78,7 @@ type DocumentState = ReturnType<typeof documentState>
  * An editor on a document rebuilt from a stored copy of `editor`'s, holding a stored copy of its
  * history, as a tab brought back from hibernation would.
  */
-function restoredTwin(editor: Editor, stacks: Stacks): Editor {
+export function restoredTwin(editor: Editor, stacks: Stacks): Editor {
   const twin = createEditor({ graph: rebuildGraph(editor.graph), skipInitialGraphSetup: true })
   twin.state.currentPageId = editor.state.currentPageId
   twin.undo.load(stacks)

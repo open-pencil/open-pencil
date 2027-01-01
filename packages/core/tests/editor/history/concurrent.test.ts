@@ -84,6 +84,33 @@ describe('the history stays consistent', () => {
     expect(editor.undo.canUndo).toBe(false)
   })
 
+  test('a page is not taken for the layer a step made because it has its id', () => {
+    const editor = openTestEditor()
+    const { graph } = editor
+    const pageId = editor.state.currentPageId
+    const made = editor.recordEdit({ label: 'Make' }, () => graph.createNode('RECTANGLE', pageId))
+    editor.undoAction()
+    graph.createNodeWithId(made.id, 'CANVAS', graph.rootId, { name: 'Other' })
+    expect(() => editor.redoAction()).toThrow('Layer id collision')
+    expect(graph.getPages().map(({ id }) => id)).toEqual([pageId, made.id])
+  })
+
+  test('a component is not taken for the one a step made because it has its id', () => {
+    const editor = openTestEditor()
+    const { graph } = editor
+    const pageId = editor.state.currentPageId
+    const made = editor.recordEdit({ label: 'Make' }, () => {
+      const main = graph.createNode('COMPONENT', pageId, { name: 'Made' })
+      graph.createNode('RECTANGLE', main.id, { name: 'Plate' })
+      return main
+    })
+    editor.undoAction()
+    graph.createNodeWithId(made.id, 'COMPONENT', pageId, { name: 'Other' })
+    expect(() => editor.redoAction()).toThrow('Layer id collision')
+    expect(graph.getNode(made.id)).toMatchObject({ name: 'Other', childIds: [] })
+    expect(editor.undo.redoLabel).toBe('Make')
+  })
+
   test('a nested edit that fails is rolled back, though the outer edit goes on', () => {
     const editor = openTestEditor()
     const { graph } = editor
