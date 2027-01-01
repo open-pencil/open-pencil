@@ -6,37 +6,29 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 
 import { errorMessage } from '@open-pencil/std/errors'
 
-import { MCP_VERSION } from '#mcp/server'
+import { answerInfoFlags } from '#mcp/program-flags'
 import { createStdioRPCBridge } from '#mcp/stdio/bridge'
 import { parseToolScope } from '#mcp/tool/scope'
 
-if (process.argv.includes('--version')) {
-  process.stdout.write(`${MCP_VERSION}\n`)
-  process.exit(0)
-}
-
-if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  process.stdout.write(
-    `openpencil-mcp\n\n` +
-      `Start the OpenPencil MCP stdio bridge.\n\n` +
-      `Connects to the MCP server via Unix domain socket on macOS/Linux ` +
-      `(with TCP fallback) or via TCP on Windows.\n` +
-      `The MCP server is started by the OpenPencil\n` +
-      `desktop app; this bridge only forwards stdio JSON-RPC to it.\n\n` +
-      `Options:\n` +
-      `  --help, -h    Show this help message\n` +
-      `  --version     Print the version\n\n` +
-      `Environment variables:\n` +
-      `  OPENPENCIL_MCP_SOCKET        Override socket path (auto-discovered from discovery file when unset)\n` +
-      `  OPENPENCIL_MCP_AUTH_TOKEN    Bearer token for RPC auth\n` +
-      `  OPENPENCIL_MCP_ROOT          Optional further restriction on the server's file directories\n` +
-      `                               (default: use the server configuration)\n` +
-      `  OPENPENCIL_MCP_EVAL          Set to 1 to enable the eval tool\n` +
-      `  OPENPENCIL_MCP_DISABLED_TOOLS Comma-separated tool names to omit; defaults to the app setting\n` +
-      `  OPENPENCIL_MCP_SCOPE         "selection" to read only the selected layers; defaults to the app setting\n`
-  )
-  process.exit(0)
-}
+answerInfoFlags(
+  `openpencil-mcp\n\n` +
+    `Start the OpenPencil MCP stdio bridge.\n\n` +
+    `Connects to the MCP server via Unix domain socket on macOS/Linux ` +
+    `(with TCP fallback) or via TCP on Windows.\n` +
+    `The MCP server is started by the OpenPencil\n` +
+    `desktop app; this bridge only forwards stdio JSON-RPC to it.\n\n` +
+    `Options:\n` +
+    `  --help, -h    Show this help message\n` +
+    `  --version     Print the version\n\n` +
+    `Environment variables:\n` +
+    `  OPENPENCIL_MCP_SOCKET        Override socket path (auto-discovered from discovery file when unset)\n` +
+    `  OPENPENCIL_MCP_AUTH_TOKEN    Bearer token for RPC auth\n` +
+    `  OPENPENCIL_MCP_ROOT          Optional further restriction on the server's file directories\n` +
+    `                               (default: use the server configuration)\n` +
+    `  OPENPENCIL_MCP_EVAL          Set to 1 to enable the eval tool\n` +
+    `  OPENPENCIL_MCP_DISABLED_TOOLS Comma-separated tool names to omit; defaults to the app setting\n` +
+    `  OPENPENCIL_MCP_SCOPE         "selection" to read only the selected layers; defaults to the app setting\n`
+)
 
 // These headers can only narrow what the server already allows.
 const restrictions: Record<string, string> = {

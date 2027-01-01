@@ -1,9 +1,8 @@
 import type {
   HarnessAdapterID,
-  HarnessCompactionEvent,
   HarnessProviderCapability,
   HarnessSessionConfiguration,
-  HarnessTurnUsage,
+  HarnessTurnEvent,
   JSONValue
 } from '../protocol'
 
@@ -25,14 +24,8 @@ export interface BackendSession {
   destroy(): Promise<void>
 }
 
-export type BackendEvent =
-  | { type: 'text-delta'; text: string }
-  | { type: 'reasoning-delta'; text: string }
-  | { type: 'tool-call'; toolCallId: string; toolName: string; input: JSONValue }
-  | { type: 'tool-result'; toolCallId: string; toolName: string; output: JSONValue }
-  | { type: 'finish'; finishReason: string; usage?: HarnessTurnUsage }
-  | HarnessCompactionEvent
-  | { type: 'error'; message: string }
+/** What a backend yields during a turn, which the sidecar sends on as it is. */
+export type BackendEvent = HarnessTurnEvent
 
 export interface HarnessBackend {
   readonly id: HarnessAdapterID

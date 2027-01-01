@@ -127,6 +127,77 @@ test('includes the other variants of a used variant’s set, not the set’s pag
   expect(result.contentIds.has('1:10')).toBe(false)
 })
 
+// Figma keeps a library variant in the file when an interaction changes to it, so it is used.
+test('includes the library variants interactions change to, and no others', () => {
+  const under = (parent: number, position: string) => ({ guid: guid(parent), position })
+  const link = (target: number, navigationType: string) => ({
+    connectionType: 'INTERNAL_NODE',
+    navigationType,
+    transitionNodeID: guid(target)
+  })
+  const hover = (id: number, action: object, rest: object = {}) => ({
+    id: guid(id),
+    event: { interactionType: 'ON_HOVER' },
+    actions: [action],
+    ...rest
+  })
+  const changes = [
+    { guid: guid(1), type: 'CANVAS' },
+    { guid: guid(2), type: 'CANVAS', internalOnly: true },
+    { guid: guid(3), type: 'COMPONENT_SET', parentIndex: under(2, '!') },
+    {
+      guid: guid(4),
+      type: 'SYMBOL',
+      parentIndex: under(3, '!'),
+      prototypeInteractions: [
+        hover(50, link(5, 'SWAP_STATE')),
+        hover(51, link(6, 'SWAP_STATE'), { isDeleted: true }),
+        hover(52, link(11, 'NAVIGATE')),
+        hover(53, link(99, 'SWAP_STATE'))
+      ]
+    },
+    {
+      guid: guid(5),
+      type: 'SYMBOL',
+      parentIndex: under(3, '"'),
+      prototypeInteractions: [
+        hover(54, {
+          connectionType: 'CONDITIONAL',
+          conditionalActions: [{ actions: [link(7, 'SWAP_STATE')] }]
+        })
+      ]
+    },
+    { guid: guid(6), type: 'SYMBOL', parentIndex: under(3, '#') },
+    { guid: guid(7), type: 'SYMBOL', parentIndex: under(3, '$') },
+    { guid: guid(8), type: 'SYMBOL', parentIndex: under(3, '%') },
+    { guid: guid(9), type: 'SYMBOL', parentIndex: under(3, '&') },
+    {
+      guid: guid(10),
+      type: 'INSTANCE',
+      parentIndex: under(1, '!'),
+      symbolData: {
+        symbolID: guid(4),
+        symbolOverrides: [
+          {
+            guidPath: { guids: [guid(4)] },
+            prototypeInteractions: [
+              {
+                id: guid(50),
+                actions: [{ transitionNodeID: guid(8), transitionType: 'SMART_ANIMATE' }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    { guid: guid(11), type: 'FRAME', parentIndex: under(2, '"') }
+  ] as NodeChange[]
+  const result = collectSceneDependencies(sceneOf(changes), new Set(['1:1']))
+  expect([...result.contentIds].toSorted()).toEqual(['1:1', '1:10', '1:4', '1:5', '1:7', '1:8'])
+  expect(result.missingIds.size).toBe(0)
+  expect(result.missingComponentIds.size).toBe(0)
+})
+
 // The reader takes a record typed as a set for one, as a frame with a variant property is.
 test('includes the other variants of a set its record types as one', () => {
   const under = (parent: number, position: string) => ({ guid: guid(parent), position })

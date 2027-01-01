@@ -14,7 +14,7 @@ export const runtimeScenarios: RuntimeScenario[] = [
   },
   {
     name: 'FIG archive API',
-    code: "const { FIG_PACKAGE_STATUS, effectiveFigmaRawNodeFields, parseFigBuffer, writeFigArchive, readFigContainer, writeFigContainer } = await import('@open-pencil/fig'); if (FIG_PACKAGE_STATUS !== 'document-reader' || typeof effectiveFigmaRawNodeFields !== 'function' || typeof parseFigBuffer !== 'function' || typeof writeFigArchive !== 'function') throw new Error('Fig package status smoke failed'); const document = readFigContainer(writeFigContainer({ schemaDeflated: new Uint8Array([1]), dataRaw: new Uint8Array([2]) })); if (document.dataRaw[0] !== 2) throw new Error('Fig container smoke failed')"
+    code: "const { effectiveFigmaRawNodeFields, figArchiveKind, parseFigBuffer, writeFigArchive } = await import('@open-pencil/fig'); if (typeof effectiveFigmaRawNodeFields !== 'function' || typeof parseFigBuffer !== 'function') throw new Error('Fig package API smoke failed'); const archive = writeFigArchive({ schemaDeflated: new Uint8Array([1]), kiwiData: new Uint8Array([2]), thumbnailPNG: new Uint8Array([3]), metaJSON: '{}' }); if (figArchiveKind(archive) !== 'design') throw new Error('Fig archive smoke failed')"
   },
   {
     name: 'FIG NodeChange API',

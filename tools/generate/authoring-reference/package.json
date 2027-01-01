@@ -9,7 +9,6 @@
     "test": "bun test tests"
   },
   "dependencies": {
-    "@open-pencil/core": "workspace:*",
     "@open-pencil/design-jsx": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "dedent": "^1.7.2"

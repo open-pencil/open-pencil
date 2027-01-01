@@ -4,7 +4,7 @@ import { toolbarFlyoutTestId } from '@open-pencil/vue/testing'
 
 import { boxOf, buildScene, layerBox, selectLayer, settle } from '../app.ts'
 import { SCENE_RADIUS } from '../scenes.ts'
-import { PAIR_ZOOM, PANEL_RADIUS, picture, type Shot } from './shared.ts'
+import { PAIR_ZOOM, PANEL_RADIUS, floatingPicture, picture, type Shot } from './shared.ts'
 
 const board = (shape: string) =>
   `<Frame name="Board" w={260} h={200} bg="#FFFFFF" rounded={${SCENE_RADIUS}}>${shape}</Frame>`
@@ -17,6 +17,15 @@ async function hovered(page: Page, shape: string, name: string) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await settle(page)
   return picture(page, await layerBox(page, ['Board']), SCENE_RADIUS * PAIR_ZOOM * 1.4)
+}
+
+const CARD = `<Rectangle name="Card" x={50} y={40} w={160} h={120} rounded={12} bg="#8B5CF6" />`
+
+/** The Design panel for a card selected on the board. */
+async function cardPanel(page: Page) {
+  await buildScene(page, board(CARD))
+  await selectLayer(page, ['Board', 'Card'])
+  return page.getByTestId('properties-panel')
 }
 
 const TALL = { width: 1280, height: 1200 }
@@ -40,12 +49,7 @@ export const SHOTS: Record<string, Shot> = {
     }
   },
   corners: {
-    take: (page) =>
-      hovered(
-        page,
-        `<Rectangle name="Card" x={50} y={40} w={160} h={120} rounded={12} bg="#8B5CF6" />`,
-        'Card'
-      )
+    take: (page) => hovered(page, CARD, 'Card')
   },
   star: {
     take: (page) =>
@@ -55,32 +59,20 @@ export const SHOTS: Record<string, Shot> = {
     // Tall enough for the Fill section and the picker beside it.
     window: TALL,
     async take(page) {
-      await buildScene(
-        page,
-        board(`<Rectangle name="Card" x={50} y={40} w={160} h={120} rounded={12} bg="#8B5CF6" />`)
-      )
-      await selectLayer(page, ['Board', 'Card'])
-      const panel = page.getByTestId('properties-panel')
+      const panel = await cardPanel(page)
       await panel.getByRole('button', { name: 'Fill', exact: true }).first().click()
       await settle(page)
       const picker = page.locator('[data-reka-popper-content-wrapper]').last()
       await picker.getByRole('button', { name: 'Gradient', exact: true }).click()
       await page.mouse.move(5, 5)
       await settle(page)
-      const box = await boxOf(picker.locator(':scope > *').first())
-      const clip = { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 }
-      return picture(page, clip, 14)
+      return floatingPicture(page, picker.locator(':scope > *').first())
     }
   },
   effects: {
     window: TALL,
     async take(page) {
-      await buildScene(
-        page,
-        board(`<Rectangle name="Card" x={50} y={40} w={160} h={120} rounded={12} bg="#8B5CF6" />`)
-      )
-      await selectLayer(page, ['Board', 'Card'])
-      const panel = page.getByTestId('properties-panel')
+      const panel = await cardPanel(page)
       await panel.getByRole('button', { name: 'Add effect', exact: true }).click()
       await settle(page)
       await panel.getByText('Drop shadow', { exact: true }).click()

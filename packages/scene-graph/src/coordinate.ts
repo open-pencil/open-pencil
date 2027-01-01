@@ -96,17 +96,6 @@ export function getAbsolutePosition(node: SceneNode, graph: SceneGraph): Vector 
     y: p[1]
   }
 }
-export function getAbsoluteRotation(node: SceneNode, graph: SceneGraph): number {
-  const matrix = getWorldMatrix(node, graph)
-  const a = matrix[0]
-  const b = matrix[1]
-  const angle = Math.atan2(b, a)
-  let deg = (angle * 180) / Math.PI
-  deg = (deg + 360) % 360
-
-  return deg
-}
-
 export function getAbsolutePositionFull(node: SceneNode, graph: SceneGraph) {
   const matrix = getWorldMatrix(node, graph)
 
