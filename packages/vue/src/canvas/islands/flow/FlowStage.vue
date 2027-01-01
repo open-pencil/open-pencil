@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { matchesKeyboardEvent } from '@tanstack/hotkeys'
 import { useEventListener } from '@vueuse/core'
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -119,6 +120,7 @@ function placesOf({ key, screenId }: Pick<FlowVisit, 'key' | 'screenId'>): Scrol
 function write(next: FlowState) {
   const before = currentVisit(flow.value)
   const after = currentVisit(next)
+  lastScrolled.set(before.screenId, placesOf(before))
   if (after.key !== before.key) {
     leavingKey.value = islandKey.value
     if (!(moves.value && next.move?.transition.style === 'SMART_ANIMATE')) islandKey.value++
@@ -346,7 +348,7 @@ const closable = computed(
 // Escape leaves preview, and after the overlay of a control in them.
 useOverlayOpen(closable)
 useEventListener(useActiveWindow(), 'keydown', (event: KeyboardEvent) => {
-  if (event.key !== 'Escape' || !active || controlOpen()) return
+  if (!matchesKeyboardEvent(event, 'Escape') || !active || controlOpen()) return
   if (closable.value) play.outside()
   else emit('leave')
 })
@@ -423,6 +425,7 @@ useEventListener(useActiveWindow(), 'keydown', (event: KeyboardEvent) => {
             :session="sessionOf(item.overlay)"
             :scrolls="placesOf(item.overlay)"
             :inert="item.inert"
+            :leaving="item.closing"
             :follow="follow"
             :let-go="letGo"
             @missed="missed"

@@ -67,6 +67,23 @@ describe('a screen of a prototype', () => {
     expect(shown.inlineStyle?.isolation).toBe('isolate')
   })
 
+  it('keeps fixed layers that overlap in the order they are stacked in', () => {
+    const { scroller } = screen(
+      {
+        scrollDirection: 'VERTICAL',
+        layoutMode: 'VERTICAL',
+        itemSpacing: -40,
+        itemReverseZIndex: true
+      },
+      [
+        { name: 'Header', scrollBehavior: 'FIXED' },
+        { name: 'Tabs', scrollBehavior: 'FIXED' }
+      ]
+    )
+    const ranks = elements(scroller.children).map((child) => Number(child.inlineStyle?.['z-index']))
+    expect(ranks).toEqual([3, 2])
+  })
+
   it('sticks a layer placed by hand without moving the others', () => {
     const { scroller } = screen({ scrollDirection: 'VERTICAL' }, [
       { name: 'Header', x: 20, y: 30, scrollBehavior: 'STICKY' }

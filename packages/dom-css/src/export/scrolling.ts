@@ -87,18 +87,19 @@ function withStickyLayers(element: DesignElement): DesignElement {
 const isFixed = (child: DesignNode) => behaviorOf(child) === 'FIXED'
 
 /**
- * The fixed layers of a frame over those that scroll, whatever order they are stacked in. One laid
+ * The fixed layers of a frame over those that scroll, stacked among themselves as before. One laid
  * out with the rest keeps its room there, and its place on the screen.
  */
 function withFixedLayers(element: DesignElement): DesignElement {
   if (!element.children.some(isFixed)) return element
-  const above = { 'z-index': String(element.children.length) }
   return {
     ...element,
     inlineStyle: { ...element.inlineStyle, isolation: 'isolate' },
     children: element.children.map((child) => {
       if (!isElement(child) || !isFixed(child)) return child
-      const style = { ...child.inlineStyle, ...above }
+      // A frame ranks its layers below their count, so this is above every one of them.
+      const rank = Number(child.inlineStyle?.['z-index'] ?? 0) + element.children.length
+      const style = { ...child.inlineStyle, 'z-index': String(rank) }
       if (isPlaced(child)) return { ...child, inlineStyle: style }
       const { x = 0, y = 0 } = child.sourceSceneNode ?? {}
       return { ...child, inlineStyle: { ...style, position: 'sticky', top: px(y), left: px(x) } }

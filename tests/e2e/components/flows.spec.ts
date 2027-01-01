@@ -134,6 +134,10 @@ test('a screen scrolls under what stays, and remembers how far', async () => {
   expect(await at(layer('Section/Header'))).toEqual({ x: 20, y: 0 })
   expect(await at(layer('Tabs'))).toEqual({ x: 0, y: 160 })
 
+  // A link may keep the place its screen was left at, as Back does.
+  await layer('Section/Keep').click()
+  await layer('Return').click()
+  await scrolled(110)
   await layer('Section/Keep').click()
   await layer('Back').click()
   await scrolled(110)
@@ -190,7 +194,20 @@ test('in full screen a link scrolls a long page, and a menu opens beside what op
   await expect(view).toHaveCount(0)
 })
 
-test('a screen that is leaving goes nowhere by itself', async () => {
+test('where the browser refuses full screen, a button leaves the preview', async () => {
+  await scenes.build('long')
+  await play()
+  await editor.page.evaluate(() => {
+    const refuse = () => Promise.reject(new TypeError('Refused'))
+    for (const name of ['requestFullscreen', 'webkitRequestFullscreen'])
+      Object.defineProperty(Element.prototype, name, { configurable: true, value: refuse })
+  })
+  await editor.page.getByRole('button', { name: 'Preview full screen' }).click()
+  await editor.page.getByRole('button', { name: 'Leave full screen' }).click()
+  await expect(editor.page.getByTestId('full-screen-preview')).toHaveCount(0)
+})
+
+test('a screen or overlay that is leaving goes nowhere by itself', async () => {
   const { home } = await scenes.build('splash')
   await editor.page.clock.pauseAt(new Date(Date.now() + 2 * MINUTE_MS))
   await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
@@ -199,6 +216,13 @@ test('a screen that is leaving goes nowhere by itself', async () => {
   const stage = editor.page.getByTestId('flow-stage').first()
   await stage.locator('[data-layer="Skip"]').click()
   await editor.page.clock.runFor(2 * SECOND_MS)
+  await expect(stage).toHaveAttribute('data-screen', home)
+
+  await stage.locator('[data-layer="Open"]').click()
+  await editor.page.clock.runFor(SECOND_MS / 10)
+  await stage.locator('[data-layer="Close"]').click()
+  await editor.page.clock.runFor(2 * SECOND_MS)
+  await expect(stage.getByTestId('flow-overlay')).toHaveCount(0)
   await expect(stage).toHaveAttribute('data-screen', home)
   await editor.page.clock.resume()
 })

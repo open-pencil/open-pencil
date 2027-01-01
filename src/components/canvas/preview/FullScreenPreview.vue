@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useFullscreen } from '@vueuse/core'
 import { noop } from 'es-toolkit/function'
-import { onDeactivated, onMounted, onUnmounted, useTemplateRef, watch } from 'vue'
+import { onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import { FlowScreen } from '@open-pencil/vue/canvas'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -23,9 +23,13 @@ useOverlayOpen(() => true)
 
 const { isFullscreen, enter, exit } = useFullscreen(root)
 let wasFullscreen = false
+/** Whether it only fills the window, which has no way of its own to leave. */
+const windowed = ref(false)
 onMounted(() => {
   // A browser may refuse full screen; the prototype then fills the window.
-  enter().catch(noop)
+  void enter()
+    .catch(noop)
+    .then(() => (windowed.value = !isFullscreen.value))
   root.value?.focus()
 })
 watch(isFullscreen, (full) => {
@@ -59,7 +63,10 @@ onDeactivated(leave)
     <AppButton
       size="xs"
       variant="soft"
-      class="pointer-events-none absolute top-4 inset-e-4 opacity-0 focus-visible:opacity-100"
+      :class="[
+        'absolute top-4 inset-e-4',
+        { 'pointer-events-none opacity-0 focus-visible:opacity-100': !windowed }
+      ]"
       @click="leave"
     >
       {{ messages.leaveFullScreen }}

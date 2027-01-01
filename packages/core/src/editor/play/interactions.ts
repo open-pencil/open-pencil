@@ -144,12 +144,17 @@ export class PlayInteractions {
     return true
   }
 
-  /** The layers that take a click or a press now, by path, as a click beside them points out. */
-  hotspots(): string[] {
+  private shownNow() {
     const rootId = this.options.rootId()
     const graph = this.options.shown()
     const root = graph.getNode(rootId)
-    return (root ? shownLayers(graph, root) : []).flatMap((node) =>
+    return { graph, rootId, layers: root ? shownLayers(graph, root) : [] }
+  }
+
+  /** The layers that take a click or a press now, by path, as a click beside them points out. */
+  hotspots(): string[] {
+    const { graph, rootId, layers } = this.shownNow()
+    return layers.flatMap((node) =>
       node.interactions.some(
         ({ trigger }) => trigger.type === 'ON_CLICK' || trigger.type === 'ON_PRESS'
       )
@@ -168,10 +173,8 @@ export class PlayInteractions {
 
   /** The changes the variants shown now make by themselves after a while. */
   timed(): PendingChange[] {
-    const rootId = this.options.rootId()
-    const graph = this.options.shown()
-    const root = graph.getNode(rootId)
-    return (root ? shownLayers(graph, root) : []).flatMap((node) =>
+    const { graph, rootId, layers } = this.shownNow()
+    return layers.flatMap((node) =>
       node.interactions.flatMap((interaction) => {
         const { trigger } = interaction
         if (trigger.type !== 'AFTER_TIMEOUT') return []

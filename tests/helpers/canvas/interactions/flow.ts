@@ -117,6 +117,7 @@ export function scrolling(graph: SceneGraph, pageId: string) {
   onClick(graph, tabs, link(target, 'SCROLL_TO'))
   onClick(graph, box(post, 'Back', 10, 10), { type: 'BACK' })
   onClick(graph, box(post, 'Home', 60, 10), link(feed))
+  onClick(graph, box(post, 'Return', 110, 10), link(feed, 'NAVIGATE', { resetScroll: false }))
   onClick(graph, box(feed, 'Out', 150, 160, { scrollBehavior: 'FIXED' }), { type: 'BACK' })
   return { feed: feed.id, post: post.id }
 }
@@ -166,15 +167,22 @@ export function long(graph: SceneGraph, pageId: string) {
   return { page: page.id }
 }
 
-/** A splash that goes to Late by itself after half a second, unless left for Home before. */
+/**
+ * A splash that goes to Late by itself after half a second, unless left for Home before, where a
+ * notice opens that does the same unless it is closed.
+ */
 export function splash(graph: SceneGraph, pageId: string) {
   const { screen, box } = screens(graph, pageId)
   const [start, home, late] = [screen('Splash'), screen('Home'), screen('Late')]
-  graph.updateNode(start.id, {
-    interactions: [
-      { id: '6:1', trigger: { type: 'AFTER_TIMEOUT', timeout: 0.5 }, actions: [link(late)] }
-    ]
-  })
+  const notice = screen('Notice', { width: 100, height: 100 })
+  for (const { id } of [start, notice])
+    graph.updateNode(id, {
+      interactions: [
+        { id: '6:1', trigger: { type: 'AFTER_TIMEOUT', timeout: 0.5 }, actions: [link(late)] }
+      ]
+    })
+  onClick(graph, box(home, 'Open', 10, 10), link(notice, 'OVERLAY', linear('DISSOLVE')))
+  onClick(graph, box(notice, 'Close', 10, 10), { type: 'CLOSE' })
   onClick(graph, box(start, 'Skip', 10, 10), link(home, 'NAVIGATE', linear('PUSH_FROM_RIGHT')))
   return { home: home.id }
 }
