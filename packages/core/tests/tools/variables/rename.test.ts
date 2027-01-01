@@ -4,7 +4,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { formatVariableFormula } from '@open-pencil/scene-graph/variables'
 
-import { renameVariable, setVariable } from '#core/tools/variables/values'
+import { setVariable } from '#core/tools/variables/values'
 
 describe('renaming a variable keeps what uses it working', () => {
   test('a layer bound to a renamed variable still resolves to it', async () => {
@@ -20,7 +20,7 @@ describe('renaming a variable keeps what uses it working', () => {
     const rect = figma.createRectangle()
     graph.bindVariable(rect.id, 'fills/0/color', brand.id)
 
-    await renameVariable.execute(figma, { id: brand.id, name: 'Accent' })
+    await setVariable.execute(figma, { id: brand.id, name: 'Accent' })
 
     expect(graph.getNode(rect.id)?.boundVariables['fills/0/color']).toBe(brand.id)
     expect(graph.resolveColorVariableForNode(rect.id, brand.id)).toEqual({
@@ -40,7 +40,7 @@ describe('renaming a variable keeps what uses it working', () => {
     const figma = new FigmaAPI(graph)
     setVariable.execute(figma, { id: gap.id, mode, formula: '{base} * 3' })
 
-    await renameVariable.execute(figma, { id: base.id, name: 'space/base' })
+    await setVariable.execute(figma, { id: base.id, name: 'space/base' })
 
     const value = graph.variables.get(gap.id)?.valuesByMode[mode]
     expect(value).toBeDefined()
@@ -59,7 +59,7 @@ describe('renaming a variable keeps what uses it working', () => {
     setVariable.execute(figma, { id: gap.id, mode, css: 'max(var(--base), 4vw)' })
     const before = graph.variables.get(gap.id)?.expressions?.[mode]
 
-    await renameVariable.execute(figma, { id: base.id, name: 'space/base' })
+    await setVariable.execute(figma, { id: base.id, name: 'space/base' })
 
     // CSS written as text is not rewritten on rename.
     expect(graph.variables.get(gap.id)?.expressions?.[mode]).toEqual(before)

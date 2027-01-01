@@ -355,82 +355,53 @@ test('the layer a slow edit works on pulses until the call ends, even when it fa
   expect(cleared.mock.calls).toEqual([[[hero.id]]])
 })
 
-test.each(['rename_variable', 'rename_collection'] as const)(
-  '%s is one undo step through the runner, and undo and redo restore the name',
-  async (name) => {
-    const tool = expectDefined(
-      ALL_TOOLS.find((candidate) => candidate.name === name),
-      name
-    )
-    const pageId = store.state.currentPageId
-    const figma = makeFigmaFromStore(store, pageId)
-    const collection = store.graph.createCollection('Theme')
-    const variable = store.graph.createVariable('color/primary', 'COLOR', collection.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    const target = name === 'rename_variable' ? variable : collection
-    const renamed = name === 'rename_variable' ? 'color/brand' : 'Palette'
-
-    expect(
-      await runEditorTool({
-        store,
-        figma,
-        def: tool,
-        args: { id: target.id, name: renamed },
-        source: 'MCP'
-      })
-    ).toEqual({ id: target.id, name: renamed })
-    const currentName = () =>
-      name === 'rename_variable'
-        ? store.graph.variables.get(variable.id)?.name
-        : store.graph.variableCollections.get(collection.id)?.name
-    expect(currentName()).toBe(renamed)
-    expect(store.undo.peekUndo()?.label).toBe(`MCP: ${name}`)
-
-    store.undo.undo()
-    expect(currentName()).toBe(name === 'rename_variable' ? 'color/primary' : 'Theme')
-    expect(store.undo.canUndo).toBe(false)
-    store.undo.redo()
-    expect(currentName()).toBe(renamed)
-    expect(store.undo.peekUndo()?.label).toBe(`MCP: ${name}`)
-  }
-)
-
-test.each(['rename_variable', 'rename_collection'] as const)(
-  '%s leaves the document and undo stack untouched when it refuses',
-  async (name) => {
-    const tool = expectDefined(
-      ALL_TOOLS.find((candidate) => candidate.name === name),
-      name
-    )
-    const pageId = store.state.currentPageId
-    const figma = makeFigmaFromStore(store, pageId)
-    const collection = store.graph.createCollection('Theme')
-    const variable = store.graph.createVariable('color/primary', 'COLOR', collection.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    const target = name === 'rename_variable' ? variable : collection
-
-    // An atomic tool rejects on an error answer; a document tool returns it.
-    const result = await runEditorTool({
+function renameTargets() {
+  const collection = store.graph.createCollection('Theme')
+  const gap = store.graph.createVariable('gap', 'FLOAT', collection.id, 8)
+  store.graph.createVariable('inset', 'FLOAT', collection.id, 4)
+  const run = (name: string, args: Record<string, unknown>) =>
+    runEditorTool({
       store,
-      figma,
-      def: tool,
-      args: { id: target.id, name: '' },
+      figma: makeFigmaFromStore(store, store.state.currentPageId),
+      def: expectDefined(
+        ALL_TOOLS.find((tool) => tool.name === name),
+        name
+      ),
+      args,
       source: 'MCP'
-    }).catch((error: unknown) => ({ error: String(error) }))
-    expect(result).toHaveProperty('error')
-    expect(store.graph.variables.get(variable.id)?.name).toBe('color/primary')
-    expect(store.graph.variableCollections.get(collection.id)?.name).toBe('Theme')
-    expect(store.undo.canUndo).toBe(false)
-  }
-)
+    })
+  const names = () => [
+    store.graph.variableCollections.get(collection.id)?.name,
+    store.graph.variables.get(gap.id)?.name
+  ]
+  return { collection, gap, run, names }
+}
+
+test('renaming a variable and a collection are one undo step each', async () => {
+  const { collection, gap, run, names } = renameTargets()
+  await run('set_variable', { id: gap.id, name: 'space' })
+  await run('update_collection', { id: collection.id, name: 'Spacing' })
+  expect(names()).toEqual(['Spacing', 'space'])
+
+  store.undo.undo()
+  expect(names()).toEqual(['Theme', 'space'])
+  store.undo.undo()
+  expect(names()).toEqual(['Theme', 'gap'])
+  expect(store.undo.canUndo).toBe(false)
+  store.undo.redo()
+  store.undo.redo()
+  expect(names()).toEqual(['Spacing', 'space'])
+})
+
+test('a refused name also rolls back the value set in the same call', async () => {
+  const { collection, gap, run, names } = renameTargets()
+  const mode = collection.defaultModeId
+  const args = { id: gap.id, name: 'inset', mode, value: '16' }
+  await expect(run('set_variable', args)).rejects.toThrow('duplicate variable name')
+  expect(names()).toEqual(['Theme', 'gap'])
+  expect(store.graph.variables.get(gap.id)?.valuesByMode[mode]).toBe(8)
+  expect(store.undo.canUndo).toBe(false)
+})
 
 test('a quick edit does not pulse', async () => {
   const setFill = expectDefined(

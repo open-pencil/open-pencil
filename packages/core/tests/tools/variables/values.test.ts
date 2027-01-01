@@ -4,12 +4,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { deleteCollection } from '#core/tools/variables/collections'
-import {
-  createVariable,
-  deleteVariable,
-  renameVariable,
-  setVariable
-} from '#core/tools/variables/values'
+import { createVariable, deleteVariable, setVariable } from '#core/tools/variables/values'
 
 function libraryVariable() {
   const graph = new SceneGraph()
@@ -83,74 +78,69 @@ describe('variable value tools', () => {
       error: 'Variable "VariableID:9:9" not found'
     })
   })
+})
 
-  test('renaming a variable keeps its ID and changes its name', async () => {
+describe('set_variable with a name', () => {
+  function colors() {
     const graph = new SceneGraph()
     const collection = graph.createCollection('Theme')
-    const variable = graph.createVariable('color/primary', 'COLOR', collection.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    const figma = new FigmaAPI(graph)
-    expect(await renameVariable.execute(figma, { id: variable.id, name: 'color/brand' })).toEqual({
-      id: variable.id,
-      name: 'color/brand'
-    })
-    expect(graph.variables.get(variable.id)?.name).toBe('color/brand')
-    // The same name on the same variable is not a duplicate.
-    expect(await renameVariable.execute(figma, { id: variable.id, name: 'color/brand' })).toEqual({
-      id: variable.id,
-      name: 'color/brand'
-    })
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    const primary = graph.createVariable('color/primary', 'COLOR', collection.id, red)
+    graph.createVariable('color/secondary', 'COLOR', collection.id, red)
+    return { primary, mode: collection.defaultModeId, figma: new FigmaAPI(graph) }
+  }
+
+  test('a name alone renames the variable and keeps its values', () => {
+    const { primary, mode, figma } = colors()
+    const before = structuredClone(primary.valuesByMode)
+    const renamed = { id: primary.id, name: 'color/brand' }
+    expect(setVariable.execute(figma, renamed)).toEqual(renamed)
+    // Its own name is not a duplicate.
+    expect(setVariable.execute(figma, renamed)).toEqual(renamed)
+    expect(primary.name).toBe('color/brand')
+    expect(primary.valuesByMode[mode]).toEqual(before[mode])
   })
 
-  test('renaming a variable with an unknown ID reports it and changes nothing', async () => {
-    const graph = new SceneGraph()
-    const figma = new FigmaAPI(graph)
-    expect(await renameVariable.execute(figma, { id: 'VariableID:9:9', name: 'x' })).toEqual({
-      error: 'Variable "VariableID:9:9" not found'
-    })
-  })
-
-  test('renaming a variable refuses an invalid or duplicate name and changes nothing', async () => {
-    const graph = new SceneGraph()
-    const collection = graph.createCollection('Theme')
-    const first = graph.createVariable('color/primary', 'COLOR', collection.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    graph.createVariable('color/secondary', 'COLOR', collection.id, {
-      r: 0,
-      g: 1,
-      b: 0,
-      a: 1
-    })
-    const figma = new FigmaAPI(graph)
-    expect(await renameVariable.execute(figma, { id: first.id, name: '' })).toMatchObject({
-      error: expect.stringContaining('name cannot be empty')
-    })
-    expect(await renameVariable.execute(figma, { id: first.id, name: 'a.b' })).toMatchObject({
-      error: expect.stringContaining('invalid variable name')
-    })
-    expect(await renameVariable.execute(figma, { id: first.id, name: 'a{b}' })).toMatchObject({
-      error: expect.stringContaining('invalid variable name')
-    })
+  test('a name and a value are both written', () => {
+    const { primary, mode, figma } = colors()
     expect(
-      await renameVariable.execute(figma, { id: first.id, name: 'color/secondary' })
-    ).toMatchObject({ error: expect.stringContaining('duplicate variable name') })
-    expect(graph.variables.get(first.id)?.name).toBe('color/primary')
+      setVariable.execute(figma, { id: primary.id, name: 'color/brand', mode, value: '#00ff00' })
+    ).toMatchObject({ name: 'color/brand', mode, value: { r: 0, g: 1, b: 0 } })
+    expect(primary.name).toBe('color/brand')
+    expect(primary.valuesByMode[mode]).toMatchObject({ r: 0, g: 1, b: 0 })
   })
 
-  test('renaming a library variable is refused and changes nothing', async () => {
-    const { graph, variable, figma } = libraryVariable()
-    expect(await renameVariable.execute(figma, { id: variable.id, name: 'space' })).toMatchObject({
-      error: expect.stringContaining('Cannot edit a remote variable')
+  test('an invalid or duplicate name is refused', () => {
+    const { primary, figma } = colors()
+    for (const [name, message] of [
+      ['', 'name cannot be empty'],
+      ['a.b', 'invalid variable name'],
+      ['a{b}', 'invalid variable name'],
+      ['color/secondary', 'duplicate variable name']
+    ]) {
+      expect(() => setVariable.execute(figma, { id: primary.id, name })).toThrow(message)
+    }
+    expect(primary.name).toBe('color/primary')
+  })
+
+  test('a mode without a value, or a value without a mode, is refused', () => {
+    const { primary, mode, figma } = colors()
+    const args = { id: primary.id, name: 'color/brand' }
+    expect(setVariable.execute(figma, { ...args, mode })).toEqual({
+      error: 'Give exactly one of value, formula, or css'
     })
-    expect(graph.variables.get(variable.id)?.name).toBe('gap')
+    expect(setVariable.execute(figma, { ...args, value: '#00ff00' })).toEqual({
+      error: 'Give the mode the value is for'
+    })
+    expect(primary.name).toBe('color/primary')
+  })
+
+  test('a library variable keeps its name', () => {
+    const { variable, figma } = libraryVariable()
+    expect(() => setVariable.execute(figma, { id: variable.id, name: 'space' })).toThrow(
+      'in set_name: Cannot edit a remote variable'
+    )
+    expect(variable.name).toBe('gap')
   })
 })
 

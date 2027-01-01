@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 
 import { graphOf } from '#core/figma-api/graph'
-import { defineTool, toolFailure } from '#core/tools/schema'
+import { defineTool } from '#core/tools/schema'
 
 export const listCollections = defineTool({
   name: 'list_collections',
@@ -42,8 +42,8 @@ export const createCollection = defineTool({
   }
 })
 
-export const renameCollection = defineTool({
-  name: 'rename_collection',
+export const updateCollection = defineTool({
+  name: 'update_collection',
 
   description: 'Rename a variable collection.',
   execution: { kind: 'sync', mutation: 'document' },
@@ -55,12 +55,8 @@ export const renameCollection = defineTool({
     const collection = figma.variables.getVariableCollectionById(id)
     if (!collection) return { error: `Collection "${id}" not found` }
     if (name.trim() === '') return { error: 'Collection name cannot be empty' }
-    try {
-      collection.name = name
-    } catch (error) {
-      return toolFailure(error)
-    }
-    return { id, name: collection.name }
+    collection.name = name
+    return { id, name }
   }
 })
 

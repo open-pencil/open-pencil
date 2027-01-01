@@ -349,15 +349,14 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | -------------------- | -------------------------------------------------------------------------------- |
 | `get_variable`       | Get a variable by ID or name                                                     |
 | `create_variable`    | Create a new variable in a collection                                            |
-| `set_variable`       | Set a variable value in a mode: a value, a formula, or CSS                       |
-| `rename_variable`    | Rename a variable                                                                |
+| `set_variable`       | Set a variable's value in a mode (a value, a formula, or CSS), or rename it      |
 | `delete_variable`    | Delete a variable                                                                |
 | `bind_variable`      | Bind a variable to a node property, or unbind it with a null `variable_id`       |
 | `set_variable_mode`  | Show layers in a collection's mode, such as a frame in Dark; children inherit it |
 | `get_variable_modes` | Get the mode a layer shows for each collection, its own or inherited             |
 | `get_collection`     | Get a variable collection by ID or name                                          |
 | `create_collection`  | Create a new variable collection                                                 |
-| `rename_collection`  | Rename a variable collection                                                     |
+| `update_collection`  | Rename a variable collection                                                     |
 | `delete_collection`  | Delete a variable collection                                                     |
 
 ### Analyze

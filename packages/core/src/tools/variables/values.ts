@@ -18,8 +18,12 @@ import { tokenCSSValue } from '#core/editor/variables/css'
 import type { FigmaVariableValue } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { figmaEasing, isFigmaEasingType } from '#core/figma-api/variables/easing'
-import { assertLocal, writeVariableValue } from '#core/figma-api/variables/variable'
-import { defineTool, toolFailure } from '#core/tools/schema'
+import {
+  assertLocal,
+  type FigmaVariable,
+  writeVariableValue
+} from '#core/figma-api/variables/variable'
+import { defineTool } from '#core/tools/schema'
 
 const VALUE_FORMATS =
   'hex for COLOR, a number for FLOAT, true or false for BOOLEAN, 250ms or 0.25s for TIMING, and for EASING a preset (EASE_IN, EASE_OUT, EASE_IN_AND_OUT, LINEAR, EASE_IN_BACK, EASE_OUT_BACK, EASE_IN_AND_OUT_BACK, GENTLE, QUICK, BOUNCY, SLOW, HOLD) or a CSS cubic-bezier()'
@@ -134,63 +138,64 @@ function setModeExpression(
   else variable.expressions = expressions
 }
 
+/** Write the one of value, formula and CSS that is given into a mode. */
+function writeMode(
+  graph: SceneGraph,
+  variable: FigmaVariable,
+  mode: string,
+  { value = '', formula, css }: { value?: string; formula?: string; css?: string }
+): { value: unknown; css?: string } | { error: string } {
+  if (formula !== undefined || css !== undefined) {
+    // As the value's write does, through the plugin API's refusal.
+    assertLocal('setValueForMode', 'variable', variable.remote)
+    const source = formula !== undefined ? { formula } : { css: css ?? '' }
+    return writeModeSource(graph, variable.id, mode, source)
+  }
+  const parsed = parseVariableValue(variable.resolvedType, value, graph.documentColorSpace)
+  if ('error' in parsed) return parsed
+  variable.setValueForMode(mode, parsed.value)
+  return { value: parsed.value }
+}
+
 export const setVariable = defineTool({
   name: 'set_variable',
 
   description:
-    'Set the value of a variable for a specific mode. Give exactly one of value, formula, or css.',
+    'Set the value of a variable in a mode, with exactly one of value, formula, or css, or rename it with name. One call can do both.',
   execution: { kind: 'sync', mutation: 'properties' },
   input: v.strictObject({
     id: v.pipe(v.string(), v.description('Variable ID')),
-    mode: v.pipe(v.string(), v.description('Mode ID')),
+    name: v.optional(
+      v.pipe(
+        v.string(),
+        v.description(
+          'New name, unique in the collection and without . { or }; bindings keep working'
+        )
+      )
+    ),
+    mode: v.optional(v.pipe(v.string(), v.description('Mode ID the value is for'))),
     value: v.optional(v.pipe(v.string(), v.description(`Value: ${VALUE_FORMATS}`))),
     formula: v.optional(v.pipe(v.string(), v.description(`Formula: ${FORMULA_FORMAT}`))),
     css: v.optional(v.pipe(v.string(), v.description(`CSS: ${CSS_FORMAT}`)))
   }),
   execute: (figma, args) => {
+    const { id, name, mode } = args
     const given = [args.value, args.formula, args.css].filter((part) => part !== undefined)
-    if (given.length !== 1) return { error: 'Give exactly one of value, formula, or css' }
-    const variable = figma.variables.getVariableById(args.id)
-    if (!variable) return { error: `Variable "${args.id}" not found` }
-    const graph = graphOf(figma)
-    if (args.formula !== undefined || args.css !== undefined) {
-      // As the value's write does, through the plugin API's refusal.
-      assertLocal('setValueForMode', 'variable', variable.remote)
-      const source =
-        args.formula !== undefined ? { formula: args.formula } : { css: args.css ?? '' }
-      const written = writeModeSource(graph, args.id, args.mode, source)
-      return 'error' in written ? written : { id: args.id, mode: args.mode, ...written }
-    }
-    const parsed = parseVariableValue(
-      variable.resolvedType,
-      args.value ?? '',
-      graph.documentColorSpace
-    )
-    if ('error' in parsed) return parsed
-    variable.setValueForMode(args.mode, parsed.value)
-    return { id: args.id, mode: args.mode, value: parsed.value }
-  }
-})
-
-export const renameVariable = defineTool({
-  name: 'rename_variable',
-
-  description:
-    'Rename a variable. The name must be unique in its collection and cannot contain . { or }.',
-  execution: { kind: 'sync', mutation: 'properties' },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Variable ID')),
-    name: v.pipe(v.string(), v.description('New variable name'))
-  }),
-  execute: (figma, { id, name }) => {
+    const renamesOnly = name !== undefined && mode === undefined && given.length === 0
+    if (!renamesOnly && given.length !== 1)
+      return { error: 'Give exactly one of value, formula, or css' }
     const variable = figma.variables.getVariableById(id)
     if (!variable) return { error: `Variable "${id}" not found` }
-    try {
+    if (renamesOnly) {
       variable.name = name
-    } catch (error) {
-      return toolFailure(error)
+      return { id, name }
     }
-    return { id, name: variable.name }
+    if (mode === undefined) return { error: 'Give the mode the value is for' }
+    const written = writeMode(graphOf(figma), variable, mode, args)
+    if ('error' in written) return written
+    if (name === undefined) return { id, mode, ...written }
+    variable.name = name
+    return { id, name, mode, ...written }
   }
 })
 

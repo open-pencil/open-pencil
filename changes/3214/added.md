@@ -1,1 +1,1 @@
-- MCP clients can rename variables and variable collections with `rename_variable` and `rename_collection`.
+- AI agents can rename variables with `set_variable` and variable collections with `update_collection`.

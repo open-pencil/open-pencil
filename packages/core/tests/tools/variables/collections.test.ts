@@ -3,14 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import { renameCollection } from '#core/tools/variables/collections'
+import { updateCollection } from '#core/tools/variables/collections'
 
-describe('variable collection rename tool', () => {
+describe('update_collection', () => {
   test('renaming a collection keeps its ID and changes its name', async () => {
     const graph = new SceneGraph()
     const collection = graph.createCollection('Theme')
     const figma = new FigmaAPI(graph)
-    expect(await renameCollection.execute(figma, { id: collection.id, name: 'Palette' })).toEqual({
+    expect(await updateCollection.execute(figma, { id: collection.id, name: 'Palette' })).toEqual({
       id: collection.id,
       name: 'Palette'
     })
@@ -22,7 +22,7 @@ describe('variable collection rename tool', () => {
     const first = graph.createCollection('Theme')
     const second = graph.createCollection('Palette')
     const figma = new FigmaAPI(graph)
-    expect(await renameCollection.execute(figma, { id: second.id, name: 'Theme' })).toEqual({
+    expect(await updateCollection.execute(figma, { id: second.id, name: 'Theme' })).toEqual({
       id: second.id,
       name: 'Theme'
     })
@@ -34,7 +34,7 @@ describe('variable collection rename tool', () => {
     const graph = new SceneGraph()
     const figma = new FigmaAPI(graph)
     expect(
-      await renameCollection.execute(figma, { id: 'VariableCollectionID:9:9', name: 'X' })
+      await updateCollection.execute(figma, { id: 'VariableCollectionID:9:9', name: 'X' })
     ).toEqual({
       error: 'Collection "VariableCollectionID:9:9" not found'
     })
@@ -45,7 +45,7 @@ describe('variable collection rename tool', () => {
     const collection = graph.createCollection('Theme')
     const figma = new FigmaAPI(graph)
     for (const name of ['', '   ', '\t\n']) {
-      expect(await renameCollection.execute(figma, { id: collection.id, name })).toEqual({
+      expect(await updateCollection.execute(figma, { id: collection.id, name })).toEqual({
         error: 'Collection name cannot be empty'
       })
     }
@@ -57,9 +57,9 @@ describe('variable collection rename tool', () => {
     const collection = graph.createCollection('Tokens')
     collection.key = 'library-collection'
     const figma = new FigmaAPI(graph)
-    expect(
-      await renameCollection.execute(figma, { id: collection.id, name: 'Other' })
-    ).toMatchObject({ error: expect.stringContaining('Cannot edit a remote variable collection') })
+    expect(() => updateCollection.execute(figma, { id: collection.id, name: 'Other' })).toThrow(
+      'in set_name: Cannot edit a remote variable collection'
+    )
     expect(graph.variableCollections.get(collection.id)?.name).toBe('Tokens')
   })
 })

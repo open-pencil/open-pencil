@@ -113,7 +113,6 @@ const ARGS: Record<string, (t: Targets, f: Fixture) => Record<string, unknown>> 
     variable_id: f.variables.size
   }),
   set_variable: (_t, f) => ({ id: f.variables.color, mode: f.variables.mode, value: '#00ff00' }),
-  rename_variable: (_t, f) => ({ id: f.variables.color, name: 'Accent' }),
   set_variable_mode: (t, f) => ({
     ids: [t.frame],
     collection: f.variables.collection,
