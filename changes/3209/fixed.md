@@ -1,0 +1,2 @@
+- Editing the path of a vector imported from a `.fig` file with the `set_path` and `transform_path` tools changes how it draws and exports, instead of leaving the old shape.
+- SVG export keeps the holes of vectors with even-odd regions, draws their strokes over every region's fill and inside or outside them where set, and leaves out vectors with an empty path instead of drawing a rectangle.
