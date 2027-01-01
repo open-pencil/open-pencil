@@ -164,7 +164,7 @@ function styleFromSceneNode(
   const extra = paddingExtra(graph, node, metrics !== undefined, strokeShadows)
   if (node.layoutMode === 'GRID') {
     addGridContainer(style, node, css)
-    addPadding(style, node, css, extra)
+    addPadding(style, graph, node, css, metrics !== undefined, extra)
   } else if (node.layoutMode !== 'NONE') {
     style.display = 'flex'
     // Row is the flexbox default.
@@ -176,7 +176,7 @@ function styleFromSceneNode(
     if (node.layoutWrap === 'WRAP') style['flex-wrap'] = 'wrap'
     addWrappedLines(style, node)
     addFlexGap(style, node, css)
-    addPadding(style, node, css, extra)
+    addPadding(style, graph, node, css, metrics !== undefined, extra)
   }
 
   if (stacksFirstOnTop(graph, node)) style.isolation = 'isolate'

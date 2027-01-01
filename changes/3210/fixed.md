@@ -1,1 +1,1 @@
-- Frames narrower than their own padding keep their size in preview and exported pages.
+- Frames smaller than their own padding keep their size in preview and exported pages.
