@@ -36,18 +36,34 @@ describe('@open-pencil/imports/no-inline-tauri', () => {
 })
 
 describe('import boundary rules', () => {
-  test('see inline imports as well as static ones', async () => {
-    const rule = '@open-pencil/imports/no-core-framework'
-    const diagnostics = ruleDiagnostics(
-      await lintFiles(
-        {
-          'packages/core/src/io/export.ts':
-            "export const load = () => import('@tauri-apps/api/core')"
-        },
-        { [rule]: 'error' }
-      ),
-      rule
-    )
-    expect(diagnostics).toHaveLength(1)
+  const violations = async (rule: string, sources: Record<string, string>) =>
+    ruleDiagnostics(await lintFiles(sources, { [rule]: 'error' }), rule)
+      .map((diagnostic) => diagnostic.filename?.split('/').pop())
+      .sort()
+
+  test('Core imports no UI framework, inline, static, or re-exported', async () => {
+    expect(
+      await violations('@open-pencil/imports/no-core-framework', {
+        'packages/core/src/inline.ts': "export const load = () => import('@tauri-apps/api/core')",
+        'packages/core/src/re-export.ts': "export { ref } from 'vue'",
+        'packages/core/src/reka.ts': "import { DialogRoot } from 'reka-ui'\nexport { DialogRoot }",
+        'packages/core/src/vueuse.ts': "export * from '@vueuse/core'",
+        'packages/core/src/sdk.ts': "export * from '#vue/editor/commands/shortcut'",
+        'packages/core/src/graph.ts': "export { SceneGraph } from '@open-pencil/scene-graph'",
+        'packages/vue/src/ref.ts': "export { ref } from 'vue'"
+      })
+    ).toEqual(['inline.ts', 're-export.ts', 'reka.ts', 'sdk.ts', 'vueuse.ts'])
+  })
+
+  test('packages import no app code, by alias or by path', async () => {
+    expect(
+      await violations('@open-pencil/imports/no-app-in-packages', {
+        'packages/vue/src/alias.ts': "export { IS_TAURI } from '@/constants'",
+        'packages/vue/src/path.ts':
+          "import { IS_TAURI } from '../../../src/constants'\nexport { IS_TAURI }",
+        'packages/vue/src/own.ts': "export { version } from '../src/version'",
+        'src/app/own.ts': "export { IS_TAURI } from '@/constants'"
+      })
+    ).toEqual(['alias.ts', 'path.ts'])
   })
 })

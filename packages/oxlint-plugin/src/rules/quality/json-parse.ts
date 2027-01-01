@@ -1,24 +1,18 @@
-import { staticMemberName } from '#oxlint-plugin/support/ast'
-import { resolveVariable } from '#oxlint-plugin/support/scope'
+import { GLOBAL_OBJECTS, staticMemberName } from '#oxlint-plugin/support/ast'
+import { isUnshadowedGlobal } from '#oxlint-plugin/support/scope'
 import { defineRule } from '@oxlint/plugins'
 import type { ESTree, SourceCode } from '@oxlint/plugins'
 
 type Assertion = Extract<ESTree.Node, { type: 'TSAsExpression' | 'TSTypeAssertion' }>
 
-const GLOBAL_OBJECTS = new Set(['globalThis', 'window', 'self'])
-
 /** The global `JSON`, directly or through `globalThis`, that no local binding shadows. */
 function isGlobalJSON(sourceCode: SourceCode, node: ESTree.Expression): boolean {
-  if (node.type === 'Identifier') {
-    if (node.name !== 'JSON') return false
-    const variable = resolveVariable(sourceCode, node)
-    return variable === null || variable.defs.length === 0
-  }
   return (
-    node.type === 'MemberExpression' &&
-    node.object.type === 'Identifier' &&
-    GLOBAL_OBJECTS.has(node.object.name) &&
-    staticMemberName(node) === 'JSON'
+    isUnshadowedGlobal(sourceCode, node, 'JSON') ||
+    (node.type === 'MemberExpression' &&
+      node.object.type === 'Identifier' &&
+      GLOBAL_OBJECTS.has(node.object.name) &&
+      staticMemberName(node) === 'JSON')
   )
 }
 

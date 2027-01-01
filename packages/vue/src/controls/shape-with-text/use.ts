@@ -18,6 +18,7 @@ import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text
 
 import { useEditor } from '#vue/editor/context'
 import { useSelectionState } from '#vue/editor/selection-state/use'
+import { styleFields } from '#vue/internal/scene-computed/fields'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 /**
@@ -55,15 +56,16 @@ export function useShapeWithText() {
   })
 
   const active = computed(() => shapes.value.length > 0)
-  const kind = computed<ShapeWithTextType | null>(() => style.value?.kind ?? null)
-  const color = computed<FigJamColorName | null>(() => style.value?.color ?? null)
-  const fillMode = computed<FigJamFillMode | null>(() => style.value?.fillMode ?? null)
-  const lineStyle = computed<FigJamLineStyle | null>(() => style.value?.lineStyle ?? null)
-  const lineColor = computed<FigJamColorName | null>(() => style.value?.lineColor ?? null)
-  const textSize = computed<FigJamTextSize | null>(() => style.value?.textSize ?? null)
-  const typeface = computed<FigJamTypeface | null>(() => style.value?.typeface ?? null)
+  const field = styleFields(style)
+  const kind = field('kind')
+  const color = field('color')
+  const fillMode = field('fillMode')
+  const lineStyle = field('lineStyle')
+  const lineColor = field('lineColor')
+  const textSize = field('textSize')
+  const typeface = field('typeface')
   /** The label's font family, which names a face FigJam's typeface menu does not offer. */
-  const labelFont = computed(() => style.value?.labelFont ?? null)
+  const labelFont = field('labelFont')
   const toolKind = computed(() => editor.state.shapeWithTextKind)
   const toolActive = computed(() => editor.state.activeTool === 'SHAPE_WITH_TEXT')
 

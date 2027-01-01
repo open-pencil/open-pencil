@@ -29,30 +29,6 @@ export function serializeSceneGraph(graph: SceneGraph): SerializedSceneGraph {
   }
 }
 
-export function serializedSceneGraphTransferList(data: SerializedSceneGraph): Transferable[] {
-  const buffers = new Set<ArrayBuffer>()
-  for (const [, image] of data.images) {
-    if (
-      image.buffer instanceof ArrayBuffer &&
-      image.byteOffset === 0 &&
-      image.byteLength === image.buffer.byteLength
-    ) {
-      buffers.add(image.buffer)
-    }
-  }
-
-  if (data.figSchemaDeflated) {
-    if (
-      data.figSchemaDeflated.buffer instanceof ArrayBuffer &&
-      data.figSchemaDeflated.byteOffset === 0 &&
-      data.figSchemaDeflated.byteLength === data.figSchemaDeflated.buffer.byteLength
-    ) {
-      buffers.add(data.figSchemaDeflated.buffer)
-    }
-  }
-  return [...buffers]
-}
-
 /**
  * Clone the graph state that page population may mutate while retaining immutable imported
  * resources by reference. Population replaces node fields and mutates child ID arrays, but only

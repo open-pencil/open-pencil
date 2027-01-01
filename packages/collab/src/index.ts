@@ -33,7 +33,6 @@ export {
   COLLAB_ACTIONS,
   decodeRoomUpdate,
   encodeSyncReply,
-  encodeSyncReplyFromUpdate,
   MAX_COLLAB_MESSAGE_BYTES,
   RELAY_SERVER_PEER
 } from './room/protocol'
@@ -61,3 +60,4 @@ export {
   type CollabRoomTransport,
   type JoinCollabRoom
 } from './room/transport'
+export { followUpdates } from './room/updates'

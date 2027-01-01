@@ -67,7 +67,8 @@ impl<'d> Types<'d> {
         self.kinds.get(name).copied()
     }
 
-    /// A field's type as Rust text: a message boxed, `bytes` as a byte buffer.
+    /// A field's type as Rust text: a message shared, so copying the record holding it copies none
+    /// of it, and `bytes` as a byte buffer.
     pub fn of(&self, field: &Field) -> String {
         let name = field.ty.as_deref().unwrap_or_default();
         let inner = primitive(name).unwrap_or(name);
@@ -78,7 +79,7 @@ impl<'d> Types<'d> {
                 format!("Vec<{inner}>")
             }
         } else if self.kind(name) == Some(Kind::Message) {
-            format!("Box<{inner}>")
+            format!("Arc<{inner}>")
         } else {
             inner.to_owned()
         }
@@ -107,6 +108,18 @@ pub fn prelude() -> TokenStream {
         use std::sync::Arc;
 
         use serde::{Deserialize, Deserializer, Serialize};
+
+        /// Reads a message straight into its `Arc`, where serde's own reading boxes it first.
+        fn shared<'a, D: Deserializer<'a>, T: Deserialize<'a>>(
+            deserializer: D,
+        ) -> Result<Option<Arc<T>>, D::Error> {
+            Ok(Option::deserialize(deserializer)?.map(Arc::new))
+        }
+
+        /// The value behind an `Arc` to change, copied first where another record holds it too.
+        pub fn unshared<T: Clone>(value: &mut Option<Arc<T>>) -> Option<&mut T> {
+            value.as_mut().map(Arc::make_mut)
+        }
 
         /// An enum member's name, borrowed from the file where it can be.
         struct Name<'a>(Cow<'a, str>);
@@ -183,6 +196,11 @@ fn structure(definition: &Definition, types: &Types) -> TokenStream {
         }
         if message {
             attributes.push(quote! { skip_serializing_if = "Option::is_none" });
+            if !field.is_array
+                && field.ty.as_deref().and_then(|ty| types.kind(ty)) == Some(Kind::Message)
+            {
+                attributes.push(quote! { deserialize_with = "shared" });
+            }
         }
         let attributes = (!attributes.is_empty()).then(|| quote! { #[serde(#(#attributes),*)] });
         quote! { #attributes pub #member: #ty, }

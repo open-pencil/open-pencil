@@ -9,9 +9,10 @@ use open_pencil_fig::Document;
 use open_pencil_fig::expand::{
     Expansion, Layer as Applied, OccurrenceFlags, OccurrenceId, Source, Step,
 };
-use open_pencil_fig::index::RecordId;
+use open_pencil_fig::index::{RecordId, is_scale};
 use open_pencil_fig::model::{NodeChange, NodeField, NodeType};
 use open_pencil_fig::properties::{Properties, keeps};
+use typed_index_collections::TiVec;
 
 use super::fields::Field;
 use super::read::{Bindings, bindings, declared_units};
@@ -86,15 +87,8 @@ fn instance_around(
     expansion: &Expansion<'_>,
     occurrence: OccurrenceId,
 ) -> Option<OccurrenceId> {
-    let mut above = expansion.occurrences[occurrence].parent;
-    while above != OccurrenceId::NONE {
-        let at = &expansion.occurrences[above];
-        if document.index.records[at.record].ty == document.index.ids.instance {
-            return Some(above);
-        }
-        above = at.parent;
-    }
-    None
+    let mut above = expansion.ancestors(occurrence).skip(1);
+    above.find(|&at| document.index.is_instance(expansion.occurrences[at].record))
 }
 
 pub(super) fn is_text(record: &NodeChange) -> bool {
@@ -128,13 +122,12 @@ fn declares_bindings(layer: &Applied) -> bool {
 
 /// Each occurrence of an expansion as the passes read it, by occurrence.
 pub(super) fn layers(
-    document: &Document,
-    expansion: &Expansion<'_>,
     properties: &Properties<'_>,
-) -> open_pencil_fig::Result<Vec<Layer>> {
+) -> open_pencil_fig::Result<TiVec<OccurrenceId, Layer>> {
+    let entries = properties.records();
+    let (document, expansion) = (entries.document(), properties.expansion());
     let records = &document.index.records;
-    let ids = &document.index.ids;
-    let mut layers = Vec::with_capacity(expansion.occurrences.len());
+    let mut layers = TiVec::with_capacity(expansion.occurrences.len());
     for (occurrence, placed) in expansion.occurrences.iter_enumerated() {
         let record = properties.of(occurrence)?;
         let mut overrides = Vec::new();
@@ -144,6 +137,7 @@ pub(super) fn layers(
             record
                 .symbol_data()
                 .and_then(|symbol| symbol.uniform_scale_factor)
+                .filter(|factor| is_scale(*factor))
                 .unwrap_or(1.0)
         };
         let mut scales = Vec::new();
@@ -163,7 +157,7 @@ pub(super) fn layers(
                     // the units declared before keep the scales applied since.
                     Source::Record(_) if !declares_bindings(&layer) => {}
                     Source::Record(at) => {
-                        if let Some(entry) = properties.entry(layer.source)? {
+                        if let Some(entry) = entries.entry(layer.source)? {
                             let own_scale = f64::from(records[at].scale);
                             if entry.effects().is_some() {
                                 scale_in_effects = if at == placed.record {
@@ -176,12 +170,14 @@ pub(super) fn layers(
                         }
                     }
                     Source::Override(_) => {
-                        if let Some(entry) = properties.entry(layer.source)? {
+                        if let Some(entry) = entries.entry(layer.source)? {
                             if entry.effects().is_some() {
                                 scale_in_effects = written_scale();
                             }
                             units.extend(declared(&entry, 1.0));
-                            if records[expansion.occurrences[layer.owner].record].ty == ids.instance
+                            if document
+                                .index
+                                .is_instance(expansion.occurrences[layer.owner].record)
                             {
                                 overrides.extend(
                                     overridden_fields(&entry)
@@ -192,7 +188,7 @@ pub(super) fn layers(
                         }
                     }
                     Source::Derived(_) => {
-                        if let Some(entry) = properties.entry(layer.source)? {
+                        if let Some(entry) = entries.entry(layer.source)? {
                             derived_size |= entry.size().is_some();
                             derived_placement |= entry.transform().is_some();
                         }
@@ -223,7 +219,7 @@ pub(super) fn layers(
             record,
             overrides,
             source: placed.record,
-            expands: (placed.component != RecordId::NONE).then_some(placed.component),
+            expands: placed.component.some(),
             derived_size,
             derived_placement,
             scale_in_effects,

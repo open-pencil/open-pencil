@@ -14,6 +14,12 @@ use crate::kiwi::{Reader, Result, Schema, Span};
 /// No entry.
 pub const NONE: u32 = u32::MAX;
 
+/// Whether a saved `uniformScaleFactor` is a scale: finite and above zero. An instance with any
+/// other is placed at its component's size.
+pub fn is_scale(factor: f64) -> bool {
+    factor.is_finite() && factor > 0.0
+}
+
 /// A record's position in the index's records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(transparent)]
@@ -22,6 +28,11 @@ pub struct RecordId(pub u32);
 impl RecordId {
     /// No record.
     pub const NONE: Self = Self(u32::MAX);
+
+    /// The record, where it is one.
+    pub fn some(self) -> Option<Self> {
+        (self != Self::NONE).then_some(self)
+    }
 }
 
 impl From<usize> for RecordId {
@@ -123,7 +134,8 @@ pub struct Record {
     /// Its `NodeType` value.
     pub ty: u32,
     pub flags: RecordFlags,
-    /// The uniform scale an instance is placed at (`symbolData.uniformScaleFactor`), else 1.
+    /// The uniform scale an instance is placed at (`symbolData.uniformScaleFactor`), else 1, as
+    /// for one that is no scale ([`is_scale`]).
     pub scale: f32,
     /// The library key and version a variable, collection, or style is published under, which
     /// references from other files name it by.
@@ -830,7 +842,10 @@ impl<'a> Walk<'a> {
                     if field == ids.sd_symbol {
                         out.component = reader.guid()?;
                     } else if field == ids.sd_scale {
-                        out.scale = reader.float()?;
+                        let scale = reader.float()?;
+                        if is_scale(f64::from(scale)) {
+                            out.scale = scale;
+                        }
                     } else if field == ids.sd_overrides {
                         let mut entries = Vec::new();
                         reader.array(|reader| {
@@ -1051,21 +1066,14 @@ impl Index {
     /// A definition that copies an ancestor's takes that one's value where it has none.
     fn inherit_definition_values(&mut self) {
         let mut inherited: Vec<(usize, Value)> = Vec::new();
-        for record in &self.records {
+        for (id, record) in self.records.iter_enumerated() {
             for at in record.definitions.range() {
                 let definition = &self.definitions[at];
                 if definition.initial.is_some() || definition.parent == NO_GUID {
                     continue;
                 }
                 let mut wanted = definition.parent;
-                let mut ancestor = self.find(record.parent);
-                // Ancestry can loop in a damaged file; no real document nests this deep.
-                let mut steps = 0;
-                while let Some(holder) = ancestor {
-                    steps += 1;
-                    if steps > 10_000 {
-                        break;
-                    }
+                for holder in self.ancestors(id).skip(1) {
                     let holder = &self.records[holder];
                     let found = self.definitions[holder.definitions.range()]
                         .iter()
@@ -1080,13 +1088,35 @@ impl Index {
                         }
                         wanted = found.parent;
                     }
-                    ancestor = self.find(holder.parent);
                 }
             }
         }
         for (at, value) in inherited {
             self.definitions[at].initial = Some(value);
         }
+    }
+
+    /// The record holding a record, where the document has it.
+    pub fn parent(&self, record: RecordId) -> Option<RecordId> {
+        self.find(self.records[record].parent)
+    }
+
+    /// The record and each one holding it, nearest first. It ends, since `build` refuses a
+    /// document whose records hold each other.
+    pub fn ancestors(&self, record: RecordId) -> impl Iterator<Item = RecordId> {
+        core::iter::successors(Some(record), |&at| self.parent(at))
+    }
+
+    pub fn is_component(&self, record: RecordId) -> bool {
+        self.records[record].ty == self.ids.symbol
+    }
+
+    pub fn is_instance(&self, record: RecordId) -> bool {
+        self.records[record].ty == self.ids.instance
+    }
+
+    pub fn is_page(&self, record: RecordId) -> bool {
+        self.records[record].ty == self.ids.canvas
     }
 
     pub fn children(&self, record: RecordId) -> &[RecordId] {

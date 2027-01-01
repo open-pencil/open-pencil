@@ -1,0 +1,23 @@
+{
+  "title": "Bileşenler",
+  "openBrowser": "Bileşenlere göz at",
+  "exploreComponent": "Bileşeni keşfet",
+  "browseLibrary": "Kütüphaneye göz at",
+  "libraries": "Kütüphaneler",
+  "thisFile": "Bu dosya",
+  "stage": "Önizleme",
+  "playground": "Deneme alanı",
+  "variants": "Varyantlar",
+  "resetProperties": "Özellikleri sıfırla",
+  "noComponents": "Bileşen yok",
+  "noMatchingComponents": "Eşleşen bileşen yok",
+  "loadingLibrary": "Kütüphane yükleniyor…",
+  "componentCount": {
+    "one": "{count} bileşen",
+    "many": "{count} bileşen"
+  },
+  "variantCount": {
+    "one": "{count} varyant",
+    "many": "{count} varyant"
+  }
+}

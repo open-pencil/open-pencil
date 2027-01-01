@@ -89,9 +89,9 @@ pub struct Vector {
     pub fill_geometry: Vec<Outline>,
     pub stroke_geometry: Vec<Outline>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_path_data: Option<TextPath>,
+    pub text_path_data: Option<Box<TextPath>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_path_box: Option<TextPathBox>,
+    pub text_path_box: Option<Box<TextPathBox>>,
 }
 
 /// Reads a network blob's little-endian words; `None` past its end.
@@ -266,7 +266,7 @@ impl Vector {
         Self {
             fill_geometry,
             stroke_geometry: outlines(record.stroke_geometry(), blobs),
-            text_path_data: text_path(record, blobs),
+            text_path_data: text_path(record, blobs).map(Box::new),
             text_path_box: None,
             vector_network,
         }

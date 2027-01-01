@@ -101,7 +101,7 @@ impl Resize<'_, '_> {
         after: Size,
     ) {
         for at in self.page.children(group) {
-            if self.page.bound[usize::from(at)].kept.place {
+            if self.page.bound[at].kept.place {
                 continue;
             }
             let Some(layer) = self.page.layer(at) else {
@@ -168,7 +168,7 @@ impl Resize<'_, '_> {
     ) -> Option<(Placement, Vec2)> {
         let current = layer.placement;
         let boolean = layer.node_type == Kind::BooleanOperation;
-        let sized = |origin: Point, size: kurbo::Size| Placement {
+        let sized = |origin: Point, size: Size| Placement {
             x: origin.x,
             y: origin.y,
             width: size.width,

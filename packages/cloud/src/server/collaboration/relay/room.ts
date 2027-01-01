@@ -4,7 +4,7 @@ import { COLLAB_ACTIONS, decodeRoomUpdate, RELAY_SERVER_PEER } from '@open-penci
 
 import type { RelayPeer, RelaySocket } from './connection'
 import type { RoomLog } from './log'
-import type { RoomState } from './state'
+import type { RoomState, SyncAnswer } from './state'
 
 /**
  * What an editor's next sync reply to the relay answers: what it holds that the room lacks, asked
@@ -200,19 +200,19 @@ export function answerAsServer(
   limit: number
 ): boolean {
   if (namespace === COLLAB_ACTIONS.syncStep1) {
-    let reply: Uint8Array
+    let answer: SyncAnswer
     try {
-      reply = content.state.syncReply(payload)
+      answer = content.state.syncReply(payload)
     } catch {
       peer.socket.close(RELAY_CLOSE.protocol, 'Malformed state vector')
       return false
     }
-    send(peer.socket, {
-      type: 'message',
-      namespace: COLLAB_ACTIONS.syncReply,
-      from: RELAY_SERVER_PEER,
-      payload: reply
-    })
+    const answerWith = (namespace: string, payload: Uint8Array) =>
+      send(peer.socket, { type: 'message', namespace, from: RELAY_SERVER_PEER, payload })
+    // The latest edits go first, since an editor takes the reply as having all of the room, and
+    // shares its own document into a room that then holds none.
+    if (answer.latest) answerWith(COLLAB_ACTIONS.yjsUpdate, answer.latest)
+    answerWith(COLLAB_ACTIONS.syncReply, answer.reply)
     return false
   }
   if (namespace !== COLLAB_ACTIONS.syncReply) return false
