@@ -234,7 +234,8 @@ fn write_properties(root: Root, first: u32, count: u32) -> i32 {
             };
             return -1;
         };
-        let values = match document.properties(&expansion) {
+        let records = document.records();
+        let values = match records.properties(&expansion) {
             Ok(values) => values,
             Err(cause) => {
                 *error = cause.to_string();

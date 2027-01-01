@@ -9,8 +9,7 @@ use std::rc::Rc;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
-use open_pencil_fig::properties::Properties;
-use open_pencil_fig::{Blobs, Document};
+use open_pencil_fig::{Blobs, Document, Records};
 use typed_index_collections::TiVec;
 
 use super::layers::{Layer, Overridden};
@@ -22,8 +21,7 @@ use crate::variables::{Id, Literal, Memo, Variables};
 pub(super) struct Context<'a> {
     pub(super) document: &'a Document,
     pub(super) variables: &'a Variables,
-    /// Records prepared whole, which the fig crate keeps once each.
-    properties: &'a Properties<'a>,
+    records: &'a Records<'a>,
     /// The collections bound under each record, and the modes each is laid out in, found as a
     /// saved size is asked about.
     under: RefCell<HashMap<RecordId, Rc<HashSet<Id>>>>,
@@ -35,15 +33,14 @@ pub(super) struct Context<'a> {
 
 impl<'a> Context<'a> {
     pub(super) fn new(
-        document: &'a Document,
+        records: &'a Records<'a>,
         variables: &'a Variables,
-        properties: &'a Properties<'a>,
         layers: TiVec<OccurrenceId, Layer>,
     ) -> Self {
         Self {
-            document,
+            document: records.document(),
             variables,
-            properties,
+            records,
             under: RefCell::default(),
             laid_out: RefCell::default(),
             blobs: OnceCell::new(),
@@ -110,11 +107,7 @@ impl<'a> Context<'a> {
 
     /// A record whole, its library references resolved as the reader resolves them.
     pub(super) fn record(&self, id: RecordId) -> Rc<NodeChange> {
-        self.properties
-            .prepared(id)
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        self.records.prepared(id).ok().flatten().unwrap_or_default()
     }
 
     /// The modes a record is in where the document lays it out: those set above it, then its
