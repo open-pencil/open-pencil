@@ -3,8 +3,9 @@
 import { readFile } from 'node:fs/promises'
 
 import { chromium, webkit, type Browser } from '@playwright/test'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand, runMain, type ArgsDef } from 'citty'
 import { median } from 'es-toolkit/math'
+import { kebabCase } from 'es-toolkit/string'
 
 import { readFigCanvas } from '@open-pencil/fig'
 import { MINUTE_MS, withDeadline } from '@open-pencil/std/timing'
@@ -17,6 +18,30 @@ const MEBIBYTE = 2 ** 20
 
 /** How long one reading may take; the largest files take seconds. */
 const READING_MS = 5 * MINUTE_MS
+
+const ARGS = {
+  file: { type: 'positional', required: true, description: '.fig file' },
+  page: { type: 'string', default: '0', description: 'Page to read, counted from 0' },
+  runs: { type: 'string', default: '3', description: 'Readings to take the median of' },
+  browser: {
+    type: 'enum',
+    options: ['webkit', 'chromium'],
+    default: 'webkit',
+    description: 'Browser to read in'
+  },
+  level: {
+    type: 'enum',
+    options: ['z', 's', '2', '3'],
+    default: 'z',
+    description: 'Cargo optimization level of the module'
+  },
+  'free-layers': {
+    type: 'boolean',
+    default: false,
+    description: "Free each part's layers once converted"
+  },
+  check: { type: 'boolean', default: false, description: 'Print digests of what was read' }
+} as const satisfies ArgsDef
 
 /** The whole number an option holds, at least `least`. */
 function wholeNumber(option: string, value: string, least: number): number {
@@ -57,30 +82,12 @@ await runMain(
       name: 'benchmark:fig-wasm',
       description: "Time the Rust crates reading a page of a .fig file in a browser's worker"
     },
-    args: {
-      file: { type: 'positional', required: true, description: '.fig file' },
-      page: { type: 'string', default: '0', description: 'Page to read, counted from 0' },
-      runs: { type: 'string', default: '3', description: 'Readings to take the median of' },
-      browser: {
-        type: 'enum',
-        options: ['webkit', 'chromium'],
-        default: 'webkit',
-        description: 'Browser to read in'
-      },
-      level: {
-        type: 'enum',
-        options: ['z', 's', '2', '3'],
-        default: 'z',
-        description: 'Cargo optimization level of the module'
-      },
-      'free-layers': {
-        type: 'boolean',
-        default: false,
-        description: "Free each part's layers once converted"
-      },
-      check: { type: 'boolean', default: false, description: 'Print digests of what was read' }
-    },
+    args: ARGS,
     async run({ args }) {
+      // citty ignores an option it does not know, so a mistyped one would measure something else; it
+      // gives those it knows in camel case too.
+      const unknown = Object.keys(args).find((name) => name !== '_' && !(kebabCase(name) in ARGS))
+      if (unknown) throw new Error(`There is no option --${kebabCase(unknown)}`)
       const page = wholeNumber('page', args.page, 0)
       const runs = wholeNumber('runs', args.runs, 1)
       // The canvas alone, as a host passes it, so a file's images do not count towards the memory.
