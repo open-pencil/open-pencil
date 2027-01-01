@@ -13,6 +13,7 @@ import {
 } from '@/app/settings/theme'
 import { accentBaseColor, deriveAccentPalette, textSurfaces } from '@/app/theme/accent/palette'
 import { availableThemes, chooseTheme } from '@/app/theme/choose'
+import { provideThemeComponents } from '@/app/theme/components'
 import { customThemes } from '@/app/theme/custom'
 import { resolveTheme } from '@/app/theme/define'
 import { applyThemeProperties, themeProperties } from '@/app/theme/page'
@@ -21,7 +22,8 @@ import { applyThemeProperties, themeProperties } from '@/app/theme/page'
  * Takes the editor's appearance, theme, and accent, which a Cloud server's pages share with the
  * editor it serves from the same address, so the boot splash and the page keep the editor's look.
  * Elsewhere, as for the metrics dashboard or a Cloud on another address than its editor, nothing is
- * stored, and the built-in Light or Dark of the system's appearance applies.
+ * stored, and the built-in Light or Dark of the system's appearance applies. Call it in the
+ * page's root component: it restyles the shared components below as the theme does.
  */
 export function usePortalTheme(): void {
   const setting = useLocalStorage<AppTheme>(THEME_STORAGE_KEY, DEFAULT_THEME, {
@@ -38,6 +40,7 @@ export function usePortalTheme(): void {
       )
     )
   )
+  provideThemeComponents(() => theme.value.components)
   watchEffect(() => {
     const { accent } = appPreferences.value.appearance
     // A page has no desktop accent to follow, so the system's reads as the default.
