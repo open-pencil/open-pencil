@@ -40,11 +40,13 @@ export function prepareClipboardImport(
       node.props.x = (node.props.x ?? 0) + offsetX
       node.props.y = (node.props.y ?? 0) + offsetY
     }
-    // Figma's paste drops statuses: a pasted copy is a new design nobody has reviewed.
-    if (node.props.status && node.props.source) {
+    // Figma's paste drops statuses: a pasted copy is a new design nobody has reviewed. Nor does a
+    // copy start the flow of the frame it was copied from.
+    for (const key of ['status', 'flowStart'] as const) {
+      if (!node.props[key] || !node.props.source) continue
       const { editedFields } = node.props.source
-      node.props.status = null
-      node.props.source = { ...node.props.source, editedFields: [...editedFields, 'status'] }
+      node.props[key] = null
+      node.props.source = { ...node.props.source, editedFields: [...editedFields, key] }
     }
   }
   let snapshot = plan

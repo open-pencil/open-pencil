@@ -1,6 +1,7 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { nextFrame } from '#core/editor/next-frame'
+import { flowStartId } from '#core/editor/play/flow'
 import {
   framePlay as framePlayOn,
   liveFrames,
@@ -203,9 +204,26 @@ export function createCanvasViewActions(
     return liveTimelineTime(ctx.graph, ctx.state, frameId)
   }
 
+  /**
+   * Plays the page's prototype on its own, full screen: from the selected frame, or where the
+   * page's first flow starts. False when the page has no frame to play.
+   */
+  function startFullScreenPreview(): boolean {
+    const startId = flowStartId(ctx.graph, ctx.state.currentPageId, ctx.state.selectedIds)
+    if (startId === null) return false
+    const run = { revision: 0, motion: startedMotion(false) }
+    ctx.state.fullScreenPreview = { startId, run }
+    return true
+  }
+
+  function stopFullScreenPreview(): void {
+    ctx.state.fullScreenPreview = null
+  }
+
   // Another document's layers start from their designed state, not from the old islands'.
   ctx.onEditorEvent('graph:replaced', () => {
     stopAllFrames()
+    stopFullScreenPreview()
     resetPlay()
   })
   // Another page may have motion to play where the last had none; frames played in place stop.
@@ -228,6 +246,8 @@ export function createCanvasViewActions(
     startPlay,
     stopPlay,
     togglePlay,
+    startFullScreenPreview,
+    stopFullScreenPreview,
     resetPlay,
     togglePlayMotion,
     playMotionState,

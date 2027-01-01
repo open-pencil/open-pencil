@@ -18,6 +18,8 @@
   "resetPreview": "Redefinir",
   "pausePreview": "Pausar movimento",
   "playPreview": "Reproduzir movimento",
+  "previewFullScreen": "Pré-visualizar em tela cheia",
+  "leaveFullScreen": "Sair da tela cheia",
   "leavePreview": "Sair da pré-visualização ({shortcut})",
   "frameHeader": "Ações de {frame}",
   "frameName": "Nome",

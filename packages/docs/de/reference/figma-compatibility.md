@@ -84,7 +84,7 @@ Komponenten, Sätze, Instanzen, Varianten, Eigenschaften einschließlich Slots, 
 
 ## Prototypen
 
-Auslöser, Aktionen, Animationen, Smart Animate sowie Kurven und Federn sind teilweise umgesetzt: „Change to“ zwischen Varianten wird in der Vorschau abgespielt, auch mit Smart Animate. Verbindungen, Overlays, Scrollverhalten, Abläufe und Präsentationsmodus sind noch nicht umgesetzt.
+Auslöser, Aktionen, Animationen, Smart Animate sowie Kurven und Federn sind teilweise umgesetzt: Verbindungen zwischen Screens, Overlays, Scrollverhalten, Ablaufstarts und „Change to“ zwischen Varianten werden in der Vorschau abgespielt, auf der Zeichenfläche oder im Vollbild. Ziehen, Tasten, bedingte Logik und das Bearbeiten von Interaktionen sind noch nicht umgesetzt.
 
 ## Import und Export
 

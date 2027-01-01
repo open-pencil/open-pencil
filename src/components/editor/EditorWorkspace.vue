@@ -24,6 +24,7 @@ import { appMenuShortcut } from '@/app/shell/menu/shortcut'
 import { remToPx } from '@/app/shell/root-font-size'
 import type { Tab } from '@/app/tabs'
 import CanvasSplitRoot from '@/components/canvas/CanvasSplitRoot.vue'
+import FullScreenPreview from '@/components/canvas/preview/FullScreenPreview.vue'
 import FloatingChat from '@/components/chat/FloatingChat.vue'
 import CollabPanel from '@/components/collab-panel/CollabPanel.vue'
 import ActiveRoomOverlay from '@/components/collab-room/ActiveRoomOverlay.vue'
@@ -214,6 +215,7 @@ const { pending: roomPending } = useRoomActions()
                 :motion="store.playMotionState()"
                 @toggle-motion="store.togglePlayMotion()"
                 @reset="store.resetPlay()"
+                @full-screen="store.startFullScreenPreview()"
                 @leave="store.stopPlay()"
               />
               <WorkspacePill
@@ -332,6 +334,7 @@ const { pending: roomPending } = useRoomActions()
   </div>
 
   <PresentView v-if="store.state.presentation" />
+  <FullScreenPreview v-if="store.state.fullScreenPreview" />
   <VariablesDialog />
   <StatusesDialog />
   <CommentDeleteDialog />

@@ -3,6 +3,12 @@
 import type { ExportFormatId } from './export-format'
 import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
+import type {
+  FlowStart,
+  OverlaySettings,
+  ScrollBehavior,
+  ScrollDirection
+} from './interactions/screens'
 import type { Interaction } from './interactions/types'
 import type { MotionPreset } from './motion/presets'
 import type { KeyframeTrack, MotionTimeline } from './motion/types'
@@ -1105,6 +1111,14 @@ export interface SceneNode {
    * `slide.transition` instead.
    */
   interactions: Interaction[]
+  /** Which way a frame scrolls what does not fit it while a prototype plays. */
+  scrollDirection: ScrollDirection
+  /** What the layer does while the frame around it scrolls. */
+  scrollBehavior: ScrollBehavior
+  /** How the frame opens over a screen; null opens it as `DEFAULT_OVERLAY` does. */
+  overlay: OverlaySettings | null
+  /** The flow that starts on the frame, or null for none. */
+  flowStart: FlowStart | null
   /** What a slide keeps besides its layers; null on other layers. */
   slide: SlideSettings | null
   /** How the layer comes onto or leaves the slide it is on while presenting; null for none. */

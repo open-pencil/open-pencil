@@ -89,6 +89,14 @@ export function changeTransitions(
   )
 }
 
+/** The declarations every layer of a screen plays as it gives way to another. */
+export const screenTransition = (transition: ResolvedTransition): Record<string, string> =>
+  transitionDeclarations(previewCSS(transition))
+
+/** The timing function a browser plays a transition's easing with. */
+export const transitionEasing = (transition: ResolvedTransition): string =>
+  previewCSS(transition).easing
+
 /** The transition a layer at `path` plays: its nearest control's. */
 export function layerTransition(
   transitions: ReadonlyMap<string, Record<string, string>>,

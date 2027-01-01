@@ -17,6 +17,8 @@
   "resetPreview": "Réinitialiser",
   "pausePreview": "Mettre le mouvement en pause",
   "playPreview": "Lire le mouvement",
+  "previewFullScreen": "Aperçu en plein écran",
+  "leaveFullScreen": "Quitter le plein écran",
   "leavePreview": "Quitter l’aperçu ({shortcut})",
   "startPreview": "Aperçu ({shortcut})",
   "frameHeader": "Actions pour {frame}",

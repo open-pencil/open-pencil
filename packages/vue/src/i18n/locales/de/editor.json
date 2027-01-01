@@ -17,6 +17,8 @@
   "resetPreview": "Zurücksetzen",
   "pausePreview": "Bewegung anhalten",
   "playPreview": "Bewegung abspielen",
+  "previewFullScreen": "Vorschau im Vollbild",
+  "leaveFullScreen": "Vollbild verlassen",
   "leavePreview": "Vorschau verlassen ({shortcut})",
   "startPreview": "Vorschau ({shortcut})",
   "frameHeader": "Aktionen für {frame}",

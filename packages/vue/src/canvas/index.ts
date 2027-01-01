@@ -7,6 +7,7 @@ export {
   type CodeComponentViewProps
 } from '#vue/canvas/islands/code-components'
 export { default as PlayIslands } from '#vue/canvas/islands/IslandLayer.vue'
+export { default as FlowScreen } from '#vue/canvas/islands/flow/FlowScreen.vue'
 export { default as SlideIslands } from '#vue/canvas/islands/SlideIslands.vue'
 export { useCanvasInput } from './useCanvasInput'
 export { default as DocumentCanvas } from '#vue/canvas/viewer/DocumentCanvas.vue'

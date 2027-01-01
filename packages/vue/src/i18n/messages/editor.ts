@@ -29,6 +29,8 @@ export const editorMessageDefaults = {
   resetPreview: 'Reset',
   pausePreview: 'Pause motion',
   playPreview: 'Play motion',
+  previewFullScreen: 'Preview full screen',
+  leaveFullScreen: 'Leave full screen',
   leavePreview: params('Leave preview ({shortcut})'),
   frameHeader: params('Actions for {frame}'),
   frameName: 'Name',

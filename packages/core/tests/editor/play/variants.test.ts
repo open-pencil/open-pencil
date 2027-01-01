@@ -338,3 +338,26 @@ describe('"Change to" interactions in preview', () => {
     expect(playIslandRoots(graph, pageId)).toEqual([frame.id])
   })
 })
+
+test('a screen that goes lets go only of what was held on it', () => {
+  const { graph, frame, set, act, place } = screen()
+  const [off, on] = set('Off', 'On')
+  act(off, change(HOVER, on))
+  place(off, 'Button')
+  let variants: PlayVariants = DESIGNED_VARIANTS
+  const resolve = playStateResolver(graph, frame.id)
+  const player = () =>
+    new PlayInteractions({
+      rootId: () => frame.id,
+      shown: () => resolve(variantStates(variants)),
+      read: () => variants,
+      write: (next) => (variants = next),
+      controlled: () => false
+    })
+  const [leaving, coming] = [player(), player()]
+  coming.hover(['', 'Button'])
+  leaving.leave()
+  expect(variants.instances.get('Button')?.hovered?.componentId).toBe(on.id)
+  coming.leave()
+  expect(variants.instances.get('Button')?.hovered).toBeNull()
+})

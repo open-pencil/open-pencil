@@ -17,6 +17,8 @@
   "resetPreview": "リセット",
   "pausePreview": "モーションを一時停止",
   "playPreview": "モーションを再生",
+  "previewFullScreen": "全画面でプレビュー",
+  "leaveFullScreen": "全画面を終了",
   "leavePreview": "プレビューを終了 ({shortcut})",
   "startPreview": "プレビュー ({shortcut})",
   "frameHeader": "{frame}の操作",

@@ -171,7 +171,7 @@ Comparación entre las funciones de Figma Design y el estado actual de OpenPenci
 
 ## Prototipos
 
-Los activadores, las acciones, las animaciones, Smart animate y las curvas y muelles están disponibles en parte: «Change to» entre variantes se reproduce en la vista previa, también con Smart animate. Conexiones, superposiciones, desplazamiento, flujos, lógica condicional y presentación a pantalla completa aún no están disponibles.
+Los activadores, las acciones, las animaciones, Smart animate y las curvas y muelles están disponibles en parte: las conexiones entre pantallas, las superposiciones, el desplazamiento, los inicios de flujo y «Change to» entre variantes se reproducen en la vista previa, en el lienzo o a pantalla completa. Arrastrar, las teclas, la lógica condicional y la edición de interacciones aún no están disponibles.
 
 ## Importación y exportación
 

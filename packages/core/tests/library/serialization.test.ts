@@ -17,6 +17,7 @@ import {
   getInstanceOverride,
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
+import { SCREEN_DEFAULTS } from '@open-pencil/scene-graph/interactions'
 
 import formatTwoRevision from './fixtures/format-2-nested.json'
 
@@ -80,6 +81,12 @@ describe('stored library revisions', () => {
     const [icon] = graph.getChildren(button.id)
     expect(icon.id).toStartWith(`I${button.id};`)
     expect(graph.getNode(icon.componentId ?? '')?.componentKey).toBe('icon')
+  })
+
+  test('read layers from before they scrolled or opened over others as doing neither', async () => {
+    const stored = v.parse(storedLibraryRevisionSchema, formatTwoRevision)
+    const { graph } = await readLibraryRevision(stored)
+    for (const node of graph.getAllNodes()) expect(node).toMatchObject(SCREEN_DEFAULTS)
   })
 
   test('name the copies of a revision stored before copies were named by their paths', async () => {

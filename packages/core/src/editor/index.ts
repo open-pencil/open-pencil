@@ -96,11 +96,34 @@ export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
 export {
-  DESIGNED_VARIANTS,
+  currentVisit,
+  flowMovePosition,
+  flowMoveSeconds,
+  flowScreen,
+  flowStartId,
+  overlayFrame,
+  overlayPlace,
+  overlaySettings,
+  PlayFlow,
+  screenFrames,
+  startedFlow,
+  type FlowFrame,
+  type FlowMove,
+  type FlowOrigin,
+  type FlowOverlay,
+  type FlowState,
+  type FlowVisit
+} from './play/flow'
+export {
   PlayInteractions,
+  type FollowedAction,
+  type PendingChange,
+  type PlayLinks
+} from './play/interactions'
+export {
+  DESIGNED_VARIANTS,
   variantStates,
   variantTransitions,
-  type PendingChange,
   type PlayVariants
 } from './play/variants'
 export {
@@ -113,7 +136,7 @@ export {
   type LiveFrames,
   type LiveInputs
 } from './play/in-place'
-export { previewMoving, previewSeconds } from './views/preview'
+export { previewMoving, previewSeconds, previewTimelineTime } from './views/preview'
 export {
   playStateResolver,
   resolvePlayState,
@@ -134,7 +157,8 @@ export type {
   EditorRestrictions,
   LayerEdits,
   LiveRun,
-  PathEdits
+  PathEdits,
+  PreviewMotion
 } from './views'
 export type { ShaderRasterizer } from './shaders/types'
 export { editsHandlesOnly } from './vector/limits'

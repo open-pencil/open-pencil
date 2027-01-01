@@ -1,4 +1,4 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   animatedLayersAt,
   animatesUnder,
@@ -57,7 +57,15 @@ interface RunningTransition {
 const STILL: SlideFrame = { x: 0, y: 0, opacity: 1, dim: 0 }
 
 /** The layers that present as slides on a design's page: frames and components at its top. */
-const FRAME_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'])
+const FRAME_TYPES: ReadonlySet<string> = new Set([
+  'FRAME',
+  'COMPONENT',
+  'COMPONENT_SET',
+  'INSTANCE'
+])
+
+/** Whether a layer is one a prototype or a presentation can show on its own. */
+export const isPresentedFrame = (node: SceneNode) => node.visible && FRAME_TYPES.has(node.type)
 
 /**
  * The frames of a design's page that present as slides: those of `ids` at the page's top level,
@@ -69,9 +77,7 @@ export function presentedFrames(
   ids: Iterable<string> = []
 ): string[] {
   const chosen = new Set(ids)
-  const frames = graph
-    .getChildren(pageId)
-    .filter((node) => node.visible && FRAME_TYPES.has(node.type))
+  const frames = graph.getChildren(pageId).filter((node) => isPresentedFrame(node))
   const picked = frames.filter((node) => chosen.has(node.id))
   return (picked.length > 0 ? picked : frames)
     .toSorted((a, b) => a.y - b.y || a.x - b.x)

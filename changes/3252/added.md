@@ -1,0 +1,2 @@
+- Prototypes from Figma play in preview: links between screens, Back, overlays, scrolling, fixed and sticky layers, and every transition, with the controls on each screen working.
+- Preview full screen plays a prototype on its own, from the selected frame or where its first flow starts.

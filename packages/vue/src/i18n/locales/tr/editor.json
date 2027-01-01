@@ -18,6 +18,8 @@
   "resetPreview": "Sıfırla",
   "pausePreview": "Hareketi duraklat",
   "playPreview": "Hareketi oynat",
+  "previewFullScreen": "Tam ekran önizleme",
+  "leaveFullScreen": "Tam ekrandan çık",
   "leavePreview": "Önizlemeden çık ({shortcut})",
   "frameHeader": "{frame} için işlemler",
   "frameName": "Ad",

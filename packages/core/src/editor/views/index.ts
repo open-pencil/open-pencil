@@ -8,5 +8,6 @@ export type {
   EditorRestrictions,
   LayerEdits,
   LiveRun,
+  PreviewMotion,
   PathEdits
 } from './types'

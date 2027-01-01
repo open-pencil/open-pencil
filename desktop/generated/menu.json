@@ -456,6 +456,11 @@
         "feature": "document"
       },
       {
+        "id": "preview-full-screen",
+        "label": "Preview Full Screen",
+        "feature": "document"
+      },
+      {
         "id": "toggle-frame-play",
         "label": "Play Selected Frame",
         "feature": "document"

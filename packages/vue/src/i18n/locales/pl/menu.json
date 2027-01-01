@@ -104,6 +104,7 @@
   "exportSelectionAsDrawIO": "Eksportuj zaznaczenie jako draw.io",
   "exportSelectionAsFig": "Eksportuj zaznaczenie jako .fig",
   "togglePreview": "Podgląd",
+  "previewFullScreen": "Podgląd na pełnym ekranie",
   "saveTo": "Zapisz w…",
   "showVersionHistory": "Pokaż historię wersji",
   "saveToVersionHistory": "Zapisz w historii wersji…",

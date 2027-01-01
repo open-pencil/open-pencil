@@ -40,6 +40,7 @@ import {
   readNodeChangePluginData
 } from './plugin-data'
 import { extractRelativeSizes } from './relative-size'
+import { extractScreenProps } from './screens'
 import { extractInteractions, extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
@@ -920,6 +921,7 @@ export function nodeChangeToLayer(
     status: extractNodeStatus(nc),
     ...extractRelativeSizes(nc),
     interactions: extractInteractions(nc),
+    ...extractScreenProps(nc),
     slide: extractSlideSettings(nc),
     timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),

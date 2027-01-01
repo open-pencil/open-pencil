@@ -156,7 +156,7 @@ Porównanie funkcji Figma Design z obecnymi możliwościami OpenPencil.
 
 ## Prototypowanie
 
-Wyzwalacze, działania, animacje, Smart animate oraz krzywe i sprężyny działają częściowo: „Change to” między wariantami odtwarza się w podglądzie, także ze Smart animate. Połączenia, nakładki, przewijanie, przepływy, zmienne i tryb prezentacji nie są jeszcze obsługiwane.
+Wyzwalacze, działania, animacje, Smart animate oraz krzywe i sprężyny działają częściowo: połączenia między ekranami, nakładki, przewijanie, początki przepływów i „Change to” między wariantami odtwarzają się w podglądzie, na kanwie lub na pełnym ekranie. Przeciąganie, klawisze, zmienne, warunki i edycja interakcji nie są jeszcze obsługiwane.
 
 ## Import i eksport
 

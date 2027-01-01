@@ -85,6 +85,8 @@ Place an [instance](./components#place-an-instance) of the component in a frame,
 
 To try one frame while you edit the others, click ▶ in [its header](./canvas-navigation#choose-what-frames-show). Several frames can play at once. Click ■ to stop it, or press <Keys mac="Esc" other="Esc" /> while one of its controls has focus.
 
+Prototypes from Figma play here as well. Click a linked layer and the next screen takes the place of the one before; overlays open over it, and frames that scroll in Figma scroll. To play a prototype on its own, click **Preview full screen**: it starts from the selected frame, or where the page's first flow starts.
+
 Preview never changes your file. Frames with [motion](./motion#play-motion-elsewhere) play their timelines too, and controls keep working when you [present slides](./slides). Press <Keys mac="Esc" other="Esc" /> with nothing open to return to editing.
 
 ## Take It to Code
