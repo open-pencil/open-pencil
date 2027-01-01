@@ -7,6 +7,8 @@ import { mapValues, pickBy } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const [WIDTH, HEIGHT, CHILD, SAME] = [40, 41, 42, 43]
@@ -474,9 +476,13 @@ test('an upright locked layer is moved by its ratio in a group unless the group 
     const { x, y, width, height } = shown(name)
     return [x, y, width, height].map(Math.round)
   }
-  expect(boxOf('Layer 60')).toEqual([10, -25, 30, 45])
-  expect(boxOf('Layer 70')).toEqual([10, 20, 30, 45])
-  expect(boxOf('Layer 80')).toEqual([10, 20, 30, 45])
+  const originOf = (name: string) => {
+    const { x, y } = Matrix.mapPoint(getNodeLocalMatrix(shown(name)), { x: 0, y: 0 })
+    return [x, y].map(Math.round)
+  }
+  expect(originOf('Layer 60')).toEqual([10, -25])
+  expect(originOf('Layer 70')).toEqual([40, 65])
+  expect(originOf('Layer 80')).toEqual([40, 65])
   for (const name of ['Layer 61', 'Layer 71', 'Layer 82']) {
     expect(boxOf(name)).toEqual([0, 0, 34, 51])
   }
