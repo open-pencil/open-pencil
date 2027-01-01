@@ -59,7 +59,16 @@ export function setupKeyboardFixture() {
   afterEach(() => {
     unmount?.()
     unmount = null
+    Reflect.deleteProperty(dom.navigator, 'platform')
+    Reflect.deleteProperty(dom.navigator, 'userAgent')
   })
+
+  /** Runs the rest of the test as on this platform; call it before mounting the keyboard. */
+  function emulatePlatform(platform: 'mac' | 'windows') {
+    const value = platform === 'mac' ? 'MacIntel' : 'Win32'
+    Object.defineProperty(dom.navigator, 'platform', { configurable: true, value })
+    Object.defineProperty(dom.navigator, 'userAgent', { configurable: true, value })
+  }
 
   /** An editor with the keyboard bound to it, as a host mounts it under `provideEditor`. */
   function mountKeyboard(options: EditorKeyboardOptions = {}): Editor {
@@ -113,6 +122,7 @@ export function setupKeyboardFixture() {
     get dom() {
       return dom
     },
+    emulatePlatform,
     mountKeyboard,
     press
   }

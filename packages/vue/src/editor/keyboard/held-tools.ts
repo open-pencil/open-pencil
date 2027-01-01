@@ -132,7 +132,8 @@ export function bindHeldTools(
     if (heldCode === 'Space' && isModKeyCode(event.code, platform)) {
       if (isModStillHeld(event, platform)) return
       if (store.state.activeTool === 'ZOOM') {
-        if (spaceEnteredAsHand) store.setTool('HAND', { held: true })
+        // macOS browsers drop Space's keyup while ⌘ is down, so Space may already be up by now.
+        if (spaceEnteredAsHand && platform !== 'mac') store.setTool('HAND', { held: true })
         else restoreTool()
       }
       return

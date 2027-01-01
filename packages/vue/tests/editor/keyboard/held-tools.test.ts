@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { mod, setupKeyboardFixture } from '#vue-tests/helpers/editor/keyboard'
 import { detectPlatform } from '@tanstack/hotkeys'
 
-const { mountKeyboard, press } = setupKeyboardFixture()
+const { emulatePlatform, mountKeyboard, press } = setupKeyboardFixture()
 
 describe('held zoom shortcuts', () => {
   test('keeps Zoom while another Mod key is held and restores prior tool when Mod releases after Mod+Space', () => {
@@ -19,6 +19,34 @@ describe('held zoom shortcuts', () => {
     expect(editor.state.activeTool).toBe('ZOOM')
     // Releasing the final Mod key (even if Space keyup was swallowed on macOS) restores prior tool.
     press(modRight, {}, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
+  test('goes from Space to Space+Ctrl and back to the hand until Space is let go', () => {
+    emulatePlatform('windows')
+    const editor = mountKeyboard()
+    press('KeyR')
+
+    press('Space', { key: ' ' })
+    expect(editor.state.activeTool).toBe('HAND')
+    press('ControlLeft', { ctrlKey: true })
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('ControlLeft', {}, 'keyup')
+    expect(editor.state.activeTool).toBe('HAND')
+    press('Space', { key: ' ' }, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
+  test('gives the tool back on macOS when ⌘ is let go after Space, whose keyup never comes', () => {
+    emulatePlatform('mac')
+    const editor = mountKeyboard()
+    press('KeyR')
+
+    press('Space', { key: ' ' })
+    expect(editor.state.activeTool).toBe('HAND')
+    press('MetaLeft', { metaKey: true })
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('MetaLeft', {}, 'keyup')
     expect(editor.state.activeTool).toBe('RECTANGLE')
   })
 
