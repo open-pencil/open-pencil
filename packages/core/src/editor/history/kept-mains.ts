@@ -2,8 +2,13 @@ import { pick } from 'es-toolkit/object'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
-import { keepUsedMainComponents, usedMainComponents } from '@open-pencil/scene-graph/instances'
+import {
+  findInstanceAncestor,
+  keepUsedMainComponents,
+  usedMainComponents
+} from '@open-pencil/scene-graph/instances'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { isOwnedSlotContent } from '@open-pencil/scene-graph/slots'
 
 import type { LayerUpdate, StoredLayer } from './document-change'
 import { isOutdatedCopy } from './outdated-copies'
@@ -60,7 +65,7 @@ export function keptContents(graph: SceneGraph, restored: readonly StoredLayer[]
   for (const { id, parentId } of restored) {
     const live = graph.getNode(id)
     const wasInside = parentId !== null && ids.has(parentId)
-    if (live && isInternalPage(live)) {
+    if (live?.type === 'CANVAS') {
       continue
     }
     if (wasInside || graph.closest(id, isKeptMain)) {
@@ -108,8 +113,8 @@ function outsideUsedMains(
 /**
  * Moves the main components among `leaving` that an instance staying in the document uses to the
  * internal page, as deleting them does. Returns the layers that must not be deleted: those, all
- * inside them, what the step made there and someone moved out since, and the internal page while
- * it holds anything that stays.
+ * inside them, what the step made there and someone moved out since, and a page while it holds
+ * anything that stays, as no layer shows outside a page.
  */
 export function keepNeededLayers(
   graph: SceneGraph,
@@ -128,14 +133,28 @@ export function keepNeededLayers(
     ...[...leavingIds].filter((id) => !goingIds.has(id)),
     ...keepUsedMainComponents(graph, [...goingIds], new Set([...goingIds, ...replaced]))
   ])
-  for (const id of leavingIds) {
-    const node = graph.getNode(id)
-    const holdsOthers = node?.childIds.some((child) => needed.has(child) || !leavingIds.has(child))
-    if (node && isInternalPage(node) && holdsOthers) {
+  const removedIds = new Set([...leavingIds].filter((id) => !needed.has(id)))
+  for (const { id, type } of leaving) {
+    if (type === 'CANVAS' && graph.getNode(id) && holdsStayingLayers(graph, id, removedIds)) {
       needed.add(id)
     }
   }
   return needed
+}
+
+function goesWithItsInstance(graph: SceneGraph, node: SceneNode): boolean {
+  const isInInstance = node.parentId !== null && findInstanceAncestor(graph, node.parentId)
+  return Boolean(isInInstance) && !isOwnedSlotContent(graph, node)
+}
+
+function holdsStayingLayers(
+  graph: SceneGraph,
+  parentId: string,
+  goingIds: ReadonlySet<string>
+): boolean {
+  return graph
+    .flattenTree(parentId)
+    .some(({ node }) => !goingIds.has(node.id) && !goesWithItsInstance(graph, node))
 }
 
 /** Puts a kept main component back where `stored` has it; its child list restores the order. */
