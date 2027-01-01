@@ -11,6 +11,7 @@ import {
   layerNamed,
   layersIn,
   openEditor,
+  putSetInMainSlot,
   putUseInHost,
   reopen,
   selectSlot,
@@ -313,4 +314,39 @@ test('the clone a script makes of a component and its instance in a slot keeps i
   graph.syncInstances(item.id)
   expect(targetOf(graph, 'Go', cloneUse.id)).toBe(layerNamed(graph, 'Dot', cloneId))
   expect(targetOf(graph, 'Jump', cloneId)).toBe(layerNamed(graph, 'Note', cloneId))
+})
+
+describe.each(CARD_DOCUMENTS)('a variant shown in a slot, %s document', (kind) => {
+  async function claimedSet(depth: number) {
+    const editor = await cardEditor(kind, depth)
+    const { graph } = editor
+    putSetInMainSlot(editor)
+    const on = layerNamed(graph, 'State=On')
+    const off = layerNamed(graph, 'State=Off')
+    graph.updateNode(on.id, { interactions: linkTo(off.id) })
+    graph.updateNode(off.id, { interactions: linkTo(on.id) })
+    graph.syncInstances(layerNamed(graph, 'Card').id)
+    editor.flushComponentSync()
+    const claim = graph.createNode('RECTANGLE', firstPage(graph), { name: 'Claim' })
+    editor.reparentNodes([claim.id], slotOf(graph).id)
+    const shown = layerNamed(graph, 'State=On', slotOf(graph).id)
+    expect(shown).toMatchObject({ type: 'INSTANCE', componentId: on.id })
+    return { editor, graph, on, off, shownId: shown.id }
+  }
+
+  test.each([0, 1])('takes the links of the variant it switches to, %d deep', async (depth) => {
+    const { editor, graph, on, off, shownId } = await claimedSet(depth)
+    const links = () => interactionTargetIds(graph.getNode(shownId)?.interactions ?? [])
+    graph.swapInstanceComponent(shownId, off.id, { keepName: true })
+    expect(links()).toEqual([on.id])
+    graph.syncInstances(layerNamed(graph, 'Card').id)
+    editor.flushComponentSync()
+    expect(links()).toEqual([on.id])
+    const opened = await reopen(graph)
+    const shown = layerNamed(opened, 'State=On', slotOf(opened).id)
+    expect(shown.componentId).toBe(layerNamed(opened, 'State=Off').id)
+    expect(interactionTargetIds(shown.interactions)).toEqual([layerNamed(opened, 'State=On').id])
+    graph.swapInstanceComponent(shownId, on.id, { keepName: true })
+    expect(links()).toEqual([off.id])
+  })
 })

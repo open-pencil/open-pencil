@@ -12,7 +12,12 @@ import {
 } from '../interactions/claims'
 import type { Interaction, InteractionClaim } from '../interactions/types'
 import type { SceneNode } from '../types'
-import { instanceLayerSource, lineageOverrides, overrideTarget } from './addressing'
+import {
+  instanceLayerLineage,
+  instanceLayerSource,
+  lineageOverrides,
+  overrideTarget
+} from './addressing'
 import { isInstanceLayerId, parseInstanceLayerId } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import { instanceOverridesAt, type InstanceOverrideState, type OverridePath } from './overrides'
@@ -34,6 +39,13 @@ function claimed(source: Interaction[], recorded: Recorded): Interaction[] {
   return claims.size === 0 ? source : claimedInteractions(source, claims)
 }
 
+/** The main component an instance shows, or a component a slot holds, itself or a copy of it. */
+function shownComponent(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
+  return layer.type === 'COMPONENT'
+    ? (instanceLayerLineage(graph, layer).at(-1) ?? layer)
+    : instanceMainComponent(graph, layer)
+}
+
 /**
  * What a copy of `source` showing `componentId` follows. A nested instance swapped to another
  * component takes that component's interactions, and keeps what the layer it copies claims, as
@@ -44,10 +56,9 @@ function inherited(
   source: SceneNode,
   componentId: string | null
 ): Interaction[] {
-  if (source.type !== 'INSTANCE' || componentId === null) return source.interactions
+  if (componentId === null) return source.interactions
   const component = graph.getNode(componentId)
-  if (!component || instanceMainComponent(graph, source)?.id === componentId)
-    return source.interactions
+  if (!component || shownComponent(graph, source)?.id === componentId) return source.interactions
   const recorded = lineageOverrides(graph, source)
   for (const [field, value] of recordedOn(graph, source))
     recorded.set(field, composedOverride(field, recorded.get(field), value))
