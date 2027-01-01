@@ -417,6 +417,12 @@
       "import": "./dist/text/index.js",
       "default": "./dist/text/index.js"
     },
+    "./transform3d": {
+      "types": "./dist/transform3d/index.d.ts",
+      "bun": "./src/transform3d/index.ts",
+      "import": "./dist/transform3d/index.js",
+      "default": "./dist/transform3d/index.js"
+    },
     "./text/direction": {
       "types": "./dist/text/direction.d.ts",
       "bun": "./src/text/direction.ts",

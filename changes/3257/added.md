@@ -1,0 +1,1 @@
+- 3D transforms from Figma, with their origins and the perspective of the frame around them, stay in the document when a `.fig` file is saved or layers are copied, follow components into their instances, and can be read and set from plugin API scripts.

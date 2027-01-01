@@ -14,10 +14,12 @@ import type {
   ManualKeyframeTrackInput,
   ManualKeyframeTracks,
   MinimalFillsMixin,
+  Scene3dMixin,
   TextDecorationOffset,
   TextDecorationStyle,
   TextDecorationThickness,
-  Timeline
+  Timeline,
+  Transform3dMixin
 } from '@figma/plugin-typings/plugin-api-standalone'
 
 import type {
@@ -156,6 +158,10 @@ export abstract class FigmaNodeMembers extends PluginDataMembers {
   declare pointCount: number
   declare innerRadius: number
   declare arcData: Readonly<ArcData>
+  declare transform3d: Transform3dMixin['transform3d']
+  declare transformOrigin: Transform3dMixin['transformOrigin']
+  /** On frames, components, and instances alone, as in Figma. */
+  declare scene3d: Scene3dMixin['scene3d']
   declare booleanOperation: BooleanOperationNode['booleanOperation']
   declare description: string
   /** On components and component sets alone, as in Figma. */

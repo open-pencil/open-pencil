@@ -106,6 +106,9 @@ const SCALED_FIELDS: &[NodeField] = &[
     NodeField::MaxSize,
     NodeField::DashPattern,
     NodeField::Effects,
+    NodeField::Transform3d,
+    NodeField::TransformOrigin,
+    NodeField::Scene3d,
     NodeField::Size,
     NodeField::Transform,
 ];

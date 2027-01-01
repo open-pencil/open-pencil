@@ -1,7 +1,8 @@
 //! Distances an instance's uniform scale multiplies (`packages/fig/src/instance-overrides/scale/`).
 
 use crate::model::{
-    GUIDGridTrackSizeMap, GridTrackSizingType, NodeChange, Number, NumberUnits, Vector, unshared,
+    GUIDGridTrackSizeMap, GridTrackSizingType, Matrix4f, NodeChange, Number, NumberUnits, Vector,
+    unshared,
 };
 
 /// A length times an instance's scale, as Figma computes it: both at single precision, and the
@@ -56,9 +57,9 @@ fn times_pixels(number: Option<&mut Number>, factor: f64) {
     }
 }
 
-/// A decoration length given in pixels, at double precision as the reader scales it
-/// (`scaleTextLengths`); one in percent or Figma's Auto is not a distance.
-fn times_decoration(number: Option<&mut Number>, factor: f64) {
+/// A decoration length or an origin given in pixels, at double precision as the reader scales it
+/// (`scaleTextLengths`, `scaleDepth`); one in percent or Figma's Auto is not a distance.
+fn times_exact_pixels(number: Option<&mut Number>, factor: f64) {
     if let Some(number) = number
         && number.units == NumberUnits::Pixels
     {
@@ -128,6 +129,50 @@ pub fn scale(props: &mut NodeChange, factor: f64) {
         times(&mut effect.radius, factor);
         times(&mut effect.spread, factor);
     }
+    scale_depth(props, factor);
+}
+
+fn times_matrix(matrix: &mut Matrix4f, factor: f64) {
+    for moved in [&mut matrix.m03, &mut matrix.m13, &mut matrix.m23] {
+        *moved *= factor;
+    }
+    for shrunk in [&mut matrix.m30, &mut matrix.m31, &mut matrix.m32] {
+        *shrunk /= factor;
+    }
+}
+
+/// Depths, perspectives, and origins in pixels; a layer's turns stay (`scaleDepth`).
+fn scale_depth(props: &mut NodeChange, factor: f64) {
+    if let Some(value) = props
+        .transform3d_mut()
+        .and_then(|transform| unshared(&mut transform.value))
+    {
+        if let Some(fixed) = unshared(&mut value.fixed_order_transform3d) {
+            times(&mut fixed.translate_z, factor);
+        }
+        let functions = value.transform_functions.iter_mut().flatten();
+        for value in functions.filter_map(|function| unshared(&mut function.value)) {
+            if let Some(matrix) = &mut value.matrix3d {
+                times_matrix(matrix, factor);
+            }
+            times(&mut value.perspective, factor);
+            times(&mut value.translate_value, factor);
+        }
+    }
+    if let Some(origin) = props.transform_origin_mut() {
+        times_exact_pixels(origin.x.as_mut(), factor);
+        times_exact_pixels(origin.y.as_mut(), factor);
+    }
+    if let Some(scene) = props.scene3d_mut() {
+        // Below zero there is no perspective, which stays none.
+        if scene.perspective.is_some_and(|distance| distance > 0.0) {
+            times(&mut scene.perspective, factor);
+        }
+        if let Some(origin) = &mut scene.perspective_origin {
+            times_exact_pixels(Some(&mut origin.x), factor);
+            times_exact_pixels(Some(&mut origin.y), factor);
+        }
+    }
 }
 
 /// Positional text data, not font identity or glyph outlines (`scaleTextLayout`).
@@ -146,8 +191,8 @@ fn scale_text(props: &mut NodeChange, factor: f64) {
     }
     times_pixels(props.line_height_mut(), factor);
     times_pixels(props.letter_spacing_mut(), factor);
-    times_decoration(props.text_decoration_thickness_mut(), factor);
-    times_decoration(props.text_underline_offset_mut(), factor);
+    times_exact_pixels(props.text_decoration_thickness_mut(), factor);
+    times_exact_pixels(props.text_underline_offset_mut(), factor);
     let ranges = props
         .text_data_mut()
         .and_then(|text| text.style_override_table.as_mut());
@@ -180,8 +225,13 @@ fn scale_text(props: &mut NodeChange, factor: f64) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
-    use crate::model::OptionalVector;
+    use crate::model::{
+        FixedOrderTransform3d, OptionalVector, Scene3d, Transform3d, TransformOrigin,
+        TransformSchemaValue,
+    };
 
     fn pixels(value: f64) -> Option<Number> {
         Some(Number {
@@ -207,6 +257,24 @@ mod tests {
         props.set_list_spacing(Some(2.0));
         props.set_text_decoration_thickness(pixels(1.0));
         props.set_text_underline_offset(pixels(3.0));
+        props.set_transform3d(Some(Transform3d {
+            value: Some(Arc::new(TransformSchemaValue {
+                fixed_order_transform3d: Some(Arc::new(FixedOrderTransform3d {
+                    translate_z: Some(20.0),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }));
+        props.set_transform_origin(Some(TransformOrigin {
+            x: pixels(10.0),
+            y: None,
+        }));
+        props.set_scene3d(Some(Scene3d {
+            perspective: Some(400.0),
+            ..Default::default()
+        }));
         let own = props.clone();
         scale(&mut props, 2.0);
         for value in own.values() {

@@ -226,6 +226,55 @@ export interface GridTrackSizes {
   entries?: { id?: GUID; trackSize?: GridTrackSize }[]
 }
 
+/** A number with its unit, as the file writes one. */
+export interface KiwiNumber {
+  value: number
+  units: 'RAW' | 'PIXELS' | 'PERCENT'
+}
+
+/** A `Matrix4f`, by its `m<row><column>` fields. */
+export type KiwiMatrix4 = Record<string, number>
+
+export interface KiwiTransformFn {
+  type?: 'NONE' | 'MATRIX_3D' | 'PERSPECTIVE' | 'TRANSLATE_Z' | 'ROTATE_X' | 'ROTATE_Y' | 'ROTATE_Z'
+  value?: {
+    matrix3d?: KiwiMatrix4
+    perspective?: number
+    /** In radians. */
+    rotateAngle?: number
+    translateValue?: number
+  }
+}
+
+export interface KiwiTransform3d {
+  type?: 'NONE' | 'FIXED_ORDER' | 'FREEFORM'
+  value?: {
+    /** Turns are in radians. */
+    fixedOrderTransform3d?: {
+      perspective?: number
+      translateZ?: number
+      rotateX?: number
+      rotateY?: number
+      rotateZ?: number
+    }
+    transformFunctions?: KiwiTransformFn[]
+  }
+  backfaceHidden?: boolean
+  visible?: boolean
+}
+
+export interface KiwiTransformOrigin {
+  x?: KiwiNumber
+  y?: KiwiNumber
+}
+
+export interface KiwiScene3d {
+  perspective?: number
+  perspectiveOrigin?: KiwiTransformOrigin
+  preserve3d?: boolean
+  visible?: boolean
+}
+
 export interface NodeChange {
   [key: string]: unknown
   guid?: GUID
@@ -297,6 +346,9 @@ export interface NodeChange {
   minSize?: { value?: Vector }
   maxSize?: { value?: Vector }
   targetAspectRatio?: { value?: Vector }
+  transform3d?: KiwiTransform3d
+  transformOrigin?: KiwiTransformOrigin
+  scene3d?: KiwiScene3d
   // Frame
   clipsContent?: boolean
   frameMaskDisabled?: boolean

@@ -9,6 +9,12 @@ export const TRANSFORM_FIELDS = [
   'flipX',
   'flipY'
 ] as const satisfies readonly (keyof SceneNode)[]
+/** How a layer turns out of the plane, and the space it gives the layers in it. */
+export const DEPTH_FIELDS = [
+  'transform3d',
+  'transformOrigin',
+  'scene3d'
+] as const satisfies readonly (keyof SceneNode)[]
 export const SIZE_FIELDS = ['width', 'height'] as const satisfies readonly (keyof SceneNode)[]
 
 /**

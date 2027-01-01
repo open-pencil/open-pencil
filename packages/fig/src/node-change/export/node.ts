@@ -55,6 +55,7 @@ import {
 import { serializeRelativeSizes } from '../relative-size'
 import { serializeSlide } from '../slides'
 import { serializeNodeStatus } from '../status'
+import { depthRecord } from '../transform3d'
 import {
   componentPropAssignment,
   componentPropertyValue,
@@ -673,6 +674,7 @@ function applyNodeVisualProps(
       innerRadius: node.arcData.innerRadius
     }
   }
+  Object.assign(nc, depthRecord(node))
   if (!node.autoRename) nc.autoRename = false
 }
 
