@@ -89,7 +89,7 @@ export const EDIT_MENU: AppMenuGroupSchema = {
     { type: 'separator' },
     {
       id: 'selection.selectAll',
-      feature: 'document',
+      feature: 'document-or-field',
       label: 'Select All',
       command: 'selection.selectAll'
     },

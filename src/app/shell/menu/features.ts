@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { computed, watch } from 'vue'
+import { computed, watch, type ComputedRef } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
 
@@ -14,9 +14,10 @@ import type { AppMenuFeature } from './schema'
 
 const store = useEditorStore()
 
-const available: Record<AppMenuFeature, () => boolean> = {
+const available: Record<AppMenuFeature, (fieldFocused: boolean) => boolean> = {
   // Home and a New tab hold no document, so they leave out what edits or shows one.
   document: () => showsDocument(),
+  'document-or-field': (fieldFocused) => showsDocument() || fieldFocused,
   // Cloud and storage documents always save; auto-save is a choice only for a file on disk.
   'local-file': () => store.hasWritableSource() && !store.getStorageBinding(),
   // Version history lives on the Cloud server that keeps the document.
@@ -31,16 +32,20 @@ const available: Record<AppMenuFeature, () => boolean> = {
 }
 
 /** Whether a menu item that waits for a feature shows; items without one always do. */
-export function menuFeatureAvailable(feature: AppMenuFeature | undefined): boolean {
-  return feature === undefined || available[feature]()
+export function menuFeatureAvailable(
+  feature: AppMenuFeature | undefined,
+  fieldFocused = false
+): boolean {
+  return feature === undefined || available[feature](fieldFocused)
 }
 
-const availableFeatures = computed(() =>
-  (Object.keys(available) as AppMenuFeature[]).filter((feature) => available[feature]())
-)
-
 /** Keeps the desktop menu's feature items in step: it builds them only once told they're on. */
-export function watchNativeMenuFeatures(): () => void {
+export function watchNativeMenuFeatures(fieldFocused: ComputedRef<boolean>): () => void {
+  const availableFeatures = computed(() =>
+    (Object.keys(available) as AppMenuFeature[]).filter((feature) =>
+      menuFeatureAvailable(feature, fieldFocused.value)
+    )
+  )
   return watch(
     availableFeatures,
     (features) => {

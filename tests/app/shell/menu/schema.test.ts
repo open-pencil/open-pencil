@@ -1,9 +1,15 @@
+import 'fake-indexeddb/auto'
 import { describe, expect, test } from 'bun:test'
+
+import { computed } from 'vue'
 
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { nativeCommandEnabled } from '@/app/shell/menu/editor'
+import { menuFeatureAvailable } from '@/app/shell/menu/features'
 import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import type { AppMenuEntry } from '@/app/shell/menu/schema'
+import { closeTab, getActiveTabId, openNewFileTab, switchTab } from '@/app/tabs'
 
 function actionItems(entries: readonly AppMenuEntry[]): AppMenuEntry[] {
   const result: AppMenuEntry[] = []
@@ -131,21 +137,30 @@ describe('APP_MENU_SCHEMA', () => {
 
   // Home and a New tab hold no document: the menus keep what starts, opens, and switches
   // documents, and the app's own settings, and leave out what edits or shows one.
-  test('shows only document-free menus and items while no document is in front', () => {
-    const shownIds = (items: readonly AppMenuEntry[]) =>
+  test('shows only document-free menus and items while no document is in front', async () => {
+    const previous = getActiveTabId()
+    const tab = openNewFileTab()
+    const shownIds = (items: readonly AppMenuEntry[], fieldFocused = false) =>
       items.flatMap((entry) =>
-        entry.type === 'separator' || entry.feature === 'document' ? [] : [entry.id]
+        entry.type === 'separator' || !menuFeatureAvailable(entry.feature, fieldFocused)
+          ? []
+          : [entry.id]
       )
     const shown = new Map(
-      APP_MENU_SCHEMA.filter((group) => group.feature !== 'document').map((group) => [
+      APP_MENU_SCHEMA.filter((group) => menuFeatureAvailable(group.feature)).map((group) => [
         group.label,
         shownIds(group.items)
       ])
     )
+    const edit = APP_MENU_SCHEMA.find((group) => group.label === 'Edit')
+    const editingSearch = shownIds(edit?.items ?? [], true)
+    await closeTab(tab.id)
+    switchTab(previous)
 
     expect([...shown.keys()]).toEqual(['File', 'Edit', 'View', 'Help'])
     expect(shown.get('File')).toEqual(expect.arrayContaining(['new', 'open', 'settings']))
     expect(shown.get('Edit')).toEqual(expect.arrayContaining(['copy', 'cut', 'paste']))
+    expect(editingSearch).toEqual(['copy', 'cut', 'paste', 'selection.selectAll'])
     const shownAnywhere = [...shown.values()].flat()
     for (const id of [
       'save',
@@ -156,6 +171,15 @@ describe('APP_MENU_SCHEMA', () => {
     ]) {
       expect(shownAnywhere).not.toContain(id)
     }
+  })
+
+  test('a focused field enables Select All even when the canvas is empty', () => {
+    const enabled = computed(() => false)
+    const selectAll = { id: 'selection.selectAll', enabled } as const
+
+    expect(nativeCommandEnabled(selectAll, false)).toBe(false)
+    expect(nativeCommandEnabled(selectAll, true)).toBe(true)
+    expect(nativeCommandEnabled({ id: 'selection.selectInverse', enabled }, true)).toBe(false)
   })
 
   test('keeps move-to-page destination selection in the browser menu', () => {

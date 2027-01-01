@@ -38,8 +38,7 @@ function runFieldEdit(edit: 'selectAll' | 'undo' | 'redo'): void {
 }
 
 /** A text field in the page has focus; the canvas text editor types through its own textarea. */
-export function textFieldFocused(): boolean {
-  const active = document.activeElement
+export function textFieldFocused(active = document.activeElement): boolean {
   return isInputElement(active) && !isCanvasTextInput(active)
 }
 
