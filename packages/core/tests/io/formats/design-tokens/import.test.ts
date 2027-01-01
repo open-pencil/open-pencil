@@ -140,6 +140,47 @@ describe('reading token files', () => {
     expect(bundle.collections[1].modes.map((mode) => mode.name)).toEqual(['Light', 'Dark'])
   })
 
+  test('a mode named $themes is still an ordinary token file', () => {
+    const bundle = readDesignTokens(
+      files({ 'Brand/$themes.tokens.json': { gap: { $type: 'number', $value: 4 } } })
+    )
+
+    expect(bundle.issues).toEqual([])
+    const mode = bundle.collections[0].modes[0]
+    expect(mode.name).toBe('$themes')
+    expect(mode.tokens[0].value).toBe(4)
+  })
+
+  test('reports a missing enabled set once and does not take it from another folder', () => {
+    const bundle = readDesignTokens(
+      files({
+        'brand/$themes.json': [
+          { name: 'Light', selectedTokenSets: { night: 'enabled', unused: 'disabled' } },
+          { name: 'Dark', selectedTokenSets: { night: 'enabled' } }
+        ],
+        'other/night.json': { gap: { $type: 'number', $value: 4 } }
+      })
+    )
+
+    expect(bundle.issues).toEqual([
+      { kind: 'missing-file', file: 'brand/night.json', from: 'brand/$themes.json' }
+    ])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['other'])
+  })
+
+  test('a standalone theme finds a set picked without its folder', () => {
+    const bundle = readDesignTokens(
+      files({
+        '$themes.json': [{ name: 'Light', selectedTokenSets: { 'folder/day': 'enabled' } }],
+        'day.json': { gap: { $type: 'number', $value: 4 } }
+      })
+    )
+
+    expect(bundle.issues).toEqual([])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Themes'])
+    expect(bundle.collections[0].modes[0].tokens[0].value).toBe(4)
+  })
+
   test('a standalone $themes.json resolves sets relative to its folder', () => {
     const bundle = readDesignTokens(
       files({

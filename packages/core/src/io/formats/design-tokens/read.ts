@@ -150,6 +150,10 @@ function baseName(path: string): string {
   return basename(path).replace(/\.tokens(\.json)?$|\.json$/i, '')
 }
 
+function isThemesFile(path: string): boolean {
+  return basename(path).toLowerCase() === '$themes.json'
+}
+
 /** The folder a picked file sits in, or `''` for a file picked on its own. */
 function folderOf(path: string): string {
   const folder = dirname(path)
@@ -273,7 +277,7 @@ function readResolver(reader: Reader, path: string, parsed: Document): ReadColle
  */
 function readThemes(
   themes: v.InferOutput<typeof themesSchema>,
-  setDocument: (name: string) => Record<string, unknown> | undefined
+  setDocument: (name: string, reportMissing: boolean) => Record<string, unknown> | undefined
 ): ReadCollection[] {
   const groups = new Map<string, ReadMode[]>()
   const enabled = new Set<string>()
@@ -281,11 +285,12 @@ function readThemes(
     const sets = Object.entries(theme.selectedTokenSets)
       .filter(([, state]) => state === 'enabled')
       .map(([name]) => name)
-    for (const name of sets) enabled.add(name)
     const byPath = new Map<string, ReadToken>()
-    for (const name of sets)
-      for (const token of documentTokens(setDocument(name) ?? {}))
-        byPath.set(token.path.join('.'), token)
+    for (const name of sets) {
+      const set = setDocument(name, !enabled.has(name))
+      enabled.add(name)
+      for (const token of documentTokens(set ?? {})) byPath.set(token.path.join('.'), token)
+    }
     const group = theme.group ?? 'Themes'
     const modes = groups.get(group) ?? []
     modes.push(mode(theme.name, [...byPath.values()], modes.length === 0))
@@ -298,7 +303,7 @@ function readThemes(
   )
   const collections: ReadCollection[] = [...referenced].map((name) => ({
     name,
-    modes: [mode('Mode 1', documentTokens(setDocument(name) ?? {}), true)],
+    modes: [mode('Mode 1', documentTokens(setDocument(name, false) ?? {}), true)],
     modeAttribute: undefined
   }))
   for (const [name, modes] of groups) collections.push({ name, modes, modeAttribute: undefined })
@@ -362,7 +367,7 @@ export function readDesignTokens(
   const reader: Reader = { documents: new Map(), used: new Set(), issues: [] }
   for (const file of files) {
     const path = pickedPath(file.path)
-    const schema = baseName(path) === '$themes' ? themesFileSchema : documentSchema
+    const schema = isThemesFile(path) ? themesFileSchema : documentSchema
     const result = v.safeParse(schema, file.text)
     if (result.success) reader.documents.set(path, result.output)
     else reader.issues.push({ kind: 'invalid-file', file: file.path })
@@ -375,16 +380,24 @@ export function readDesignTokens(
     reader.used.add(path)
     appendAll(collections, readResolver(reader, path, parsed))
   }
+  // Only fall back to a file name when all picked paths are distinct and have no folders.
+  const looseFiles =
+    reader.documents.size === files.length + documents.length &&
+    [...reader.documents.keys()].every((path) => !folderOf(path))
   for (const [path, parsed] of reader.documents) {
     const themes = v.safeParse(themesSchema, parsed.$themes)
     if (reader.used.has(path) || !themes.success) continue
     reader.used.add(path)
-    const inline = baseName(path) !== '$themes'
-    const setDocument = (name: string) => {
+    const inline = !isThemesFile(path)
+    const setDocument = (name: string, reportMissing: boolean) => {
       if (inline) return isPlainObject(parsed[name]) ? parsed[name] : undefined
-      const setPath = resolveRef(path, `${name}.json`)
+      const ref = `${name}.json`
+      const setPath = looseFiles ? findRef(reader, path, ref) : resolveRef(path, ref)
+      const set = reader.documents.get(setPath)
+      if (!set && reportMissing)
+        reader.issues.push({ kind: 'missing-file', file: setPath, from: path })
       reader.used.add(setPath)
-      return reader.documents.get(setPath)
+      return set
     }
     appendAll(collections, readThemes(themes.output, setDocument))
   }
