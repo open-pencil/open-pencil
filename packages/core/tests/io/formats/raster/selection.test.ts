@@ -4,7 +4,10 @@ import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { createCanvasKitRasterCodec, headlessRenderNodes } from '@open-pencil/core/io/formats/raster'
+import {
+  createCanvasKitRasterCodec,
+  headlessRenderNodes
+} from '@open-pencil/core/io/formats/raster'
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { getWorldHandles } from '@open-pencil/scene-graph/coordinate'
