@@ -85,7 +85,7 @@ describe('the history stays consistent', () => {
   })
 
   test('a page is not taken for the layer a step made because it has its id', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     const pageId = editor.state.currentPageId
     const made = editor.recordEdit({ label: 'Make' }, () => graph.createNode('RECTANGLE', pageId))
@@ -96,7 +96,7 @@ describe('the history stays consistent', () => {
   })
 
   test('a component is not taken for the one a step made because it has its id', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     const pageId = editor.state.currentPageId
     const made = editor.recordEdit({ label: 'Make' }, () => {
