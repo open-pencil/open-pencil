@@ -35,8 +35,12 @@ export function readBoundLayersWithCrate(file: Uint8Array): Promise<CrateLayers>
  * grid cell names tracks of the grid around the layer, which its own record does not hold.
  */
 export const NOT_CONVERTED: ReadonlySet<string> = new Set([
+  'flowStart',
   'gridPosition',
   'interactions',
+  'overlay',
+  'scrollBehavior',
+  'scrollDirection',
   'source'
 ])
 

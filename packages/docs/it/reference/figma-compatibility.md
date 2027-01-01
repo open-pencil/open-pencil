@@ -42,7 +42,7 @@ Componenti, insiemi, istanze, varianti, proprietà, sostituzioni, variabili di t
 
 ## Prototipazione
 
-Trigger, azioni, animazioni, Smart animate, curve e molle sono disponibili in parte: «Change to» tra varianti viene riprodotto in anteprima, anche con Smart animate. Collegamenti, sovrapposizioni, scorrimento, flussi, logica condizionale e modalità presentazione non sono ancora disponibili.
+Trigger, azioni, animazioni, Smart animate, curve e molle sono disponibili in parte: i collegamenti tra schermate, le sovrapposizioni, lo scorrimento, gli inizi dei flussi e «Change to» tra varianti vengono riprodotti in anteprima, sul canvas o a schermo intero. Trascinamento, tasti, logica condizionale e modifica delle interazioni non sono ancora disponibili.
 
 ## Importazione ed esportazione
 

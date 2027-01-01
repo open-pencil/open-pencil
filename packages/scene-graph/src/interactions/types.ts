@@ -81,6 +81,8 @@ export interface LinkAction extends LinkResets {
   transition: InteractionTransition | null
   /** Where an overlay opens from the layer that opens it, for one placed by hand. */
   overlayPosition?: Vector
+  /** How far from the layer a "Scroll to" stops, added to where the layer is. */
+  scrollOffset?: Vector
 }
 
 /** Sets a variable to a value or to what an expression over variables gives. */

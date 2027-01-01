@@ -17,6 +17,8 @@
   "resetPreview": "Сбросить",
   "pausePreview": "Приостановить движение",
   "playPreview": "Воспроизвести движение",
+  "previewFullScreen": "Просмотр на весь экран",
+  "leaveFullScreen": "Выйти из полноэкранного режима",
   "leavePreview": "Выйти из просмотра ({shortcut})",
   "startPreview": "Просмотр ({shortcut})",
   "frameHeader": "Действия: {frame}",

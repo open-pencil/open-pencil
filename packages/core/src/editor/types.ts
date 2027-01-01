@@ -161,6 +161,12 @@ export interface PresentationStatus {
   startedAt: number
 }
 
+/** A prototype played on its own: the screen it starts on, and its run. */
+export interface FullScreenPreview {
+  startId: string
+  run: LiveRun
+}
+
 export interface EditorSharedState {
   activeTool: Tool
   /** The kind the shape-with-text tool places: the one picked last, as in FigJam. */
@@ -203,6 +209,8 @@ export interface EditorSharedState {
   codeFocusNodeId: string | null
   /** The deck being presented, or null when none is. */
   presentation: PresentationStatus | null
+  /** The prototype playing on its own, full screen, or null when none does. */
+  fullScreenPreview: FullScreenPreview | null
   /**
    * A slide's build playing on the canvas, as the Animate tab's Play shows it: where each of its
    * animating layers is drawn at this moment. Null when none plays.

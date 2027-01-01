@@ -425,6 +425,23 @@ export interface NodeChange {
   prototypeStartNodeID?: GUID
   prototypeInteractions?: unknown[]
   transitionInfo?: unknown
+  prototypeStartingPoint?: { name?: string; description?: string; position?: string }
+  overlayPositionType?:
+    | 'CENTER'
+    | 'TOP_LEFT'
+    | 'TOP_CENTER'
+    | 'TOP_RIGHT'
+    | 'BOTTOM_LEFT'
+    | 'BOTTOM_CENTER'
+    | 'BOTTOM_RIGHT'
+    | 'MANUAL'
+  overlayBackgroundInteraction?: 'NONE' | 'CLOSE_ON_CLICK_OUTSIDE'
+  overlayBackgroundAppearance?: {
+    backgroundType?: 'NONE' | 'SOLID_COLOR'
+    backgroundColor?: Color
+  }
+  scrollDirection?: 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'BOTH'
+  scrollBehavior?: 'SCROLLS' | 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME' | 'STICKY_SCROLLS'
   // Variables
   variableData?: VariableDataEntry
   variableConsumptionMap?: { entries?: VariableConsumptionEntry[] }

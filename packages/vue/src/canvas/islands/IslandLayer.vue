@@ -3,13 +3,15 @@ import { useElementSize } from '@vueuse/core'
 import { isEqual } from 'es-toolkit'
 import { computed, shallowRef, watch } from 'vue'
 
-import { liveFrames, type EditorState, type LiveInputs } from '@open-pencil/core'
+import { flowScreen, liveFrames, type EditorState, type LiveInputs } from '@open-pencil/core'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
+import { SCROLLER } from '@open-pencil/dom-css/export'
 import { rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { useEditor } from '#vue/editor/context'
 
 import { islandExtent, reaches } from './extent'
+import FlowStage from './flow/FlowStage.vue'
 import Island from './Island.vue'
 import { useIslandTokens } from './tokens'
 
@@ -72,7 +74,9 @@ const islands = computed(() => {
   const mounted = live.value.islands.filter(({ id }) => reached.value.has(id))
   return mounted.map(({ id, run }) => ({
     id,
-    revision: run.revision,
+    run,
+    // A deck's slides are not screens links go to.
+    screen: flowScreen(editor.graph, id) !== undefined,
     position: editor.graph.getAbsolutePosition(id)
   }))
 })
@@ -89,8 +93,22 @@ function selectPlaying(id: string) {
   if (live.value.inPlace && !editor.state.selectedIds.has(id)) editor.select([id])
 }
 
+/** Whether a part of a screen under the pointer scrolls the way the wheel turns. */
+function scrolls(event: WheelEvent): boolean {
+  // A pinch arrives as a wheel with Ctrl held, and zooms the canvas.
+  if (event.ctrlKey || event.metaKey) return false
+  const across = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+  return event.composedPath().some((at) => {
+    if (!(at instanceof HTMLElement) || !at.hasAttribute(SCROLLER)) return false
+    const { overflowX, overflowY } = getComputedStyle(at)
+    return across
+      ? overflowX === 'auto' && at.scrollWidth > at.clientWidth
+      : overflowY === 'auto' && at.scrollHeight > at.clientHeight
+  })
+}
+
 function forwardWheel(event: WheelEvent) {
-  if (!canvas) return
+  if (!canvas || scrolls(event)) return
   event.preventDefault()
   canvas.dispatchEvent(new WheelEvent(event.type, event))
 }
@@ -109,18 +127,31 @@ function forwardWheel(event: WheelEvent) {
         transform: `translate(${placement.panX}px, ${placement.panY}px) scale(${placement.zoom})`
       }"
     >
-      <Island
+      <div
         v-for="island in islands"
         :key="island.id"
-        :root-id="island.id"
-        :view="view"
-        :revision="island.revision"
-        :tokens="tokens"
-        :area="areaInView"
         :class="['absolute w-max', interactive ? 'pointer-events-auto' : 'pointer-events-none']"
-        @pointerdown.capture="selectPlaying(island.id)"
         :style="{ left: `${island.position.x}px`, top: `${island.position.y}px` }"
-      />
+        @pointerdown.capture="selectPlaying(island.id)"
+      >
+        <FlowStage
+          v-if="island.screen"
+          :start-id="island.id"
+          :run="island.run"
+          :view="view"
+          :interactive="interactive"
+          :tokens="tokens"
+          :area="areaInView"
+        />
+        <Island
+          v-else
+          :root-id="island.id"
+          :view="view"
+          :revision="island.run.revision"
+          :tokens="tokens"
+          :area="areaInView"
+        />
+      </div>
     </div>
   </div>
 </template>

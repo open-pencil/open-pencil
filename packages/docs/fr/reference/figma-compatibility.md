@@ -60,7 +60,7 @@ Composants, ensembles, instances, variantes, propriétés, surcharges, variables
 
 ## Prototypage
 
-Les déclencheurs, les actions, les animations, Smart animate et les courbes et ressorts sont pris en charge en partie : « Change to » entre variantes est joué en aperçu, y compris avec Smart animate. Connexions, superpositions, défilement, parcours, logique conditionnelle et mode de présentation ne sont pas encore disponibles.
+Les déclencheurs, les actions, les animations, Smart animate et les courbes et ressorts sont pris en charge en partie : les connexions entre écrans, les superpositions, le défilement, les points de départ des parcours et « Change to » entre variantes sont joués en aperçu, sur le canevas ou en plein écran. Le glisser, les touches, la logique conditionnelle et la modification des interactions ne sont pas encore disponibles.
 
 ## Importation et exportation
 

@@ -17,6 +17,8 @@
   "resetPreview": "重置",
   "pausePreview": "暂停动效",
   "playPreview": "播放动效",
+  "previewFullScreen": "全屏预览",
+  "leaveFullScreen": "退出全屏",
   "leavePreview": "退出预览 ({shortcut})",
   "startPreview": "预览 ({shortcut})",
   "frameHeader": "{frame} 的操作",

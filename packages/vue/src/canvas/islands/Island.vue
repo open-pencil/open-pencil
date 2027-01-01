@@ -5,14 +5,29 @@ import {
   DESIGNED_VARIANTS,
   liveTimelineTime,
   playStateResolver,
+  previewSeconds,
+  previewTimelineTime,
   variantStates,
-  type LiveInputs
+  type FollowedAction,
+  type LiveInputs,
+  type PreviewMotion
 } from '@open-pencil/core'
 import { DEFAULT_FONT_FAMILY } from '@open-pencil/core/constants'
 import { maskImage, savedTextElement, vectorElement } from '@open-pencil/core/io'
 import { autoLineHeight } from '@open-pencil/core/layout'
-import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
+import {
+  controlRoles,
+  sceneNodeToDesignDocument,
+  screenWithScrolling
+} from '@open-pencil/dom-css/export'
+import { findLayerByPath, layerPath } from '@open-pencil/scene-graph/behaviours'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
+import type { LinkAction } from '@open-pencil/scene-graph/interactions'
+import {
+  easingSeconds,
+  resolveMotion,
+  type ResolvedMotion
+} from '@open-pencil/scene-graph/variables'
 
 import { useEditor } from '#vue/editor/context'
 import { useEditorEvent } from '#vue/editor/events/use'
@@ -21,20 +36,43 @@ import { useCodeComponentView, type CodeSlotPlaces } from './code-components'
 import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { islandExtent, reaches } from './extent'
+import { useLayerFades } from './flow/matched'
+import { useScrollMemory, useScrollTo } from './flow/scrolling'
 import { usePlayInteractions } from './interactions'
 import { islandModel } from './model'
 import { renderNode } from './render'
+import { createIslandSession, type IslandSession, type ScrollMemory } from './session'
 import { useShadowContainer } from './shadow'
-import { createIslandState, instanceStates } from './state'
+import { atRest, createIslandState, instanceStates, type ControlState } from './state'
 import { useIslandTimeline } from './timeline'
-import { changeTransitions, islandTransitions, useIslandMotion } from './transition'
+import {
+  changeTransitions,
+  islandTransitions,
+  screenTransition,
+  transitionEasing,
+  useIslandMotion
+} from './transition'
 
 /**
  * One live island: a top-level layer that holds controls, rendered as DOM in its own shadow
  * root, with each control running as its Reka UI component. The design's variants draw the
  * controls' states; the document never changes.
  */
-const { rootId, revision, tokens, faded, view, area } = defineProps<{
+const {
+  rootId,
+  revision,
+  tokens,
+  faded,
+  view,
+  area,
+  clock,
+  session = createIslandSession(),
+  scrolls,
+  change = null,
+  inert = false,
+  follow,
+  letGo
+} = defineProps<{
   rootId: string
   /** The canvas the island lies over, whose own clock its timeline follows; a presentation's if unset. */
   view?: LiveInputs
@@ -52,6 +90,31 @@ const { rootId, revision, tokens, faded, view, area } = defineProps<{
    * function, so that panning does not render the island again.
    */
   area?: () => VisualBounds
+  /** The clock its timeline runs on where the canvas has none for it, as for a screen a link showed. */
+  clock?: PreviewMotion
+  /** What the screens of a prototype share; an island on its own keeps its own. */
+  session?: IslandSession
+  /** How far each screen's parts are scrolled. */
+  scrolls?: ScrollMemory
+  /**
+   * How the layers two screens share move from one to the other, while `rootId` changes from the
+   * first to the second; the ones only one of them has fade.
+   */
+  change?: ResolvedMotion | null
+  /** Whether something over the island has the pointer. */
+  inert?: boolean
+  /** Goes where a layer, in `element`, leads; without it links lead nowhere. */
+  follow?: (
+    action: FollowedAction,
+    layer: { id: string; element: Element },
+    heldBy: string | null
+  ) => void
+  /** The hover or press an overlay stayed open for is over. */
+  letGo?: (heldBy: string) => void
+}>()
+const emit = defineEmits<{
+  /** A click no layer took, where layers in `container` at `hotspots` would have. */
+  missed: [container: HTMLElement, hotspots: string[]]
 }>()
 const editor = useEditor()
 const codeComponentView = useCodeComponentView()
@@ -60,7 +123,10 @@ const slotPlaces = shallowReactive(new Map<string, CodeSlotPlaces>())
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), [tokens])
 
 // The variants "Change to" interactions brought the island's instances to.
-const variants = shallowRef(DESIGNED_VARIANTS)
+const variants = computed({
+  get: () => session.variants.value,
+  set: (next) => (session.variants.value = next)
+})
 const changed = computed(() => variantStates(variants.value))
 const showStates = computed(() => {
   void editor.state.sceneVersion
@@ -77,15 +143,22 @@ const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
 // A presented slide's timeline, preview's, or the one the island plays on in place, plays its
 // layers at the moment the canvas draws.
-const timeline = useIslandTimeline(() =>
-  view
+const timeline = useIslandTimeline(() => {
+  if (clock) return previewTimelineTime(editor.graph, rootId, clock, previewSeconds())
+  return view
     ? liveTimelineTime(editor.graph, view, rootId)
     : (editor.presentationTime() ?? liveTimelineTime(editor.graph, editor.state, rootId))
-)
+})
 const controlTransitions = computed(() =>
   islandTransitions(model.value.graph, rootId, controls.value.values())
 )
-const state = shallowRef(createIslandState(controls.value))
+/** The controls' state, kept in the session for the screens that show the same controls. */
+function heldState(held?: ReadonlyMap<string, ControlState>) {
+  const next = createIslandState(controls.value, held)
+  for (const [path, control] of next) session.controls.set(path, control)
+  return next
+}
+const state = shallowRef(heldState(atRest(session.controls)))
 watch(
   // One string, as a new array would count as a change at every edit of the document, and an
   // island playing beside an edited canvas would lose what its controls were set to.
@@ -93,13 +166,22 @@ watch(
     [rootId, revision, ...[...controls.value].flatMap(([path, { kind }]) => [path, kind])].join(
       '\n'
     ),
-  () => (state.value = createIslandState(controls.value, state.value))
+  () => (state.value = heldState(new Map([...session.controls, ...state.value])))
+)
+// A screen whose link starts its components over has nothing to share with the one before.
+watch(
+  () => session,
+  () => (state.value = heldState(atRest(session.controls)))
 )
 // Declared after, so starting again holds nothing.
-watch([() => rootId, () => revision], () => {
-  variants.value = DESIGNED_VARIANTS
-  state.value = createIslandState(controls.value)
-})
+watch(
+  () => revision,
+  () => {
+    variants.value = DESIGNED_VARIANTS
+    session.controls.clear()
+    state.value = heldState()
+  }
+)
 
 // Text whose font arrives is set in it, where its saved outlines stood in.
 const fontsLoaded = shallowRef(0)
@@ -112,18 +194,70 @@ const shownLayers = computed(() => {
     new Map([...changed.value, ...instanceStates(controls.value, state.value)])
   )
 })
+/** Whether it plays as a screen, rather than as a control or code component placed on its own. */
+const isScreen = computed(
+  () =>
+    follow !== undefined &&
+    !roles.value.has('') &&
+    shownLayers.value.getNode(rootId)?.type !== 'COMPONENT_RENDER'
+)
 const extent = computed(() => islandExtent(shownLayers.value, rootId))
+const scrollTo = useScrollTo()
+const elementAt = (path: string) =>
+  container.value?.querySelector(`[data-layer="${CSS.escape(path)}"]`)
+
+/** Scrolls to a layer of this screen; one of another is not in view to scroll to. */
+function scrollToLayer({ targetId, scrollOffset, transition }: LinkAction, from: string) {
+  const graph = shownLayers.value
+  if (targetId === null || !graph.isWithin(targetId, rootId)) return
+  const element = elementAt(layerPath(graph, rootId, targetId))
+  const plays = motion.value && transition && resolveMotion(graph, transition, from)
+  if (element) scrollTo(element, scrollOffset ?? { x: 0, y: 0 }, plays || null)
+}
+
+useScrollMemory(
+  container,
+  () => rootId,
+  () => scrolls
+)
+useLayerFades(
+  container,
+  () => rootId,
+  () =>
+    change && {
+      seconds: easingSeconds(change.easing, change.duration),
+      easing: transitionEasing(change)
+    }
+)
 usePlayInteractions(container, {
   variants,
   rootId: () => rootId,
   revision: () => revision,
   shown: () => shownLayers.value,
   controlled: (path) => controls.value.has(path),
-  away: () => area !== undefined && !reaches(extent.value, area())
+  away: () => area !== undefined && !reaches(extent.value, area()),
+  inert: () => inert,
+  links: follow && {
+    graph: () => editor.graph,
+    follow: (action, path, heldBy) => {
+      const layer = findLayerByPath(shownLayers.value, rootId, path)
+      const element = elementAt(path)
+      if (!layer || !element) return
+      if (action.type === 'LINK' && action.navigation === 'SCROLL_TO')
+        scrollToLayer(action, layer.id)
+      else follow(action, { id: layer.id, element }, heldBy)
+    },
+    letGo: (heldBy) => letGo?.(heldBy)
+  },
+  missed: (hotspots) => {
+    if (container.value && hotspots.length > 0) emit('missed', container.value, hotspots)
+  }
 })
 const transitions = computed(() =>
   motion.value
     ? new Map([
+        // While a screen gives way to another, all its layers move with it.
+        ...(change ? [['', screenTransition(change)] as const] : []),
         ...controlTransitions.value,
         ...changeTransitions(shownLayers.value, rootId, variants.value)
       ])
@@ -145,7 +279,10 @@ const projection = computed(() => {
     textElement: (layers, node) => (inputs.has(node.id) ? null : savedTextElement(layers, node)),
     canvasMetrics: { autoLineHeight, substituteFamily: DEFAULT_FONT_FAMILY }
   }).children
-  return { graph, root }
+  return {
+    graph,
+    root: isScreen.value && root?.type === 'element' ? screenWithScrolling(root) : root
+  }
 })
 
 /**

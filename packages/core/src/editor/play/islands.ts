@@ -2,25 +2,42 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { hasBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
 
+import { leadsElsewhere } from './interactions'
 import { changesVariant } from './variants'
 
-/** Whether the layer or one under it runs live: a control, a code component, or a "Change to". */
-function containsLiveLayer(graph: SceneGraph, node: SceneNode): boolean {
-  if (node.type === 'COMPONENT_RENDER' || hasBehaviour(graph, node) || changesVariant(graph, node))
-    return true
-  return graph.getChildren(node.id).some((child) => containsLiveLayer(graph, child))
+type IsLive = (graph: SceneGraph, node: SceneNode) => boolean
+
+/** What runs live wherever it is: a control, a code component, or a "Change to". */
+const isLiveLayer: IsLive = (graph, node) =>
+  node.type === 'COMPONENT_RENDER' || hasBehaviour(graph, node) || changesVariant(graph, node)
+
+/** What runs live on a screen of a prototype: that, a link, or a frame that scrolls. */
+const isLiveOnScreen: IsLive = (graph, node) =>
+  isLiveLayer(graph, node) || node.scrollDirection !== 'NONE' || leadsElsewhere(graph, node)
+
+/** Whether the layer or one under it is live. */
+function containsLiveLayer(graph: SceneGraph, node: SceneNode, isLive: IsLive): boolean {
+  return (
+    isLive(graph, node) ||
+    graph.getChildren(node.id).some((child) => containsLiveLayer(graph, child, isLive))
+  )
 }
 
 /**
- * Whether a layer runs as a live island: one shown that holds a control, a code component, or
- * an instance an interaction changes to another variant, and is no component.
+ * Whether a layer runs as a live island: one shown that holds a control, a code component, an
+ * instance an interaction changes to another variant, or what makes it a screen of a prototype, a
+ * link or a part that scrolls, and is no component.
  */
-export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
+export function runsAsIsland(
+  graph: SceneGraph,
+  node: SceneNode,
+  isLive: IsLive = isLiveOnScreen
+): boolean {
   return (
     node.visible &&
     node.type !== 'COMPONENT' &&
     node.type !== 'COMPONENT_SET' &&
-    containsLiveLayer(graph, node)
+    containsLiveLayer(graph, node, isLive)
   )
 }
 
@@ -29,10 +46,13 @@ export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
  * presentation shows them.
  */
 export function slideIslandRoots(graph: SceneGraph, slideId: string): string[] {
-  return graph
-    .getChildren(slideId)
-    .filter((node) => runsAsIsland(graph, node))
-    .map((node) => node.id)
+  return (
+    graph
+      .getChildren(slideId)
+      // A deck's own player moves between its slides, so links on them lead nowhere.
+      .filter((node) => runsAsIsland(graph, node, isLiveLayer))
+      .map((node) => node.id)
+  )
 }
 
 /** A deck's shown slides, in its grid's shown rows. */

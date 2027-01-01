@@ -53,6 +53,7 @@ import {
   serializePluginRelaunchData
 } from '../plugin-data'
 import { serializeRelativeSizes } from '../relative-size'
+import { serializeScreenProps } from '../screens'
 import { serializeSlide } from '../slides'
 import { serializeNodeStatus } from '../status'
 import {
@@ -831,6 +832,7 @@ export function sceneNodeToKiwiWithContext(
   serializeNodeStatus(node, nc)
   serializeRelativeSizes(node)
   serializeInteractions(context, node, nc, localIdCounter)
+  serializeScreenProps(node, nc)
   serializeSlide(context, node, nc, localIdCounter)
   applyTextPathBoxPluginData(node, savedInFigmaBox(node))
   applyShapeTrackPluginData(node, context.varIdToGuid)

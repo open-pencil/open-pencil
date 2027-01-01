@@ -17,6 +17,7 @@ import {
   type LinkNavigation,
   type LinkResets
 } from '@open-pencil/scene-graph/interactions'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { SLIDE_TRANSITION_STYLES } from '@open-pencil/scene-graph/slides'
 import { isRecord } from '@open-pencil/std/records'
 
@@ -151,6 +152,7 @@ const linkSchema = v.looseObject({
   ...motionEntries,
   transitionShouldSmartAnimate: v.optional(v.boolean()),
   overlayRelativePosition: v.optional(vectorSchema),
+  extraScrollOffset: v.optional(vectorSchema),
   transitionPreserveScroll: v.optional(v.boolean()),
   transitionResetScrollPosition: v.optional(v.boolean()),
   transitionResetInteractiveComponents: v.optional(v.boolean()),
@@ -189,6 +191,8 @@ function targetOf({ transitionNodeID: guid }: LinkRecord): string | null {
   return guid && !isUnsetGuid(guid) ? guidToString(guid) : null
 }
 
+const readVector = ({ x, y }: Vector): Vector => ({ x: float32Decimal(x), y: float32Decimal(y) })
+
 function readLink(record: RawRecord): InteractionAction {
   const parsed = v.safeParse(linkSchema, record)
   if (!parsed.success) return unsupported(record)
@@ -196,15 +200,14 @@ function readLink(record: RawRecord): InteractionAction {
   const targetId = targetOf(link)
   // Without a connection or a target, nothing says the action is a link.
   if (link.connectionType === undefined && targetId === null) return unsupported(record)
-  const position = link.overlayRelativePosition
+  const { overlayRelativePosition: position, extraScrollOffset: offset } = link
   return {
     type: 'LINK',
     navigation: NAVIGATIONS[link.navigationType],
     targetId,
     transition: readTransition(link),
-    ...(position && {
-      overlayPosition: { x: float32Decimal(position.x), y: float32Decimal(position.y) }
-    }),
+    ...(position && { overlayPosition: readVector(position) }),
+    ...(offset && { scrollOffset: readVector(offset) }),
     ...readResets(link)
   }
 }

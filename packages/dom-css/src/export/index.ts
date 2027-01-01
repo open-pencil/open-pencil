@@ -7,6 +7,7 @@ export {
   type TextElementRenderer,
   type VectorElementRenderer
 } from './projection'
+export { SCROLLER, screenWithScrolling } from './scrolling'
 export type { MaskImage, MaskImageRenderer } from './masks'
 export type { DrawingPaintValues } from './motion/vector'
 export { LOTTIE_SOURCE_ATTRIBUTE, type LottieFileSource } from './lottie'

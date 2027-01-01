@@ -1,6 +1,6 @@
 ---
 title: Behaviours and Preview
-description: How components become working controls, how agents and scripts author them, and how preview runs them, and Figma's Change to interactions, as live islands.
+description: How components become working controls, how agents and scripts author them, and how preview runs them, and Figma's prototype interactions, as live islands.
 ---
 
 # Behaviours and Preview
@@ -37,8 +37,8 @@ Preview is a per-pane canvas view (`EditorViewState.canvasView`, `{ id: 'play', 
 
 A frame can also play in place while its canvas stays in editing: `EditorViewState.playingFrames` keeps a run for each, with its own revision and clock (`playFrame`, `stopFrame`). `liveFrames` (`packages/core/src/editor/play/in-place.ts`) says what plays on a canvas in either case, and the renderer, the islands, and shader playback read it rather than the view. A frame whose text or path is being edited draws as designed meanwhile, and a focused control in a playing frame keeps its keys from the editor (`focusedIsland`, `focusedPlayingFrame`), except Escape, which stops the frame.
 
-1. **Islands.** `playIslandRoots` (Core) picks the top-level layers of the page that hold an instance with a behaviour, or one a "Change to" interaction changes. The renderer skips them while the pane previews, and `IslandLayer.vue` (`packages/vue/src/canvas/islands/`) mounts one island per root once it is within a screen of the part of the page in view, and keeps it from then on, laid over the canvas at the pan and zoom of the canvas's last drawn frame, so the islands never run ahead of a canvas still catching up while panning and zooming.
-2. **Shadow DOM.** Each island renders into its own shadow root: app CSS does not reach in, island CSS does not leak out, fonts already loaded by the app apply, and the island moves with the canvas in the same frame. Wheel gestures over an island are passed to the canvas.
+1. **Islands.** `playIslandRoots` (Core) picks the top-level layers of the page that hold an instance with a behaviour, or one a "Change to" interaction changes, and the frames that link to others or scroll. The renderer skips them while the pane previews, and `IslandLayer.vue` (`packages/vue/src/canvas/islands/`) mounts one island per root once it is within a screen of the part of the page in view, and keeps it from then on, laid over the canvas at the pan and zoom of the canvas's last drawn frame, so the islands never run ahead of a canvas still catching up while panning and zooming.
+2. **Shadow DOM.** Each island renders into its own shadow root: app CSS does not reach in, island CSS does not leak out, fonts already loaded by the app apply, and the island moves with the canvas in the same frame. Wheel gestures over an island are passed to the canvas, unless a part of a screen under the pointer scrolls that way; a pinch always zooms the canvas.
 3. **State to design.** An island keeps each control's state (values, choice, number, typed text, hover, pressed, focus). Core's `resolvePlayState` copies the island's layers into a private graph and shows each instance in its state: the matching variant, boolean properties, and layers a control reveals, such as tab panels. The copy comes from the page extractor history and export use (`extractPageContext`), with every variant of each instance's set so it can switch, and the document's main components, variables, and images shared rather than copied, since a state never changes them. `playStateResolver` plans the copy once for as long as the document stays as it is, so a hover copies only the island's own layers, which share the values inside them with the document. The document is never changed.
 4. **Design to DOM.** The private graph is projected to DOM through `@open-pencil/dom-css`, the same projection HTML export uses, so island fidelity and export fidelity improve together. What CSS has no word for, Core draws through services the projection takes: vectors, masks as the `mask-image` of each layer they mask, and, in preview only, a text whose font is missing as the outlines its document saved, as the canvas draws it.
 5. **DOM to Reka.** Each projected layer has a role: a control's root, a part, a group's item, a tab trigger or panel, an item of a menu's or select's content (`option`, with the words it reads), a group, label, or separator among those items (`listing`: not focusable, never chosen, a separator's and a group's ARIA role, a group named by its label), or a text input. A tab list's triggers may be instances of a component with the `tab` behaviour: such a trigger keeps the trigger role and carries its own control, which the tabs turn on and off as a group turns its items, so its selected variant follows the choice, and which disables the trigger while it is drawn disabled. `behaviourControls` and `controlRoles` in `@open-pencil/dom-css` (`packages/dom-css/src/behaviours/`) assign them, so code export reads the same roles. Roles wrap the layer in its Reka UI primitive with `asChild`, so Reka renders through the designed element. Typing, focus, keyboard navigation, and accessibility are the browser's and Reka's.
@@ -51,11 +51,13 @@ A control with a transition gives every layer of its instance its `transition`, 
 
 Controls and DOM keys use layer paths (names below the island root), not node ids: a variant switch rebuilds an instance's layers with new ids, and a stable path keeps the DOM in place, including a focused input.
 
-## Change to interactions
+## Prototype interactions
+
+### Change to
 
 A component's "Change to" interactions, which `.fig` files bring, play in the same islands. They stay a layer of their own beside behaviours: nothing turns one into the other, and an instance that runs as a behaviour's control keeps the variant its control gives it. Code export does not write them.
 
-`PlayInteractions` (`packages/core/src/editor/play/variants.ts`) decides what each does, by the rules measured in Figma's player, and `usePlayInteractions` (`packages/vue/src/canvas/islands/interactions.ts`) only tells it which layers the pointer is on and when a wait is over:
+`PlayInteractions` (`packages/core/src/editor/play/interactions.ts`) decides what each does, by the rules measured in Figma's player, and `usePlayInteractions` (`packages/vue/src/canvas/islands/interactions.ts`) only tells it which layers the pointer is on and when a wait is over:
 
 - An instance rests on one variant. **While hovering** and **While pressing** show another over it for as long as they last, the press over the hover, and a press lasts until the pointer is let go, wherever it went. Every other trigger changes the variant the instance rests on.
 - Only the variant shown says what happens next: a click on a hover variant without a click interaction does nothing, even when the variant under it has one.
@@ -64,7 +66,19 @@ A component's "Change to" interactions, which `.fig` files bring, play in the sa
 - A behaviour's control that only the new variant holds runs as any other, and controls that stay keep their state.
 - Smart animate plays as CSS transitions on the instance's layers, and back when a hover or press ends. Other transitions change at once.
 
-Waits run only while the island is in view, and those that end in the same frame are made together. Key, drag, and media triggers, conditions, and links to other screens do not play.
+Waits run only while the island is in view, and those that end in the same frame are made together. Key, drag, and media triggers and conditions do not play.
+
+### Screens
+
+A top-level frame is a screen that plays in a `FlowStage` (`packages/vue/src/canvas/islands/flow/`), on the canvas where the frame is and, full screen, in a `FlowScreen`. `PlayFlow` (`packages/core/src/editor/play/flow.ts`) holds the visits, the open overlays, and the move under way, by the rules measured in Figma's player; the stage draws each screen and overlay as an island of its own.
+
+- **History.** Every link to a screen adds a visit, and Back returns to the one before with its transition reversed. A visit's scroll position is kept for Back; a link starts its screen from the top unless it says otherwise.
+- **Shared layers.** Screens share an `IslandSession`: a layer with the same name and place on two screens keeps the variant and the control values it was given. A link that resets components starts a new one.
+- **Overlays** stack, and the top one has the pointer, except one a hover or press holds open, which closes when that ends. Escape closes one that closes on a click outside, which Figma's player has no key for; it holds the editor's keys meanwhile (`useOverlayOpen`).
+- **Transitions.** `transitionFrames` places both screens for each style, as in Slides. Smart animate shows the next screen in the same island, so layers that share a path keep their elements and their CSS moves them; `useLayerFades` fades the rest and eases what scrolling had moved. For that, `screenWithScrolling` (`packages/dom-css/src/export/scrolling.ts`) builds every screen alike, whether it scrolls or not.
+- **Scrolling.** A frame that scrolls is a native scroller, with fixed layers outside it and sticky ones as `position: sticky`. Only screens get this CSS: exported pages are as they were.
+
+Swapping the screen itself by an overlay link, and moving matched layers along during a push, slide, or move, are not done.
 
 ## Code export
 

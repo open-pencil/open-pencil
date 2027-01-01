@@ -1,7 +1,11 @@
 import { onBeforeUnmount, onMounted, shallowRef, type Ref } from 'vue'
 
-/** Styles of an island's own document; the app's styles do not reach into it. */
-const ISLAND_CSS = ':host{all:initial;display:block}*,*::before,*::after{box-sizing:border-box}'
+/**
+ * Styles of an island's own document; the app's styles do not reach into it. Whether it takes the
+ * pointer is still said around it.
+ */
+const ISLAND_CSS =
+  ':host{all:initial;display:block;pointer-events:inherit}*,*::before,*::after{box-sizing:border-box}'
 
 /**
  * A container inside a shadow root of `host`, created once `host` mounts, styled only by the

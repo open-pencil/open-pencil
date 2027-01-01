@@ -1,0 +1,170 @@
+import type { Locator } from '@playwright/test'
+
+import { MINUTE_MS, SECOND_MS } from '@open-pencil/std/timing'
+
+import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import type * as FlowScenes from '#tests/helpers/canvas/interactions/flow'
+import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { startPreview } from '#tests/helpers/components/behaviours'
+
+const editor = useEditorSetupWithClear('/?test&no-rulers', { clock: true })
+const scenes = pageScene<typeof FlowScenes>(
+  () => editor.page,
+  '/tests/helpers/canvas/interactions/flow.ts'
+)
+
+/** Previews the page at its own size; `stage` is what plays from the first screen. */
+async function play() {
+  await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
+  await waitForSettledScene(editor.page)
+  await startPreview(editor.page)
+  const stage = editor.page.getByTestId('flow-stage').first()
+  const layer = (name: string) => stage.locator(`[data-layer="${name}"]`)
+  /** Where a layer is on the stage. */
+  const at = async (found: Locator) => {
+    const [box, around] = await Promise.all([found.boundingBox(), stage.boundingBox()])
+    return box && around ? { x: box.x - around.x, y: box.y - around.y } : null
+  }
+  return { stage, layer, at, overlays: stage.getByTestId('flow-overlay') }
+}
+
+test.afterEach(async () => {
+  await editor.page.keyboard.press('Escape')
+  await editor.page.emulateMedia({ reducedMotion: null })
+})
+
+test('a link shows the next screen in the place of the one before, and Back returns', async () => {
+  const ids = await scenes.build('visits')
+  const { stage, layer } = await play()
+  await layer('Push').click()
+  await expect(stage).toHaveAttribute('data-screen', ids.details)
+  await layer('Back').click()
+  await expect(stage).toHaveAttribute('data-screen', ids.home)
+  await expect(stage.locator('[data-island]')).toHaveCount(1)
+})
+
+test('a push moves both screens, and Smart animate the layers they share', async () => {
+  const ids = await scenes.build('visits')
+  const { stage, layer, at } = await play()
+  const screen = (id: string) => stage.locator(`[data-island="${id}"]`)
+  await editor.page.clock.pauseAt(new Date(Date.now() + MINUTE_MS))
+  await layer('Push').click()
+  await editor.page.clock.runFor(SECOND_MS / 2)
+  // The screen that comes crosses the whole width while the one that goes takes a part of it.
+  const coming = await at(screen(ids.details))
+  const going = await at(screen(ids.home))
+  expect(coming?.x).toBeGreaterThan(60)
+  expect(coming?.x).toBeLessThan(140)
+  expect(going?.x).toBeLessThan(0)
+  await editor.page.clock.runFor(SECOND_MS)
+  await expect(screen(ids.home)).toHaveCount(0)
+  expect(await at(screen(ids.details))).toEqual({ x: 0, y: 0 })
+  await editor.page.clock.resume()
+  await layer('Back').click()
+  await expect(stage).toHaveAttribute('data-screen', ids.home)
+  await expect(screen(ids.details)).toHaveCount(0)
+
+  const ball = await layer('Ball').elementHandle()
+  await layer('Animate').click()
+  await expect(stage).toHaveAttribute('data-screen', ids.morph)
+  expect(await ball?.evaluate((element) => element.isConnected)).toBe(true)
+  await expect.poll(() => at(layer('Ball'))).toEqual({ x: 160, y: 100 })
+})
+
+test('Smart animate moves a card from where it was scrolled to', async () => {
+  const ids = await scenes.build('cards')
+  const { stage, layer, at } = await play()
+  await stage.hover({ position: { x: 190, y: 20 } })
+  await editor.page.mouse.wheel(0, 120)
+  await expect.poll(() => at(layer('Card'))).toEqual({ x: 20, y: 80 })
+  const card = await layer('Card').elementHandle()
+  await layer('Card').click()
+  await expect(stage).toHaveAttribute('data-screen', ids.details)
+  expect(await card?.evaluate((element) => element.isConnected)).toBe(true)
+  // Halfway through, whatever the wall clock says.
+  await stage.locator('[data-island]').evaluate((island) => {
+    for (const animation of island.shadowRoot?.getAnimations() ?? []) {
+      animation.pause()
+      animation.currentTime = Number(animation.effect?.getComputedTiming().duration) / 2
+    }
+  })
+  expect(await at(layer('Card'))).toEqual({ x: 10, y: 40 })
+  expect(await at(layer('Tab'))).toEqual({ x: 75, y: 150 })
+})
+
+test('with reduced motion the next screen is there at once', async () => {
+  const ids = await scenes.build('visits')
+  await editor.page.emulateMedia({ reducedMotion: 'reduce' })
+  const { stage, layer } = await play()
+  await layer('Push').click()
+  await expect(stage.locator('[data-island]')).toHaveCount(1)
+  await expect(stage.locator(`[data-island="${ids.details}"]`)).toBeVisible()
+})
+
+test('overlays stack over a screen that waits, and close by click, outside, or Escape', async () => {
+  await scenes.build('overlays')
+  const { stage, layer, at, overlays } = await play()
+  await layer('Open').click()
+  await expect(overlays).toHaveCount(1)
+  expect(await at(overlays)).toEqual({ x: 50, y: 120 })
+  await layer('Warn').click()
+  await expect(overlays).toHaveCount(2)
+  // The top overlay says nothing of clicks outside it, so they do nothing.
+  await stage.click({ position: { x: 190, y: 10 } })
+  await expect(overlays).toHaveCount(2)
+  await layer('Close').click()
+  await expect(overlays).toHaveCount(1)
+  await stage.click({ position: { x: 30, y: 30 } })
+  await expect(overlays).toHaveCount(0)
+  await layer('Open').click()
+  await expect(overlays).toHaveCount(1)
+  await editor.page.keyboard.press('Escape')
+  await expect(overlays).toHaveCount(0)
+  await expect(stage).toBeVisible()
+})
+
+test('a screen scrolls under what stays, and remembers how far', async () => {
+  const { feed } = await scenes.build('scrolling')
+  const { stage, layer, at } = await play()
+  const scrolled = (by: number) =>
+    expect.poll(() => at(layer('Section'))).toEqual({ x: 0, y: 50 - by })
+  await stage.hover({ position: { x: 190, y: 20 } })
+  await editor.page.mouse.wheel(0, 110)
+  await scrolled(110)
+  expect(await at(layer('Section/Header'))).toEqual({ x: 20, y: 0 })
+  expect(await at(layer('Tabs'))).toEqual({ x: 0, y: 160 })
+
+  await layer('Section/Keep').click()
+  await layer('Back').click()
+  await scrolled(110)
+  await layer('Section/Keep').click()
+  await layer('Home').click()
+  await expect(stage).toHaveAttribute('data-screen', feed)
+  await scrolled(0)
+  await layer('Tabs').click()
+  await scrolled(500)
+  // The header left with its section.
+  expect((await at(layer('Section/Header')))?.y).toBeLessThan(-100)
+})
+
+test('full screen plays the flow from its start, scrolls a long page and fits a wide one', async () => {
+  const ids = await scenes.build('pages')
+  await play()
+  await editor.page.getByRole('button', { name: 'Preview full screen' }).click()
+  const view = editor.page.getByTestId('full-screen-preview')
+  const stage = view.getByTestId('flow-stage')
+  await expect(stage).toHaveAttribute('data-screen', ids.long)
+  const next = stage.locator('[data-layer="Next"]')
+  await next.scrollIntoViewIfNeeded()
+  const before = await next.boundingBox()
+  await next.click()
+  await expect(stage).toHaveAttribute('data-screen', ids.wide)
+  const [window, wide] = await Promise.all([view.boundingBox(), stage.boundingBox()])
+  expect(wide?.width).toBeCloseTo(window?.width ?? 0, 0)
+  await stage.locator('[data-layer="Back"]').click()
+  await expect(stage).toHaveAttribute('data-screen', ids.long)
+  await expect.poll(() => next.boundingBox()).toEqual(before)
+  await editor.page.keyboard.press('Escape')
+  await expect(view).toHaveCount(0)
+  await expect(editor.page.getByRole('button', { name: /Leave preview/ })).toBeVisible()
+})

@@ -30,6 +30,7 @@ const emit = defineEmits<{
   showUi: []
   toggleChat: []
   reset: []
+  fullScreen: []
   leave: []
   toggleMotion: []
 }>()
@@ -82,6 +83,13 @@ const editor = useMessages('editor')
         <icon-lucide-rotate-ccw class="size-3" />
         {{ editor.resetPreview }}
       </AppButton>
+      <IconButton
+        :label="editor.previewFullScreen"
+        data-property="preview-full-screen"
+        @click="emit('fullScreen')"
+      >
+        <icon-lucide-maximize class="size-3.5" />
+      </IconButton>
       <IconButton
         :label="editor.leavePreview({ shortcut })"
         data-property="preview-leave"

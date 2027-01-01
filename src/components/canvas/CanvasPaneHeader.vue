@@ -83,6 +83,13 @@ function split(direction: SplitDirection) {
         <icon-lucide-rotate-ccw :class="headerCls.icon()" />
       </IconButton>
       <IconButton
+        :label="editor.previewFullScreen"
+        size="xs"
+        @click="store.startFullScreenPreview()"
+      >
+        <icon-lucide-maximize :class="headerCls.icon()" />
+      </IconButton>
+      <IconButton
         :label="editor.leavePreview({ shortcut: leaveShortcut })"
         data-test-id="pane-leave-preview"
         size="xs"

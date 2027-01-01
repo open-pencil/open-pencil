@@ -190,6 +190,7 @@ function linkFields(writer: Writer, action: LinkAction, saved: RawRecord | undef
       action.targetId === null ? undefined : (targetGuid(writer, action.targetId) ?? kept),
     ...transitionFields(writer, action),
     overlayRelativePosition: action.overlayPosition && { ...action.overlayPosition },
+    extraScrollOffset: action.scrollOffset && { ...action.scrollOffset },
     ...resetFields(action)
   }
 }

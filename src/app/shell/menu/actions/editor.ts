@@ -106,6 +106,7 @@ export function createSharedEditorMenuActions(
       store.state.showUI = !store.state.showUI
     },
     'toggle-preview': () => store.togglePlay(),
+    'preview-full-screen': () => store.startFullScreenPreview(),
     // Play from a title's ▶, for the keyboard and the command palette: the selected frame, or
     // stopping it while it plays.
     'toggle-frame-play': () => {

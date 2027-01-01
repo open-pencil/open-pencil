@@ -174,17 +174,17 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Prototype connections | 🔲 | Not supported yet |
-| Triggers (click, hover, drag, etc.) | 🟡 | Click, hover, press, mouse enter and leave, and delay play in preview for "Change to"; key and drag don't yet |
-| Actions (navigate, overlay, scroll, etc.) | 🟡 | "Change to" plays in preview; the others open and save but don't play yet |
-| Animations & transitions | 🟡 | Only smart animate plays; other transitions change at once |
-| Smart animate | 🟡 | Plays between a component's variants in preview |
-| Overlays | 🔲 | Modal/popover prototyping |
-| Scroll & overflow behavior | 🔲 | Scrollable frames in prototypes |
-| Prototype flows | 🔲 | Named starting points |
+| Prototype connections | 🟡 | Links between screens play in preview; no editing yet |
+| Triggers (click, hover, drag, etc.) | 🟡 | Click, hover, press, mouse enter and leave, and delay play in preview; key and drag don't yet |
+| Actions (navigate, overlay, scroll, etc.) | 🟡 | Navigate, Back, overlays, scroll to, open link, and "Change to" play in preview; variables and conditions don't yet |
+| Animations & transitions | 🟡 | Every transition plays between screens and overlays; between variants only smart animate does |
+| Smart animate | 🟡 | Plays between screens and between a component's variants in preview |
+| Overlays | 🟡 | Open, swap, and close in preview with their position and background; no editing yet |
+| Scroll & overflow behavior | 🟡 | Scrolling frames and fixed and sticky layers work in preview; no editing yet |
+| Prototype flows | 🟡 | Full-screen preview starts where the first flow starts; no editing yet |
 | Variables in prototypes | 🔲 | Conditional logic with variables |
-| Easing & spring animations | 🟡 | Imported curves and springs play in smart animate between variants; you can't edit them on interactions yet |
-| Present & play prototypes | 🔲 | Fullscreen prototype viewer |
+| Easing & spring animations | 🟡 | Imported curves and springs play in preview; you can't edit them on interactions yet |
+| Present & play prototypes | ✅ | In place on the canvas, or full screen |
 
 ## Import & Export
 

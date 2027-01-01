@@ -381,6 +381,8 @@ export function cloneNodeProps(
     relativeWidth: copyRelativeSize(src.relativeWidth),
     relativeHeight: copyRelativeSize(src.relativeHeight),
     interactions: structuredClone(src.interactions),
+    overlay: structuredClone(src.overlay),
+    flowStart: structuredClone(src.flowStart),
     slide: structuredClone(src.slide),
     animation: structuredClone(src.animation),
     keyframeTracks: structuredClone(src.keyframeTracks),

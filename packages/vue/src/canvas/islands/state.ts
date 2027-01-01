@@ -81,6 +81,16 @@ export function createIslandState(
   )
 }
 
+/** What `held` keeps of controls while none of them has the pointer or focus. */
+export function atRest(held: ReadonlyMap<string, ControlState>): Map<string, ControlState> {
+  return new Map(
+    [...held].map(([path, state]) => [
+      path,
+      { ...state, hovered: false, pressed: false, focused: false }
+    ])
+  )
+}
+
 export type IslandState = ReturnType<typeof createIslandState>
 
 /** Whether a control is disabled: its disabled value is on, or it is drawn disabled. */

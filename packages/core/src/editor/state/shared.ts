@@ -23,6 +23,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     textMatches: null,
     codeFocusNodeId: null,
     presentation: null,
+    fullScreenPreview: null,
     buildPreview: null,
     motionPlayhead: null,
     rulerTheme: undefined,

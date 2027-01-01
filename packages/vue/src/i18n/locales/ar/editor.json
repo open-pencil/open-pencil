@@ -18,6 +18,8 @@
   "resetPreview": "إعادة تعيين",
   "pausePreview": "إيقاف الحركة مؤقتًا",
   "playPreview": "تشغيل الحركة",
+  "previewFullScreen": "معاينة بملء الشاشة",
+  "leaveFullScreen": "الخروج من ملء الشاشة",
   "leavePreview": "مغادرة المعاينة ({shortcut})",
   "frameHeader": "إجراءات {frame}",
   "frameName": "الاسم",

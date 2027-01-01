@@ -132,6 +132,7 @@ export const INSTANCE_FIELDS = {
       'shapeWithTextType',
       'slide',
       'animation',
+      'scrollBehavior',
       'keyframeTracks',
       'timeline',
       'motionPresets',
@@ -143,6 +144,8 @@ export const INSTANCE_FIELDS = {
   // The auto layout version a frame was saved with, which an instance takes from its component
   // as its layers do.
   shrinksPastPadding: { role: 'followed', root: true },
+  // How it scrolls and opens over a screen; Figma refuses a scroll direction of an instance's own.
+  ...specs(['scrollDirection', 'overlay'], { role: 'followed', root: true }),
   // How a grid flows its layers, which Figma refuses to change in an instance.
   ...specs(['gridAutoTracks', 'gridItemsPositioning'], { role: 'followed', root: true })
 } as const satisfies { readonly [K in keyof SceneNode]?: InstanceFieldSpec }

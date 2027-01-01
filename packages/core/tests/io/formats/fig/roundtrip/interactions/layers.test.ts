@@ -75,6 +75,15 @@ test('every trigger and action comes back from a saved file', async () => {
       trigger: { type: 'ON_DRAG' },
       actions: [{ type: 'URL', url: 'https://example.com', newTab: true }]
     },
+    click('7:7', [
+      {
+        type: 'LINK',
+        navigation: 'SCROLL_TO',
+        targetId: about.id,
+        transition: null,
+        scrollOffset: { x: 0, y: -24 }
+      }
+    ]),
     click('7:6', [
       {
         type: 'SET_VARIABLE',
