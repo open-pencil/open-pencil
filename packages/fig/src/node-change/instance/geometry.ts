@@ -5,7 +5,7 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TEXT_SHAPING_FIELDS } from '@open-pencil/scene-graph/fields'
 import {
-  hasLayerOverride,
+  getLayerOverride,
   instanceLayerId,
   instanceLayerSource,
   instanceScope,
@@ -147,7 +147,7 @@ const GLYPH_SOURCE_FIELDS = [
 function savesShownText(graph: SceneGraph, copy: SceneNode, source: SceneNode): boolean {
   return (
     copy.text === source.text ||
-    hasLayerOverride(graph, copy, 'text') ||
+    getLayerOverride(graph, copy, 'text') === copy.text ||
     Object.hasOwn(copy.boundVariables, 'text') ||
     copy.componentPropertyReferences.some(({ field }) => field === 'TEXT')
   )
