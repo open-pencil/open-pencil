@@ -1,0 +1,1 @@
+- Opening OpenPencil on Linux no longer prompts for camera access to list voice call devices.

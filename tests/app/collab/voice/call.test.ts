@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, mock, test } from 'bun:test'
 
-import { effectScope } from 'vue'
+import { effectScope, nextTick } from 'vue'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
@@ -19,8 +19,11 @@ function promptingMicrophone() {
   let opened = 0
   const navigator = asDouble<Navigator>({
     mediaDevices: {
-      enumerateDevices: async () => [{ kind: 'audioinput', deviceId: 'mic', label: 'Mic' }],
-      getUserMedia: async () => {
+      enumerateDevices: mock(async () => [
+        { kind: 'audioinput', deviceId: 'mic', label: 'Mic' },
+        { kind: 'audiooutput', deviceId: 'speaker', label: 'Speaker' }
+      ]),
+      getUserMedia: mock(async () => {
         await answer.promise
         const id = `track-${++opened}`
         const track = { id, kind: 'audio', enabled: true, stop: () => stopped.push(id) }
@@ -29,7 +32,7 @@ function promptingMicrophone() {
           getTracks: () => [track],
           getAudioTracks: () => [track]
         })
-      },
+      }),
       addEventListener: () => undefined,
       removeEventListener: () => undefined
     }
@@ -38,6 +41,31 @@ function promptingMicrophone() {
 }
 
 describe('voice call', () => {
+  test('waits for the voice menu before listing devices', async () => {
+    const { navigator } = promptingMicrophone()
+    const scope = effectScope(true)
+    try {
+      const call = scope.run(() => createVoiceCall({ navigator }))
+      if (!call) throw new Error('Voice call did not start')
+      call.outputId.value = 'speaker'
+      expect(call.sinkId.value).toBe('')
+      await nextTick()
+      expect(navigator.mediaDevices.enumerateDevices).not.toHaveBeenCalled()
+      expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled()
+
+      call.listDevices()
+      await nextTick()
+      expect(call.microphones.value.map((device) => device.deviceId)).toEqual(['mic'])
+      expect(call.speakers.value.map((device) => device.deviceId)).toEqual(['speaker'])
+      expect(call.sinkId.value).toBe('speaker')
+      call.listDevices()
+      expect(navigator.mediaDevices.enumerateDevices).toHaveBeenCalledTimes(1)
+      expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled()
+    } finally {
+      scope.stop()
+    }
+  })
+
   test('a room that goes while the microphone prompt is open gets no call and no microphone', async () => {
     const rooms = createMemoryRooms()
     const store = createEditorStore(new SceneGraph())
@@ -63,6 +91,10 @@ describe('voice call', () => {
       expect(call.joining.value).toBe(false)
       expect(call.room.value).toBeNull()
       expect(call.error.value).toBeNull()
+      expect(microphone.navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({
+        audio: true,
+        video: false
+      })
       expect(microphone.opened()).toBeGreaterThan(0)
       expect(microphone.stopped).toHaveLength(microphone.opened())
       expect(session.voice.joined.value).toBe(false)

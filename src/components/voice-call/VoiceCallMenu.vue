@@ -53,6 +53,7 @@ const microphone = defineModel<string>('microphone', { required: true })
 const speaker = defineModel<string>('speaker', { required: true })
 
 const emit = defineEmits<{
+  open: []
   join: []
   toggleMute: []
   leave: []
@@ -106,7 +107,8 @@ const failure = computed(() => {
 })
 
 function onOpenChange(open: boolean) {
-  if (!open) emit('close')
+  if (open) emit('open')
+  else emit('close')
 }
 </script>
 
