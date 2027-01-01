@@ -6,6 +6,8 @@ import {
   type ThemeColors
 } from '@open-pencil/theme'
 
+import type { ThemeOverrides } from '@/components/ui/theming'
+
 import { deriveThemeColors, type ThemeSeeds } from './derive'
 
 /** A theme: an appearance, the few colors it picks, and anything it sets exactly. */
@@ -20,6 +22,13 @@ export interface ThemeDefinition {
   tokens?: Partial<ThemeColors>
   /** Scales every corner radius: 1 is as designed, 0 square, 2 twice as round. */
   radius?: number
+  /** The font family of the interface, by name; the canvas keeps the document's fonts. */
+  font?: string
+  /**
+   * How the theme restyles the shared components, in the shape of their own theme files: classes
+   * for slots and variants, compound variants, and default variants, as Nuxt UI's `app.config`.
+   */
+  components?: ThemeOverrides
 }
 
 export interface ResolvedTheme {
@@ -29,6 +38,16 @@ export interface ResolvedTheme {
   accent: string
   /** The custom properties that turn the appearance's stylesheet into this theme. */
   properties: Readonly<Record<string, string>>
+  /** The theme's restyling of the shared components, empty when it has none. */
+  components: ThemeOverrides
+}
+
+/** The custom property the interface takes its font family from (`src/app.css`). */
+export const INTERFACE_FONT_PROPERTY = '--font-interface'
+
+/** A font family name as a CSS value; the theme schema allows no quote or backslash in it. */
+function fontValue(family: string): string {
+  return `"${family}"`
 }
 
 /** Tailwind's corner radii in rem, which `tokens.css` keeps; `--radius` is bare `rounded`. */
@@ -62,11 +81,13 @@ export function resolveTheme(theme: ThemeDefinition): ResolvedTheme {
   if (radius !== 1) {
     for (const [token, rem] of Object.entries(RADII_REM)) properties[token] = `${rem * radius}rem`
   }
+  if (theme.font) properties[INTERFACE_FONT_PROPERTY] = fontValue(theme.font)
   return {
     appearance: theme.appearance,
     colors,
     accent: theme.colors?.accent ?? reference.accent,
-    properties
+    properties,
+    components: theme.components ?? {}
   }
 }
 
@@ -82,5 +103,6 @@ export function themeStyle(theme: ThemeDefinition): Record<string, string> {
   }
   const radius = theme.radius ?? 1
   for (const [token, rem] of Object.entries(RADII_REM)) style[token] = `${rem * radius}rem`
+  if (theme.font) style[INTERFACE_FONT_PROPERTY] = fontValue(theme.font)
   return style
 }

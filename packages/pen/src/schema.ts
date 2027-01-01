@@ -194,8 +194,6 @@ const nodeFields = {
   library: v.optional(strSchema),
   icon: v.optional(strSchema),
   weight: v.optional(numSchema),
-  iconFontName: v.optional(strSchema),
-  iconFontFamily: v.optional(strSchema),
 
   ref: v.optional(strSchema),
   variant: v.optional(variantSchema)
@@ -217,26 +215,56 @@ export interface PenNode extends PenOverride {
   id: string
 }
 
-const overrideSchema: v.GenericSchema<unknown, PenOverride> = v.looseObject({
-  ...nodeFields,
-  type: v.optional(strSchema),
-  id: v.optional(strSchema),
-  children: v.optional(v.array(v.lazy(() => nodeSchema))),
-  descendants: v.optional(
-    v.record(
-      strSchema,
-      v.lazy(() => overrideSchema)
-    )
-  )
-})
+/** What an `icon_font` node calls an icon's name and library. */
+const legacyIconFields = {
+  iconFontName: v.optional(strSchema),
+  iconFontFamily: v.optional(strSchema)
+}
 
-const nodeSchema: v.GenericSchema<unknown, PenNode> = v.looseObject({
-  ...nodeFields,
-  type: strSchema,
-  id: strSchema,
-  children: v.optional(v.array(v.lazy(() => nodeSchema))),
-  descendants: v.optional(v.record(strSchema, overrideSchema))
-})
+type LegacyIconFields = v.InferOutput<v.ObjectSchema<typeof legacyIconFields, undefined>>
+
+/** The library pen.dev draws an `icon_font` node from when it names none. */
+const LEGACY_ICON_LIBRARY = 'Material Symbols Rounded'
+
+/** An `icon_font` node as the `icon` node that replaced it, and overrides of one likewise. */
+function upgradeIconFont<T extends PenOverride & LegacyIconFields>(node: T): T {
+  const { iconFontName: icon, iconFontFamily: library } = node
+  return {
+    ...node,
+    ...(node.type === 'icon_font' && { type: 'icon', library: LEGACY_ICON_LIBRARY }),
+    ...(icon !== undefined && { icon }),
+    ...(library !== undefined && { library })
+  }
+}
+
+const overrideSchema: v.GenericSchema<unknown, PenOverride> = v.pipe(
+  v.looseObject({
+    ...nodeFields,
+    ...legacyIconFields,
+    type: v.optional(strSchema),
+    id: v.optional(strSchema),
+    children: v.optional(v.array(v.lazy(() => nodeSchema))),
+    descendants: v.optional(
+      v.record(
+        strSchema,
+        v.lazy(() => overrideSchema)
+      )
+    )
+  }),
+  v.transform(upgradeIconFont)
+)
+
+const nodeSchema: v.GenericSchema<unknown, PenNode> = v.pipe(
+  v.looseObject({
+    ...nodeFields,
+    ...legacyIconFields,
+    type: strSchema,
+    id: strSchema,
+    children: v.optional(v.array(v.lazy(() => nodeSchema))),
+    descendants: v.optional(v.record(strSchema, overrideSchema))
+  }),
+  v.transform(upgradeIconFont)
+)
 
 const variableScalarSchema = v.union([v.string(), v.number(), v.boolean()])
 

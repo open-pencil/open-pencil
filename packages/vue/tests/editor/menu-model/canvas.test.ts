@@ -17,6 +17,7 @@ function menuIds(isIcon: boolean) {
       isGroup: ref(false),
       isComponent: ref(false),
       isInstance: ref(false),
+      isCodeComponent: ref(false),
       isIcon: ref(isIcon),
       canCreateComponentSet: ref(false),
       canCreateSlot: ref(false),
@@ -43,6 +44,7 @@ function selection(overrides: Partial<CanvasMenuOptions['selection']> = {}) {
     isGroup: ref(false),
     isComponent: ref(false),
     isInstance: ref(false),
+    isCodeComponent: ref(false),
     isIcon: ref(false),
     canCreateComponentSet: ref(false),
     canCreateSlot: ref(false),
@@ -134,6 +136,16 @@ describe('buildCanvasContextMenu', () => {
         )
       )
     ).toContain('selection.detachInstance')
+  })
+
+  test('a code component detaches as an instance does, with no main component to go to', () => {
+    const ids = itemIds(
+      buildCanvasContextMenu(
+        options({ selection: selection({ isCodeComponent: computed(() => true) }) })
+      )
+    )
+    expect(ids).toContain('selection.detachInstance')
+    expect(ids).not.toContain('selection.goToMainComponent')
   })
 
   test('offers Create slot for layers of a main component', () => {

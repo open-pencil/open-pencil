@@ -49,6 +49,15 @@ function bunZstdDecompress(): BunZstdDecompress | undefined {
   return g.Bun?.zstdDecompressSync
 }
 
+type RawInflate = (data: Uint8Array) => Uint8Array
+
+function nativeInflate(): RawInflate | undefined {
+  const { process } = globalThis as {
+    process?: { getBuiltinModule?: (id: string) => { inflateRawSync?: RawInflate } | undefined }
+  }
+  return process?.getBuiltinModule?.('node:zlib')?.inflateRawSync
+}
+
 /**
  * Bun's zstd at its default level, or deflate where zstd needs loading first. Figma reads both,
  * so writers that cannot wait, such as the clipboard, use this one.
@@ -109,21 +118,25 @@ export async function loadFigDataDecompressor(): Promise<FigDataDecompressor> {
 
 function inflate(compressed: Uint8Array): Uint8Array {
   try {
-    return inflateSync(compressed)
+    const native = nativeInflate()
+    return native ? plainBytes(native(compressed)) : inflateSync(compressed)
   } catch {
     throw new Error('Failed to decompress fig-kiwi data')
   }
 }
 
+/**
+ * Node and Bun return a `Buffer`, whose `slice` is a view: a reader slicing byte arrays out of
+ * the message would then hand out views of the whole message, which `structuredClone` copies in
+ * full each time. A plain `Uint8Array` over the same memory slices by copying.
+ */
+function plainBytes(buffer: Uint8Array): Uint8Array {
+  return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+}
+
 function decompressZstd(compressed: Uint8Array): Uint8Array {
   const native = bunZstdDecompress()
-  if (native) {
-    // Bun returns a Node Buffer, whose `slice` is a view: a reader slicing byte arrays out of
-    // the message would then hand out views of the whole message, which `structuredClone`
-    // copies in full each time. A plain Uint8Array over the same memory slices by copying.
-    const buffer = native(compressed)
-    return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
-  }
+  if (native) return plainBytes(native(compressed))
   if (!wasmZstd)
     throw new Error('Zstd is not loaded: await loadFigDataDecompressor() before reading')
   return wasmZstd.decompress(compressed)

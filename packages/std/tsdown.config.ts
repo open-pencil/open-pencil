@@ -12,7 +12,8 @@ export default defineConfig(
       errors: './src/errors.ts',
       records: './src/records.ts',
       async: './src/async.ts',
-      strings: './src/strings.ts'
+      strings: './src/strings.ts',
+      hosts: './src/hosts.ts'
     }
   })
 )

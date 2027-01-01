@@ -93,6 +93,8 @@ describe('web font coverage requests', () => {
   test('requests script-specific subsets instead of Latin only', () => {
     expect(webFontSubsetsForText('مرحبا')).toContain('arabic')
     expect(webFontSubsetsForText('한글')).toContain('korean')
+    expect(webFontSubsetsForText('🏆')).toContain('emoji')
+    expect(webFontSubsetsForText('7')).not.toContain('emoji')
     expect(webFontSubsetsForText('かな')).toContain('japanese')
     expect(webFontSubsetsForText('你好')).toEqual(
       expect.arrayContaining(['chinese-simplified', 'chinese-traditional', 'japanese'])

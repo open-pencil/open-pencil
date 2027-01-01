@@ -22,7 +22,8 @@ const {
   closeLabel,
   error = null,
   errorHeading,
-  size = 'sm'
+  size = 'sm',
+  height
 } = defineProps<{
   heading: string
   description?: string
@@ -34,6 +35,7 @@ const {
   error?: string | null
   errorHeading?: string
   size?: DialogVariants['size']
+  height?: DialogVariants['height']
 }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ submit: [] }>()
@@ -58,7 +60,7 @@ function submit() {
 </script>
 
 <template>
-  <AppDialogRoot v-model:open="open" :size="size" @open-auto-focus="focusField">
+  <AppDialogRoot v-model:open="open" :size="size" :height="height" @open-auto-focus="focusField">
     <AppDialogHeader :heading="heading" :description="description" :close-label="closeLabel" />
     <form ref="form" novalidate class="flex min-h-0 flex-1 flex-col" @submit.prevent="submit">
       <AppDialogBody :ui="{ body: 'flex flex-col gap-3' }">
@@ -70,7 +72,10 @@ function submit() {
           :description="errorHeading ? error : undefined"
         />
       </AppDialogBody>
-      <AppDialogFooter v-if="$slots.footer"><slot name="footer" /></AppDialogFooter>
+      <AppDialogFooter v-if="$slots.footer">
+        <template v-if="$slots['footer-start']" #start><slot name="footer-start" /></template>
+        <slot name="footer" />
+      </AppDialogFooter>
     </form>
   </AppDialogRoot>
 </template>

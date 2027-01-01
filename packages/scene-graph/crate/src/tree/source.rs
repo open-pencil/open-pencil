@@ -16,6 +16,7 @@ use open_pencil_fig::index::{NO_GUID, RecordId};
 use open_pencil_fig::model::{
     ComponentPropAssignment, GUID, NodeChange, NodeField, VariableDataMap, VariableDataMapEntry,
 };
+use typed_index_collections::{TiSlice, TiVec};
 
 use super::{
     Fields, LayerId, Links, OverriddenField, Overrides, Place, PropertyCopy, Source, Tree,
@@ -75,15 +76,16 @@ fn picked(record: &NodeChange, fields: &[NodeField]) -> NodeChange {
     picked
 }
 
-/// What every layer keeps, in the order of the tree's layers.
+/// What every layer keeps.
 pub(super) fn sources(
     tree: &Tree<'_>,
-    links: &[Links],
+    links: &TiSlice<LayerId, Links>,
     overrides: &HashMap<LayerId, Overrides>,
     variables: &Variables,
-) -> open_pencil_fig::Result<Vec<SourceMetadata>> {
+) -> open_pencil_fig::Result<TiVec<LayerId, SourceMetadata>> {
     // A layer another is drawn with has no record, and a layout without fields.
-    let mut sources = vec![SourceMetadata::default(); tree.layers().len()];
+    let mut sources: TiVec<LayerId, SourceMetadata> =
+        vec![SourceMetadata::default(); tree.layers().len()].into();
     // Copies of one component layer nearly always keep the layout it has.
     let mut layouts: HashMap<RecordId, Rc<NodeChange>> = HashMap::new();
     tree.each_record(|layer, record| {
@@ -112,13 +114,13 @@ pub(super) fn sources(
             }
             None => set,
         };
-        sources[layer.0] = SourceMetadata {
+        sources[layer] = SourceMetadata {
             record: tree.whole.contains(&layer).then(|| Rc::clone(record)),
             order_key: record.parent_index().map(|parent| parent.position.clone()),
             layout,
             uniform_scale_factor: symbol.and_then(|symbol| symbol.uniform_scale_factor),
             fields: set.map(Box::new),
-            property_copies: links[layer.0].property_copies.clone(),
+            property_copies: links[layer].property_copies.clone(),
             hidden_slot_assignments: if is_instance && tree[layer].owner.is_none() {
                 hidden_slots(tree, layer, record)
             } else {
@@ -227,7 +229,7 @@ fn hidden_slots(
     let mut assigned = assignments
         .filter_map(|assignment| Some((assignment, assigned_content(assignment)?)))
         .peekable();
-    if assigned.peek().is_none() || tree.occurrence(place).main == RecordId::NONE {
+    if assigned.peek().is_none() || !tree.occurrence(place).shows_component() {
         return Vec::new();
     }
     let shown = shown_content(tree, place);

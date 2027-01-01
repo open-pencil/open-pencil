@@ -111,7 +111,7 @@ async function openClaimedCopy(snapshot: RecoverySnapshot): Promise<EditorStore>
   let succeeded = false
   try {
     load.update({ phase: 'reading', detail: snapshot.documentName })
-    const file = figFile(new Uint8Array(snapshot.figBytes), snapshot.documentName)
+    const file = figFile(snapshot.figBytes, snapshot.documentName)
     load.update({ phase: 'decoding', detail: snapshot.documentName })
     const imported = await readFigDocument(file, load.signal)
     const source = await fileToRestore(snapshot.source)

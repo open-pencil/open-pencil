@@ -1,0 +1,61 @@
+{
+  "settingsTitle": "Yazı tipi ayarları",
+  "issueFound": "1 yazı tipi yüzü kullanılamıyor veya yerine başkası kullanılıyor",
+  "issuesFound": {
+    "one": "{count} yazı tipi yüzü kullanılamıyor veya yerine başkası kullanılıyor",
+    "many": "{count} yazı tipi yüzü kullanılamıyor veya yerine başkası kullanılıyor"
+  },
+  "selectAffectedLayers": "Katmanları seç",
+  "retry": "Yazı tiplerini yeniden dene",
+  "retrying": "Yeniden deneniyor…",
+  "expandIssues": "Yazı tipi sorunlarını göster",
+  "collapseIssues": "Yazı tipi sorunlarını gizle",
+  "noSubstitute": "yedek yok",
+  "savedIssueFound": "1 eksik yazı tipi yüzü hâlâ kaydedildiği gibi görüntüleniyor",
+  "savedIssuesFound": {
+    "one": "{count} eksik yazı tipi yüzü hâlâ kaydedildiği gibi görüntüleniyor",
+    "many": "{count} eksik yazı tipi yüzü hâlâ kaydedildiği gibi görüntüleniyor"
+  },
+  "drawsAsSaved": "kaydedildiği gibi görünüyor; düzenlemeler {family} yazı tipine geçer",
+  "drawsAsSavedNoSubstitute": "kaydedildiği gibi görünüyor; düzenlemelerde yedek yok",
+  "unsupportedFormatShort": "desteklenmeyen biçim",
+  "unsupportedFormat": "Yüklü, ancak OpenPencil’ın henüz görüntüleyemediği bir biçimde",
+  "affectedLayer": "1 etkilenen katman",
+  "affectedLayerCount": {
+    "one": "{count} etkilenen katman",
+    "many": "{count} etkilenen katman"
+  },
+  "settingsDesktopDescription": "Sistem yazı tiplerine, çevrimiçi sağlayıcılara, yedek paketlere ve önbelleğe alınmış indirmelere erişin.",
+  "settingsBrowserDescription": "Tarayıcının yerel yazı tiplerine erişmesine izin verin ve çevrimiçi yazı tipi sağlayıcılarını yönetin.",
+  "localFonts": "Yerel yazı tipleri",
+  "onlineFonts": "Çevrimiçi yazı tipleri",
+  "downloadedCache": "İndirilen önbellek",
+  "cachedFontCount": {
+    "one": "{count} yazı tipi",
+    "many": "{count} yazı tipi"
+  },
+  "systemFontAccess": "Sistem yazı tipi erişimi",
+  "systemFontsAvailable": "Sistem yazı tipleri kullanılabilir.",
+  "allowBrowserFontAccess": "Sistem yazı tipleri eksikken tarayıcı yazı tipi erişimine izin ver.",
+  "onlineFontProviders": "Çevrimiçi yazı tipi sağlayıcıları",
+  "downloadMissingWebFonts": "Eksik web yazı tiplerini etkin sağlayıcılar aracılığıyla indir.",
+  "webFontProvidersRequireDesktopApp": "Çevrimiçi yazı tipi sağlayıcı katalogları web uygulamasında kullanılamıyor. Sağlayıcı yazı tiplerine göz atmak ve yüklemek için masaüstü uygulamasını indirin.",
+  "fallbackPacks": "Yedek paketler",
+  "downloadFallbackPacksDescription": "Bunlara ihtiyaç duyan dosyaları açmadan önce CJK ve Arapça yedek yazı tiplerini indirin.",
+  "localFontAccessEnabled": "Yerel yazı tipi erişimi etkinleştirildi.",
+  "localFontAccessNotGranted": "Yerel yazı tipi erişimi verilmedi.",
+  "onlineFontProvidersEnabled": "Çevrimiçi yazı tipi sağlayıcıları etkinleştirildi.",
+  "onlineFontProvidersDisabled": "Çevrimiçi yazı tipi sağlayıcıları devre dışı bırakıldı.",
+  "providerEnabled": "{provider} etkinleştirildi.",
+  "providerDisabled": "{provider} devre dışı bırakıldı.",
+  "fallbackDownloaded": "Yedek yazı tipleri indirildi.",
+  "fallbackDownloadFailed": "Yedek yazı tipleri indirilemedi.",
+  "downloadedFontCacheCleared": "İndirilen yazı tipi önbelleği temizlendi.",
+  "downloadedFontCacheClearFailed": "İndirilen yazı tipi önbelleği temizlenemedi.",
+  "clearCache": "Önbelleği temizle",
+  "keepDownloadedFonts": "İndirilen yazı tiplerini koru",
+  "keepDownloadedFontsDescription": "Depolama azaldığında tarayıcıdan bunları kaldırmamasını isteyin. Bazı tarayıcılar önce size sorar.",
+  "keep": "Koru",
+  "downloadedFontsKept": "Korundu",
+  "downloadedFontsKeepRefused": "Depolama azaldığında tarayıcı indirilen yazı tiplerini yine de kaldırabilir."
+}

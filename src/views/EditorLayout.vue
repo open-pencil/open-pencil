@@ -28,7 +28,8 @@ import { followMemoryPressure, whenMemoryShort } from '@/app/shell/memory/pressu
 import { releaseRebuildableMemory } from '@/app/shell/memory/release'
 import { commitFocusedField } from '@/app/shell/menu/save-actions'
 import { leaveTab } from '@/app/shell/tab-leave'
-import { useAppTheme } from '@/app/shell/theme'
+import { activeTheme, useAppTheme } from '@/app/shell/theme'
+import { provideThemeComponents } from '@/app/shell/theme/components'
 import { toast } from '@/app/shell/ui'
 import { useRestartApprovals } from '@/app/shell/updater/approvals'
 import { scheduleStartupUpdateCheck } from '@/app/shell/updater/check'
@@ -66,6 +67,7 @@ provideLibraryAssetSource(useLibraryService().assetSource)
 onScopeDispose(watchLibraryUpdatesOnOpen())
 onScopeDispose(watchLibraryMainComponents())
 useAppTheme()
+provideThemeComponents(() => activeTheme.value.components)
 useDocumentCloseProtection()
 useAutosaveFeedback()
 useRestartApprovals()

@@ -11,6 +11,7 @@ import { scaleVariableBindingUnits } from '../variables/units'
 import { instanceLayerSource } from './addressing'
 import { propertyDrivenFields } from './assignments'
 import { copyPath } from './build'
+import { shownInteractions } from './interactions'
 import { overridePathKey } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import { showNoComponent } from './missing-component'
@@ -246,6 +247,8 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
   )
   const modes = recordedModeChanges(fields, changes.variableModes ?? node.variableModes)
   if (modes) changes.variableModes = modes
+  if (source)
+    changes.interactions = shownInteractions(scope.graph, source, node.componentId, fields)
   // A layer a switch brings back shows the size it was given, which sync and new copies leave to
   // layout, unless a variable it binds gives it one.
   for (const field of SIZE_FIELDS) {

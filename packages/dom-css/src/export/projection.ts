@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readIcon } from '@open-pencil/scene-graph/icons'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { trimsPath } from '@open-pencil/scene-graph/motion'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -27,6 +28,7 @@ import {
   lottieCanvas,
   type LottieFileSource
 } from './lottie'
+import { inMasks, type MaskImageRenderer, maskRoles } from './masks'
 import {
   animatableDrawing,
   animateElement,
@@ -38,6 +40,7 @@ import {
   type MotionProjection
 } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
+import { croppedPicture, cropsPicture } from './picture'
 import { boxPlacement } from './position'
 import { addShaderLayerStyle, layerShader, withShaderEffectFrame } from './shaders'
 import {
@@ -50,7 +53,14 @@ import {
   type HasBackdrop,
   type CarrierTracking
 } from './shadows'
-import { addFlexGap, addPadding, addWrappedLines, flowDirection, paddingExtra } from './spacing'
+import {
+  addFlexGap,
+  addPadding,
+  addWrappedLines,
+  flowDirection,
+  flowPaintOrder,
+  paddingExtra
+} from './spacing'
 import {
   addTextBox,
   addTextCase,
@@ -73,6 +83,12 @@ export type VectorElementRenderer = (
   paints?: DrawingPaintValues
 ) => DesignElement | null
 
+/**
+ * Draws a text layer as an `<svg>` sized to it when its characters cannot be set on the page, as
+ * when its font is missing and its document saved the glyphs' outlines; null to set them.
+ */
+export type TextElementRenderer = (graph: SceneGraph, node: SceneNode) => DesignElement | null
+
 export interface SceneGraphToDesignOptions {
   rootId?: string
   includeSourceIds?: boolean
@@ -80,6 +96,10 @@ export interface SceneGraphToDesignOptions {
   tokens?: boolean
   /** Vector, boolean, star, polygon, and icon layers as inline SVG; without it they project as boxes. */
   vectorElement?: VectorElementRenderer
+  /** The image masks hide their siblings with; without it masks project as the layers they are. */
+  maskImage?: MaskImageRenderer
+  /** Text drawn from outlines; without it every text is set in the page's fonts. */
+  textElement?: TextElementRenderer
   /** The Lottie file each layer marked as an animation plays; without it they project as layers. */
   lottieFile?: LottieFileSource
   /** Match the canvas to the pixel, as preview does, rather than write the CSS one would by hand. */
@@ -97,6 +117,8 @@ export interface SceneGraphToDesignOptions {
 export interface CanvasMetrics {
   /** The line height of text with an automatic one, in pixels, when it has one for every line. */
   autoLineHeight: (node: SceneNode) => number | undefined
+  /** The family the canvas sets text in when its own is missing. */
+  substituteFamily?: string
 }
 
 /** Layers whose shape only paths describe, which CSS boxes cannot draw. */
@@ -120,9 +142,9 @@ function styleFromSceneNode(
   withoutCarriedShadows = false
 ): DesignStyleDeclaration {
   const style = layerBox(graph, node, parent, css, metrics !== undefined)
-  addBackground(style, node, css, profile)
+  addBackground(style, graph, node, css, profile)
   addImageStyle(style, node)
-  const image = tagNameForNode(node) === 'img'
+  const image = tagNameForNode(node) === 'img' || cropsPicture(node)
   const strokeShadows = addStrokeAndEffects(style, graph, node, css, profile, {
     preview: metrics !== undefined,
     image,
@@ -173,7 +195,7 @@ function styleFromTextNode(
   addLayoutChild(style, graph, node, parent)
   addTextBox(style, node, parent, inheritsRightToLeft)
   style.color = textColor(node, css, profile)
-  style['font-family'] = cssFontFamily(node.fontFamily)
+  style['font-family'] = cssFontFamily(node.fontFamily, metrics?.substituteFamily)
   style['font-size'] = css('fontSize', px(node.fontSize))
   style['font-weight'] = String(node.fontWeight)
   if (node.italic) style['font-style'] = 'italic'
@@ -210,6 +232,8 @@ interface ProjectionContext {
   includeSourceIds: boolean
   tokens: DesignTokens | undefined
   vectorElement: VectorElementRenderer | undefined
+  maskImage: MaskImageRenderer | undefined
+  textElement: TextElementRenderer | undefined
   lottieFile: LottieFileSource | undefined
   canvasMetrics: CanvasMetrics | undefined
   shown: ReadonlySet<string> | undefined
@@ -277,9 +301,90 @@ function layerChildren(
     backdrop,
     context.ownStackingContexts.has(node.id)
   )
-  return nodeChildren(context.graph, node)
-    .map((child, index) => sceneNodeToDesignNode(context, child, modes, false, backdrops(index)))
-    .filter((child): child is DesignNode => child !== null)
+  const painted = paintOrder(node).flatMap((id) => context.graph.getNode(id) ?? [])
+  const roles = maskRoles(painted)
+  const order = flowPaintOrder(context.graph, node)
+  return nodeChildren(context.graph, node).flatMap((child, index) => {
+    const project = (over: HasBackdrop) => sceneNodeToDesignNode(context, child, modes, false, over)
+    const projected = inMasks(context, child, roles.get(child.id), node, backdrops(index), project)
+    order(child, projected)
+    return projected ?? []
+  })
+}
+
+/**
+ * A text the engine draws from outlines: named by its characters, and placed as the text is, at
+ * the size the outlines were laid out in.
+ */
+function drawnTextNode(
+  context: ProjectionContext,
+  node: SceneNode,
+  parent: SceneNode | undefined,
+  attrs: Record<string, string>,
+  css: FieldCSS
+): DesignElement | null {
+  const drawn = context.textElement?.(context.graph, node)
+  if (!drawn) return null
+  const styleOf = (layer: SceneNode, fieldCSS: FieldCSS) => {
+    const style = layerBox(
+      context.graph,
+      layer,
+      parent,
+      fieldCSS,
+      context.canvasMetrics !== undefined
+    )
+    addLayoutChild(style, context.graph, layer, parent)
+    if (layer.opacity < 1) style.opacity = fieldCSS('opacity', String(layer.opacity))
+    return { ...drawn.inlineStyle, display: 'block', ...style }
+  }
+  return animateElement(
+    context.motion,
+    node,
+    {
+      ...drawn,
+      attrs: { ...drawn.attrs, ...attrs, role: 'img', 'aria-label': node.text },
+      inlineStyle: styleOf(node, css),
+      sourceSceneNodeId: node.id,
+      sourceSceneNode: node
+    },
+    (layer) => styleOf(layer, literalFieldCSS)
+  )
+}
+
+/** A text layer as its element, or as the outlines its document saved where they show instead. */
+function textDesignNode(
+  context: ProjectionContext,
+  node: SceneNode,
+  parent: SceneNode | undefined,
+  attrs: Record<string, string>,
+  css: FieldCSS
+): DesignElement {
+  const { graph, canvasMetrics: metrics } = context
+  const profile = graph.documentColorSpace
+  const drawn = drawnTextNode(context, node, parent, attrs, css)
+  if (drawn) return drawn
+  const rtl = insideRightToLeftFrame(graph, node)
+  const textStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
+    textElementContent(
+      layer,
+      styleFromTextNode(graph, layer, parent, fieldCSS, profile, metrics, rtl),
+      { profile, substituteFamily: metrics?.substituteFamily }
+    )
+  const content = textStyle(node, css)
+  return animateElement(
+    context.motion,
+    node,
+    {
+      type: 'element',
+      tagName: content.tagName,
+      attrs,
+      inlineStyle: content.style,
+      sourceSceneNodeId: node.id,
+      sourceSceneNode: node,
+      children: content.children
+    },
+    (layer) => textStyle(layer, literalFieldCSS).style
+  )
 }
 
 function layerDesignNode(
@@ -303,30 +408,7 @@ function layerDesignNode(
     tokens?.reference(layer, field, modes) ?? literal
   const profile = graph.documentColorSpace
 
-  if (node.type === 'TEXT') {
-    const rtl = insideRightToLeftFrame(graph, node)
-    const textStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
-      textElementContent(
-        layer,
-        styleFromTextNode(graph, layer, parent, fieldCSS, profile, metrics, rtl),
-        profile
-      )
-    const content = textStyle(node, css)
-    return animateElement(
-      context.motion,
-      node,
-      {
-        type: 'element',
-        tagName: content.tagName,
-        attrs,
-        inlineStyle: content.style,
-        sourceSceneNodeId: node.id,
-        sourceSceneNode: node,
-        children: content.children
-      },
-      (layer) => textStyle(layer, literalFieldCSS).style
-    )
-  }
+  if (node.type === 'TEXT') return textDesignNode(context, node, parent, attrs, css)
 
   const carriesBlendedShadows =
     !context.keepsShadowsInline(node) &&
@@ -377,6 +459,7 @@ function layerDesignNode(
         preview: metrics !== undefined
       })
     : []
+  const content = [...croppedPicture(graph, node, style), ...children]
   const element = animated({
     type: 'element',
     tagName: tagNameForNode(node),
@@ -384,7 +467,7 @@ function layerDesignNode(
     inlineStyle: style,
     sourceSceneNodeId: node.id,
     sourceSceneNode: node,
-    children: carriesBlendedShadows ? [...shadowCarriers, ...children] : children,
+    children: carriesBlendedShadows ? [...shadowCarriers, ...content] : content,
     shader
   })
   return context.carriers.paintAbove(element, children, carriesBlendedShadows)
@@ -402,7 +485,7 @@ function projectionContext(
   }: SceneGraphToDesignOptions,
   roots: readonly string[]
 ): ProjectionContext {
-  const { vectorElement, lottieFile, canvasMetrics, shown } = rest
+  const { vectorElement, maskImage, textElement, lottieFile, canvasMetrics, shown } = rest
   const plainShadows = new Set([...ownStackingContexts, ...(rest.plainShadowLayers ?? [])])
   const designTokens = tokens ? new DesignTokens(graph) : undefined
   return {
@@ -410,6 +493,8 @@ function projectionContext(
     includeSourceIds,
     tokens: designTokens,
     vectorElement,
+    maskImage,
+    textElement,
     lottieFile,
     canvasMetrics,
     shown,
@@ -419,6 +504,28 @@ function projectionContext(
     carriers: carrierTracking(),
     motion: motionProjection(graph, roots)
   }
+}
+
+/**
+ * The layers a document holds side by side. Those that share a parent keep the masks among them,
+ * as on their page; a layer projected on its own is drawn, a mask too.
+ */
+function rootDesignNodes(context: ProjectionContext, roots: readonly SceneNode[]): DesignNode[] {
+  const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
+  const parentId = roots.at(0)?.parentId
+  const parent = parentId ? context.graph.getNode(parentId) : undefined
+  const siblings = roots.length > 1 && roots.every((root) => root.parentId === parentId)
+  const held = new Set(roots.map((root) => root.id))
+  const painted = parent && siblings ? paintOrder(parent).filter((id) => held.has(id)) : []
+  const roles = maskRoles(painted.flatMap((id) => context.graph.getNode(id) ?? []))
+  const children = roots.flatMap(
+    (root) =>
+      inMasks(context, root, roles.get(root.id), undefined, pageBackdrop, (backdrop) =>
+        sceneNodeToDesignNode(context, root, modes, true, backdrop)
+      ) ?? []
+  )
+  paintAboveShadowCarriers(children, false, context.carriers.holdsCarrier)
+  return children
 }
 
 /** A projected document: its layers, and the `@keyframes` their motion names. */
@@ -450,12 +557,7 @@ export function sceneGraphToDesignDocument(
     options,
     layers.map((layer) => layer.id)
   )
-  const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
-  const children = layers
-    .map((child) => sceneNodeToDesignNode(context, child, modes, true, pageBackdrop))
-    .filter((child): child is DesignNode => child !== null)
-  paintAboveShadowCarriers(children, false, context.carriers.holdsCarrier)
-  return projectedDocument(context, children)
+  return projectedDocument(context, rootDesignNodes(context, layers))
 }
 
 /** Project one node, including its own box, instead of the children of a root. */
@@ -477,17 +579,14 @@ export function sceneNodesToDesignDocument(
   options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
 ): DesignDocument {
   const context = projectionContext(graph, options, nodeIds)
-  const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
-  const children = nodeIds.flatMap((id) => {
-    const node = graph.getNode(id)
-    const projected = node ? sceneNodeToDesignNode(context, node, modes, true, pageBackdrop) : null
-    return projected ? [projected] : []
-  })
-  paintAboveShadowCarriers(children, false, context.carriers.holdsCarrier)
-  return projectedDocument(context, children)
+  const roots = nodeIds.flatMap((id) => graph.getNode(id) ?? [])
+  return projectedDocument(context, rootDesignNodes(context, roots))
 }
 
-/** What the engine draws for the projection, which dom-css cannot: vectors and Lottie files. */
-export type ProjectionServices = Pick<SceneGraphToDesignOptions, 'vectorElement' | 'lottieFile'>
+/** What the engine draws for the projection, which dom-css cannot: vectors, masks, Lottie files. */
+export type ProjectionServices = Pick<
+  SceneGraphToDesignOptions,
+  'vectorElement' | 'maskImage' | 'lottieFile'
+>
 
 export type { SceneGraphToDesignOptions as ToDesignDocumentOptions }

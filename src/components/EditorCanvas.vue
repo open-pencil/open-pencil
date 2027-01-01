@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { ContextMenuPortal, PopoverContent, PopoverPortal } from 'reka-ui'
-import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  onUnmounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+  type Component
+} from 'vue'
 import IconLucideAlignHorizontalSpaceBetween from '~icons/lucide/align-horizontal-space-between'
 import IconLucideAlignVerticalSpaceBetween from '~icons/lucide/align-vertical-space-between'
 import IconLucidePanelBottom from '~icons/lucide/panel-bottom'
@@ -19,7 +28,7 @@ import {
   SECTION_TITLE_HEIGHT
 } from '@open-pencil/core/constants'
 import { screenToWorld, worldToScreen, type ViewportTransform } from '@open-pencil/core/geometry'
-import { PlayIslands, useCanvasInput } from '@open-pencil/vue/canvas'
+import { PlayIslands, provideCodeComponentView, useCanvasInput } from '@open-pencil/vue/canvas'
 import { useCanvasDrop } from '@open-pencil/vue/canvas/drop'
 import { useEyedropperLoupe } from '@open-pencil/vue/canvas/eyedropper'
 import { useCanvasIssueMarkers } from '@open-pencil/vue/canvas/issues'
@@ -70,6 +79,10 @@ const { paneId } = defineProps<{
 }>()
 
 const store = useEditorStore()
+// A code component runs live in preview; its host and compilers load with the first one shown.
+provideCodeComponentView(
+  defineAsyncComponent(() => import('@/components/code-component/CodeComponentLive.vue'))
+)
 const sceneCanvasRef = ref<HTMLCanvasElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 

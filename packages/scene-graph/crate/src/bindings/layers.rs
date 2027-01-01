@@ -6,10 +6,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use open_pencil_fig::Document;
-use open_pencil_fig::expand::{Expansion, Layer as Applied, OccurrenceId, Source, Step};
-use open_pencil_fig::index::RecordId;
+use open_pencil_fig::expand::{
+    Expansion, Layer as Applied, OccurrenceFlags, OccurrenceId, Source, Step,
+};
+use open_pencil_fig::index::{RecordId, is_scale};
 use open_pencil_fig::model::{NodeChange, NodeField, NodeType};
 use open_pencil_fig::properties::{Properties, keeps};
+use typed_index_collections::TiVec;
 
 use super::fields::Field;
 use super::read::{Bindings, bindings, declared_units};
@@ -29,6 +32,8 @@ pub(super) struct Layer {
     pub(super) record: Rc<NodeChange>,
     pub(super) parent: OccurrenceId,
     pub(super) instance: bool,
+    /// Whether the instance shows another component than the one its record names.
+    pub(super) swapped: bool,
     pub(super) text: bool,
     /// The modes the layer's own record sets, by collection.
     pub(super) modes: Vec<(Id, Id)>,
@@ -82,15 +87,8 @@ fn instance_around(
     expansion: &Expansion<'_>,
     occurrence: OccurrenceId,
 ) -> Option<OccurrenceId> {
-    let mut above = expansion.occurrences[occurrence].parent;
-    while above != OccurrenceId::NONE {
-        let at = &expansion.occurrences[above];
-        if document.index.records[at.record].ty == document.index.ids.instance {
-            return Some(above);
-        }
-        above = at.parent;
-    }
-    None
+    let mut above = expansion.ancestors(occurrence).skip(1);
+    above.find(|&at| document.index.is_instance(expansion.occurrences[at].record))
 }
 
 pub(super) fn is_text(record: &NodeChange) -> bool {
@@ -127,10 +125,9 @@ pub(super) fn layers(
     document: &Document,
     expansion: &Expansion<'_>,
     properties: &Properties<'_>,
-) -> open_pencil_fig::Result<Vec<Layer>> {
+) -> open_pencil_fig::Result<TiVec<OccurrenceId, Layer>> {
     let records = &document.index.records;
-    let ids = &document.index.ids;
-    let mut layers = Vec::with_capacity(expansion.occurrences.len());
+    let mut layers = TiVec::with_capacity(expansion.occurrences.len());
     for (occurrence, placed) in expansion.occurrences.iter_enumerated() {
         let record = properties.of(occurrence)?;
         let mut overrides = Vec::new();
@@ -140,6 +137,7 @@ pub(super) fn layers(
             record
                 .symbol_data()
                 .and_then(|symbol| symbol.uniform_scale_factor)
+                .filter(|factor| is_scale(*factor))
                 .unwrap_or(1.0)
         };
         let mut scales = Vec::new();
@@ -177,7 +175,9 @@ pub(super) fn layers(
                                 scale_in_effects = written_scale();
                             }
                             units.extend(declared(&entry, 1.0));
-                            if records[expansion.occurrences[layer.owner].record].ty == ids.instance
+                            if document
+                                .index
+                                .is_instance(expansion.occurrences[layer.owner].record)
                             {
                                 overrides.extend(
                                     overridden_fields(&entry)
@@ -212,13 +212,14 @@ pub(super) fn layers(
         layers.push(Layer {
             modes: modes_set(&record).unwrap_or_default(),
             instance: record.r#type() == Some(&NodeType::Instance),
+            swapped: placed.flags.contains(OccurrenceFlags::SWAPPED),
             text: is_text(&record),
             bindings: bindings(&record),
             parent: placed.parent,
             record,
             overrides,
             source: placed.record,
-            expands: (placed.component != RecordId::NONE).then_some(placed.component),
+            expands: placed.component.some(),
             derived_size,
             derived_placement,
             scale_in_effects,

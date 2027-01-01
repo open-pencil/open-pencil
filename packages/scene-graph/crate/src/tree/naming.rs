@@ -62,17 +62,15 @@ impl Tree<'_> {
             id.push_str(&self[layer].id[1 + self[owner].id.len()..]);
             return;
         }
-        let mut above = self[layer].parent;
-        while let Some(holder) = above {
+        for holder in self.ancestors(layer).skip(1) {
             let record = self.record_of(self[holder].source);
             if self.is_instance(record) {
                 self.push_segments(holder, id);
                 break;
             }
-            if self.is_symbol(record) {
+            if self.is_component(record) {
                 break;
             }
-            above = self[holder].parent;
         }
         id.push(SEPARATOR);
         id.push_str(&self[layer].id);
@@ -85,15 +83,14 @@ impl Tree<'_> {
         owner: Option<LayerId>,
         source: Source,
     ) -> LayerId {
-        self.layers.push(Layer {
+        self.layers.push_and_get_key(Layer {
             id,
             parent,
             children: Vec::new(),
             component: None,
             owner,
             source,
-        });
-        LayerId(self.layers.len() - 1)
+        })
     }
 
     /// The next counter id no record of the file has, on a page read or not.

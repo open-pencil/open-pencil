@@ -1,3 +1,4 @@
+use open_pencil_fig::constraints::locked_ratio;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{
     NodeChange, StackAlign, StackCounterAlign, StackMode, StackPositioning, StackSize,
@@ -28,15 +29,10 @@ fn sizes_to_content(record: &NodeChange) -> bool {
 }
 
 fn enforced_ratio(record: &NodeChange) -> Option<f64> {
-    let target = record.target_aspect_ratio()?.value.as_ref()?;
-    let valid = |side: f64| side.is_finite() && side > 0.0;
-    if !valid(target.x) || !valid(target.y) {
-        return None;
-    }
     if is_text(record) && sizes_to_content(record) {
         return None;
     }
-    Some(target.x / target.y)
+    locked_ratio(record.target_aspect_ratio()?.value.as_ref()?)
 }
 
 fn counter_axis_stretches(parent: &NodeChange) -> bool {
@@ -143,8 +139,8 @@ impl Context<'_> {
         if follower_bound {
             return None;
         }
-        let parent =
-            (layer.parent != OccurrenceId::NONE).then(|| &*self.layer(layer.parent).record);
+        let parent = layer.parent.some();
+        let parent = parent.map(|parent| &*self.layer(parent).record);
         if !is_fixed(parent, record, follower_axis) {
             return None;
         }

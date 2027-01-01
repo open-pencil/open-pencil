@@ -27,6 +27,7 @@ import AccentColorPicker from '@/components/settings/general/AccentColorPicker.v
 import CacheSettingsSection from '@/components/settings/general/CacheSettingsSection.vue'
 import CollaborationNameSection from '@/components/settings/general/CollaborationNameSection.vue'
 import SupportSettingsSection from '@/components/settings/general/SupportSettingsSection.vue'
+import ThemeLibrarySection from '@/components/settings/general/theme/ThemeLibrarySection.vue'
 import ThemeSettingsSection from '@/components/settings/general/theme/ThemeSettingsSection.vue'
 import UpdatesSettingsSection from '@/components/settings/general/UpdatesSettingsSection.vue'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -178,6 +179,7 @@ const interfaceScaleOptions = computed(() => {
         </SettingsRow>
       </SettingsGroup>
     </SettingsSection>
+    <ThemeLibrarySection />
 
     <CollaborationNameSection />
 

@@ -6,6 +6,8 @@ import type {
   DocumentNode,
   ExportMixin,
   GeometryMixin,
+  GridChildrenMixin,
+  GridLayoutMixin,
   Guide,
   KeyframeField,
   LeadingTrim,
@@ -37,7 +39,7 @@ import type { FigmaEffect } from './effects'
 import type { FigmaFontName } from './fonts/names'
 import type { FigmaInstanceOverride } from './overrides'
 import type { FigmaPaint } from './paints'
-import type { PluginDataMethods } from './plugin-data'
+import { PluginDataMembers } from './plugin-data'
 import type { FigmaNodeProxy } from './proxy'
 import type { PluginSlideTransition } from './slides'
 import type { FigmaLetterSpacing, FigmaLineHeight } from './text'
@@ -59,7 +61,7 @@ type StyleIdSetter = MinimalFillsMixin['setFillStyleIdAsync']
  */
 export type FigmaNodeType = Exclude<NodeType, 'CANVAS'> | 'DOCUMENT' | 'PAGE' | 'SLOT'
 
-export abstract class FigmaNodeMembers {
+export abstract class FigmaNodeMembers extends PluginDataMembers {
   declare readonly id: string
   declare readonly type: FigmaNodeType
   declare name: string
@@ -113,6 +115,24 @@ export abstract class FigmaNodeMembers {
   declare fillGeometry: GeometryMixin['fillGeometry']
   declare strokeGeometry: GeometryMixin['strokeGeometry']
   declare layoutWrap: string
+  declare gridRowCount: GridLayoutMixin['gridRowCount']
+  declare gridColumnCount: GridLayoutMixin['gridColumnCount']
+  declare gridRowGap: GridLayoutMixin['gridRowGap']
+  declare gridColumnGap: GridLayoutMixin['gridColumnGap']
+  declare gridRowSizes: GridLayoutMixin['gridRowSizes']
+  declare gridColumnSizes: GridLayoutMixin['gridColumnSizes']
+  declare gridAutoTracks: GridLayoutMixin['gridAutoTracks']
+  declare gridItemsPositioning: GridLayoutMixin['gridItemsPositioning']
+  declare reorderRows: GridLayoutMixin['reorderRows']
+  declare reorderColumns: GridLayoutMixin['reorderColumns']
+  declare appendChildAt: (node: FigmaNodeProxy, rowIndex: number, columnIndex: number) => void
+  declare readonly gridRowAnchorIndex: GridChildrenMixin['gridRowAnchorIndex']
+  declare readonly gridColumnAnchorIndex: GridChildrenMixin['gridColumnAnchorIndex']
+  declare gridRowSpan: GridChildrenMixin['gridRowSpan']
+  declare gridColumnSpan: GridChildrenMixin['gridColumnSpan']
+  declare gridChildHorizontalAlign: GridChildrenMixin['gridChildHorizontalAlign']
+  declare gridChildVerticalAlign: GridChildrenMixin['gridChildVerticalAlign']
+  declare setGridChildPosition: GridChildrenMixin['setGridChildPosition']
   declare primaryAxisSizingMode: string
   declare counterAxisSizingMode: string
   declare counterAxisAlignContent: string
@@ -138,6 +158,9 @@ export abstract class FigmaNodeMembers {
   declare arcData: Readonly<ArcData>
   declare booleanOperation: BooleanOperationNode['booleanOperation']
   declare description: string
+  /** On components and component sets alone, as in Figma. */
+  declare readonly key: string
+  declare readonly remote: boolean
   declare readonly instances: FigmaNodeProxy[]
   declare getInstancesAsync: () => Promise<FigmaNodeProxy[]>
   declare readonly defaultVariant: FigmaNodeProxy | null
@@ -150,12 +173,6 @@ export abstract class FigmaNodeMembers {
   declare vectorNetwork: FigmaVectorNetwork
   declare setVectorNetworkAsync: (vectorNetwork: FigmaVectorNetwork) => Promise<void>
   declare handleMirroring: SceneNode['handleMirroring'] | symbol
-  declare getPluginData: PluginDataMethods['getPluginData']
-  declare setPluginData: PluginDataMethods['setPluginData']
-  declare getPluginDataKeys: PluginDataMethods['getPluginDataKeys']
-  declare getSharedPluginData: PluginDataMethods['getSharedPluginData']
-  declare setSharedPluginData: PluginDataMethods['setSharedPluginData']
-  declare getSharedPluginDataKeys: PluginDataMethods['getSharedPluginDataKeys']
   declare readonly explicitVariableModes: VariableNodeMembers['explicitVariableModes']
   declare readonly resolvedVariableModes: VariableNodeMembers['resolvedVariableModes']
   declare setExplicitVariableModeForCollection: VariableNodeMembers['setExplicitVariableModeForCollection']
@@ -182,6 +199,8 @@ export abstract class FigmaNodeMembers {
   declare setTimelineDuration: (id: string, duration: number) => void
   /** On pages alone, as in Figma. */
   declare loadAsync: () => Promise<void>
+  /** On pages alone, as in Figma. */
+  declare selection: readonly FigmaNodeProxy[]
   declare resetOverrides: () => void
   declare removeOverrides: () => void
 

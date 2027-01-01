@@ -61,7 +61,16 @@ export async function verifyPublicImports(
   const skipped = new Set([
     '@open-pencil/mcp/stdio',
     '@open-pencil/core/runtime-assets/install',
-    '@open-pencil/cloud/runtime/cloudflare'
+    '@open-pencil/cloud/runtime/cloudflare',
+    // A project's host page, which starts answering its editor when it loads.
+    '@open-pencil/code-components/host/vue',
+    '@open-pencil/code-components/host/react',
+    '@open-pencil/code-components/host/start',
+    // A framework's adapter, which imports the framework a project installs as an optional peer.
+    '@open-pencil/code-components/frame/vue',
+    '@open-pencil/code-components/frame/react',
+    // The Vite plugin, which imports the Vite a project installs.
+    '@open-pencil/code-components/vite'
   ])
   const specifiers = manifests
     .flatMap(concreteImportSpecifiers)
