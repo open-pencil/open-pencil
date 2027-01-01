@@ -1,0 +1,2 @@
+- Files save again after a library update removes nested instances or variants, and the update no longer adds a second copy of variants the document does not use (#3250).
+- Files save again after you detach an instance inside a component that a page you have not opened uses (#3250).
