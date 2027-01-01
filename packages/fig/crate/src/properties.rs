@@ -535,7 +535,7 @@ impl<'a> Properties<'a> {
             }
         }
         // A scaled record saves its lengths in placed units, not the component's.
-        if f64::from(self.index.records[record].scale) != 1.0 {
+        if self.index.records[record].scale != 1.0 {
             fields.retain(|field| !SCALED_FIELDS.contains(field));
         }
         Ok(fields)
@@ -655,13 +655,7 @@ impl<'a> Properties<'a> {
 
     /// The completed property definitions of a record's ancestors, nearest first.
     fn ancestor_definitions(&self, record: RecordId) -> crate::Result<Vec<Vec<ComponentPropDef>>> {
-        let mut chain = Vec::new();
-        let mut at = self.index.find(self.index.records[record].parent);
-        // Records hold no parent cycles (`Error::ParentCycle`), so the chain ends.
-        while let Some(ancestor) = at {
-            chain.push(ancestor);
-            at = self.index.find(self.index.records[ancestor].parent);
-        }
+        let chain: Vec<RecordId> = self.index.ancestors(record).skip(1).collect();
         // Outermost first, so each is completed from the ones above it.
         let mut completed: Vec<Vec<ComponentPropDef>> = Vec::new();
         for &ancestor in chain.iter().rev() {
@@ -675,6 +669,12 @@ impl<'a> Properties<'a> {
         Ok(completed)
     }
 
+    /// The steps that put a layer on an occurrence, by position.
+    fn layers_of(&self, occurrence: OccurrenceId) -> &[u32] {
+        let at = usize::from(occurrence);
+        &self.layers[self.layer_start[at] as usize..self.layer_start[at + 1] as usize]
+    }
+
     /// The steps one occurrence's fields come from, in the order they happened: its layers, and
     /// the scales of the instances it is inside.
     pub fn steps(&self, occurrence: OccurrenceId) -> crate::Result<Vec<Step>> {
@@ -682,16 +682,10 @@ impl<'a> Properties<'a> {
         if occurrence >= expansion.occurrences.next_key() {
             return Err(Error::NoOccurrence);
         }
-        let at = usize::from(occurrence);
-        let mut steps: Vec<u32> =
-            self.layers[self.layer_start[at] as usize..self.layer_start[at + 1] as usize].to_vec();
-        let mut owner = occurrence;
-        while owner != OccurrenceId::NONE {
-            let o = usize::from(owner);
-            steps.extend_from_slice(
-                &self.scales[self.scale_start[o] as usize..self.scale_start[o + 1] as usize],
-            );
-            owner = expansion.occurrences[owner].parent;
+        let mut steps = self.layers_of(occurrence).to_vec();
+        for owner in expansion.ancestors(occurrence).map(usize::from) {
+            let scales = self.scale_start[owner] as usize..self.scale_start[owner + 1] as usize;
+            steps.extend_from_slice(&self.scales[scales]);
         }
         steps.sort_unstable();
         Ok(steps

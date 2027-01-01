@@ -13,7 +13,7 @@ impl Tree<'_> {
             let id = self.counter_id();
             let source = Source::Generated(record, generated);
             let generated = self.push_layer(id, Some(layer), None, source);
-            self.layers[layer.0].children.push(generated);
+            self.layers[layer].children.push(generated);
         }
     }
 
@@ -30,7 +30,7 @@ impl Tree<'_> {
         for generated in self.generated(copied) {
             let source = self[generated].source;
             let generated = self.push_copy(scope, generated, Some(copy), source);
-            self.layers[copy.0].children.push(generated);
+            self.layers[copy].children.push(generated);
         }
     }
 }

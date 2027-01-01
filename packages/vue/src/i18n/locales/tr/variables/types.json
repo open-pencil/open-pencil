@@ -1,0 +1,14 @@
+{
+  "color": "Renk",
+  "colorHint": "Boya değerleri",
+  "number": "Sayı",
+  "numberHint": "Boyutlar, boşluklar, opaklık",
+  "text": "Metin",
+  "textHint": "Metinler ve etiketler",
+  "boolean": "Boole",
+  "booleanHint": "Doğru veya yanlış",
+  "easing": "Yumuşatma",
+  "easingHint": "Eğriler ve yaylar",
+  "timing": "Zamanlama",
+  "timingHint": "Süreler ve gecikmeler"
+}

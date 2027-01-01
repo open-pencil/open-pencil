@@ -62,18 +62,15 @@ export function applyTextProps(
   ctx: VarContext,
   fonts: ReadonlyMap<string, FontFamilyStyle>
 ): void {
-  const isIconFont = pen.type === 'icon_font'
-  node.text = isIconFont ? (pen.iconFontName ?? '') : (pen.content ?? '')
-  node.fontFamily = isIconFont
-    ? (pen.iconFontFamily ?? 'Material Symbols Sharp')
-    : (resolveString(pen.fontFamily, ctx) ?? 'Inter')
+  node.text = pen.content ?? ''
+  node.fontFamily = resolveString(pen.fontFamily, ctx) ?? 'Inter'
   bindIfVar(node, 'fontFamily', pen.fontFamily, ctx)
   node.fontSize = resolveNumber(pen.fontSize, ctx, 14)
   bindIfVar(node, 'fontSize', pen.fontSize, ctx)
-  node.fontWeight = fontWeight(pen.fontWeight ?? (isIconFont ? pen.weight : undefined), ctx)
+  node.fontWeight = fontWeight(pen.fontWeight, ctx)
   node.italic = resolveString(pen.fontStyle, ctx)?.toLowerCase() === 'italic'
   // A bundled font's name stands for one face of the family its file names.
-  const bundled = isIconFont ? undefined : fonts.get(node.fontFamily)
+  const bundled = fonts.get(node.fontFamily)
   if (bundled) {
     const { weight, italic } = parseFontStyle(bundled.style)
     Object.assign(node, {

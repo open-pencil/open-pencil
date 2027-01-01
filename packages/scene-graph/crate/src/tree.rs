@@ -28,6 +28,7 @@ use std::collections::{HashMap, HashSet};
 use open_pencil_fig::expand::{OccurrenceFlags, OccurrenceId};
 use open_pencil_fig::index::{RecordFlags, RecordId};
 use open_pencil_fig::{Document, Expansion};
+use typed_index_collections::{TiSlice, TiVec};
 
 use copies::{Copies, Matcher};
 pub use links::{Links, PropertyCopy};
@@ -76,6 +77,18 @@ impl From<open_pencil_fig::Error> for Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LayerId(usize);
 
+impl From<usize> for LayerId {
+    fn from(at: usize) -> Self {
+        Self(at)
+    }
+}
+
+impl From<LayerId> for usize {
+    fn from(layer: LayerId) -> Self {
+        layer.0
+    }
+}
+
 /// An occurrence, by the expansion it is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
@@ -109,7 +122,7 @@ pub struct Layer {
 /// An expanded page, component, or other tree, with the layer each occurrence became.
 struct Part<'d> {
     expansion: Expansion<'d>,
-    layers: Vec<Option<LayerId>>,
+    layers: TiVec<OccurrenceId, Option<LayerId>>,
 }
 
 /// The layers of the pages loaded so far.
@@ -117,7 +130,7 @@ pub struct Tree<'d> {
     document: &'d Document,
     reach: Reach<'d>,
     parts: Vec<Part<'d>>,
-    layers: Vec<Layer>,
+    layers: TiVec<LayerId, Layer>,
     /// The first layer of each record that is a layer of its own.
     of_record: HashMap<RecordId, LayerId>,
     components: HashMap<RecordId, Place>,
@@ -134,7 +147,7 @@ impl core::ops::Index<LayerId> for Tree<'_> {
     type Output = Layer;
 
     fn index(&self, layer: LayerId) -> &Layer {
-        &self.layers[layer.0]
+        &self.layers[layer]
     }
 }
 
@@ -163,7 +176,7 @@ impl<'d> Tree<'d> {
             document,
             reach: Reach::new(document),
             parts: Vec::new(),
-            layers: Vec::new(),
+            layers: TiVec::new(),
             of_record: HashMap::new(),
             components: HashMap::new(),
             types: Types::of(&document.schema),
@@ -197,16 +210,21 @@ impl<'d> Tree<'d> {
         Ok(self)
     }
 
-    pub fn layers(&self) -> &[Layer] {
+    pub fn layers(&self) -> &TiSlice<LayerId, Layer> {
         &self.layers
     }
 
     pub fn ids(&self) -> impl Iterator<Item = LayerId> + use<> {
-        (0..self.layers.len()).map(LayerId)
+        self.layers.keys()
     }
 
-    /// What every layer says about component properties, in the order of `layers`.
-    pub fn links(&self) -> open_pencil_fig::Result<Vec<Links>> {
+    /// The layer and each one holding it, nearest first.
+    fn ancestors(&self, layer: LayerId) -> impl Iterator<Item = LayerId> {
+        core::iter::successors(Some(layer), |&at| self[at].parent)
+    }
+
+    /// What every layer says about component properties.
+    pub fn links(&self) -> open_pencil_fig::Result<TiVec<LayerId, Links>> {
         links::links(self)
     }
 
@@ -214,19 +232,19 @@ impl<'d> Tree<'d> {
     /// about every layer.
     pub fn overrides(
         &self,
-        links: &[Links],
+        links: &TiSlice<LayerId, Links>,
     ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
         overrides::overrides(self, links)
     }
 
-    /// What every layer keeps of its record, in the order of `layers`, given what `links` and
-    /// `overrides` say and the document's variables.
+    /// What every layer keeps of its record, given what `links` and `overrides` say and the
+    /// document's variables.
     pub fn sources(
         &self,
-        links: &[Links],
+        links: &TiSlice<LayerId, Links>,
         overrides: &HashMap<LayerId, Overrides>,
         variables: &Variables,
-    ) -> open_pencil_fig::Result<Vec<SourceMetadata>> {
+    ) -> open_pencil_fig::Result<TiVec<LayerId, SourceMetadata>> {
         source::sources(self, links, overrides, variables)
     }
 
@@ -271,8 +289,8 @@ impl<'d> Tree<'d> {
         let layer = self.record_layer(record, parent, Source::Record(record));
         load.containers.push(layer);
         let index = &self.document.index;
-        let is_page = index.records[record].ty == index.ids.canvas;
-        let placing = placing && !self.is_symbol(record);
+        let is_page = index.is_page(record);
+        let placing = placing && !self.is_component(record);
         for &child in index.children(record) {
             let found = &index.records[child];
             // Slot content is read through the instance assigning it, never as a page's layer.
@@ -319,15 +337,15 @@ impl<'d> Tree<'d> {
         }
         let mut at = root.occurrence;
         while let Some((place, placed)) = self.within(root, at) {
-            if placed.main != RecordId::NONE || self.is_apart(placed.record) {
+            if placed.shows_component() || self.is_apart(placed.record) {
                 let known = self.of_record.get(&placed.record).copied();
-                self.parts[place.part].layers[usize::from(at)] = known;
+                self.parts[place.part].layers[at] = known;
                 at = placed.end;
                 continue;
             }
             let parent = self.parent_layer(root, place, parent);
             let layer = self.record_layer(placed.record, parent, Source::Placed(place));
-            self.parts[place.part].layers[usize::from(at)] = Some(layer);
+            self.parts[place.part].layers[at] = Some(layer);
             load.containers.push(layer);
             at = OccurrenceId(at.0 + 1);
         }
@@ -347,7 +365,7 @@ impl<'d> Tree<'d> {
 
     fn build_component(&mut self, planned: &Planned) -> Result<(), Error> {
         let index = &self.document.index;
-        let parent = index.find(index.records[planned.record].parent);
+        let parent = index.parent(planned.record);
         let parent = parent.and_then(|parent| self.of_record.get(&parent).copied());
         let mut nested = Vec::new();
         self.find_existing(planned.place, parent, &mut nested);
@@ -371,13 +389,13 @@ impl<'d> Tree<'d> {
         let record = self.occurrence(place).record;
         let known = self.of_record.get(&record).copied();
         let existing = known.filter(|&layer| self[layer].parent == parent);
-        self.parts[place.part].layers[usize::from(place.occurrence)] = existing;
+        self.parts[place.part].layers[place.occurrence] = existing;
         if existing.is_some()
-            && self.is_symbol(record)
+            && self.is_component(record)
             && let Some(&component) = self.components.get(&record)
         {
             nested.push((place, component));
-        } else if self.occurrence(place).main == RecordId::NONE {
+        } else if !self.occurrence(place).shows_component() {
             for child in self.children(place) {
                 self.find_existing(child, existing, nested);
             }
@@ -386,7 +404,7 @@ impl<'d> Tree<'d> {
 
     /// Gives a definition's occurrences inside another expansion the layers it was built with.
     fn share_layers(&mut self, place: Place, built: Place) {
-        self.parts[place.part].layers[usize::from(place.occurrence)] = self.layer_at(built);
+        self.parts[place.part].layers[place.occurrence] = self.layer_at(built);
         for (child, counterpart) in self.pairs(place, built) {
             if let Some(counterpart) = counterpart {
                 self.share_layers(child, counterpart);
@@ -398,14 +416,11 @@ impl<'d> Tree<'d> {
     fn place_instances(&mut self, root: Place) -> Result<(), Error> {
         let mut at = root.occurrence;
         while let Some((place, placed)) = self.within(root, at) {
-            if self.is_symbol(placed.record) || self.is_apart(placed.record) {
+            if self.is_component(placed.record) || self.is_apart(placed.record) {
                 at = placed.end;
-            } else if placed.main != RecordId::NONE {
+            } else if placed.shows_component() {
                 if self.layer_at(place).is_none() {
-                    let above = self
-                        .document
-                        .index
-                        .find(self.document.index.records[placed.record].parent);
+                    let above = self.document.index.parent(placed.record);
                     let above = above.and_then(|above| self.of_record.get(&above).copied());
                     let parent = self.parent_layer(root, place, above);
                     self.build(place, parent)?;
@@ -439,11 +454,11 @@ impl<'d> Tree<'d> {
     ) -> Result<LayerId, Error> {
         let placed = self.occurrence(place);
         let layer = if let Some(existing) = self.layer_at(place) {
-            if place.occurrence != building.root && self.is_symbol(placed.record) {
+            if place.occurrence != building.root && self.is_component(placed.record) {
                 return Ok(existing);
             }
             // The layer's fields come from the tree that builds it whole.
-            self.layers[existing.0].source = Source::Placed(place);
+            self.layers[existing].source = Source::Placed(place);
             self.whole.remove(&existing);
             existing
         } else {
@@ -472,12 +487,12 @@ impl<'d> Tree<'d> {
                     layer
                 }
             };
-            self.parts[place.part].layers[usize::from(place.occurrence)] = Some(layer);
+            self.parts[place.part].layers[place.occurrence] = Some(layer);
             layer
         };
-        if placed.main != RecordId::NONE {
+        if placed.shows_component() {
             let component = self.component(placed.main)?;
-            self.layers[layer.0].component = self.layer_at(component);
+            self.layers[layer].component = self.layer_at(component);
         }
         let is_instance = self.is_instance(placed.record);
         let content = placed.flags.contains(OccurrenceFlags::SLOT) || (in_content && !is_instance);
@@ -487,13 +502,13 @@ impl<'d> Tree<'d> {
             children.push(self.create(building, child, Some(layer), container, content)?);
         }
         children.extend(self.generated(layer));
-        self.layers[layer.0].children = children;
+        self.layers[layer].children = children;
         Ok(layer)
     }
 
     fn push_part(&mut self, expansion: Expansion<'d>) -> Place {
         self.parts.push(Part {
-            layers: vec![None; expansion.occurrences.len()],
+            layers: vec![None; expansion.occurrences.len()].into(),
             expansion,
         });
         Place {

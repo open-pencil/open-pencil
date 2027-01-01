@@ -4,7 +4,8 @@
 use open_pencil_fig::index::guid_string;
 use open_pencil_fig::model::{
     AssetRef, BlendMode, CodeComponentId, Color, ComponentPropAssignment, ImageScaleMode, Matrix,
-    NoiseType, Paint, PaintFilterMessage, PaintType, PatternAlignment, PatternTileType, Vector,
+    NodeChange, NodeType, NoiseType, Paint, PaintFilterMessage, PaintType, PatternAlignment,
+    PatternTileType, Vector,
 };
 use serde::Serialize;
 use serde_with::skip_serializing_none;
@@ -215,6 +216,18 @@ impl Fill {
             ),
         }
     }
+}
+
+/// A record's fill paints. A Figma code layer has none of its own: the picture of its last render
+/// stands in for them.
+pub(super) fn record_fill_paints(record: &NodeChange) -> Option<&Vec<Paint>> {
+    record.fill_paints().or_else(|| {
+        record
+            .code_snapshot()
+            .filter(|_| record.r#type() == Some(&NodeType::CodeInstance))?
+            .paints
+            .as_ref()
+    })
 }
 
 pub(super) fn fills(paints: Option<&Vec<Paint>>) -> Vec<Fill> {
