@@ -46,6 +46,8 @@
   "navigationDescription": "Określ, jak porusza się obszar roboczy podczas przewijania i powiększania.",
   "zoomSpeed": "Szybkość powiększania",
   "zoomSpeedDescription": "Jak bardzo każdy krok kółka myszy lub gest uszczypnięcia na gładziku powiększa obszar roboczy.",
+  "scrubbyZoom": "Płynne powiększanie",
+  "scrubbyZoomDescription": "Przeciągnij w prawo lub w lewo narzędziem Powiększenie, aby płynnie przybliżać i oddalać wokół kursora zamiast rysować ramkę.",
   "usage": "Użycie",
   "privacy": "Prywatność",
   "diagnostics": "Diagnostyka",
