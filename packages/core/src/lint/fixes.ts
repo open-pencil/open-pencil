@@ -2,6 +2,7 @@ import { isEmptyObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import type { LintFix, LintMessage } from './types'
@@ -32,9 +33,7 @@ export function graphFixTarget(graph: SceneGraph): LintFixTarget {
     updateNode: (nodeId, changes) => graph.updateNode(nodeId, changes),
     bindVariable: (nodeId, path, variableId) => graph.bindVariable(nodeId, path, variableId),
     convertToFrame: (nodeId) => graph.updateNode(nodeId, { type: 'FRAME' }),
-    deleteNodes: (nodeIds) => {
-      for (const nodeId of nodeIds) graph.deleteNode(nodeId)
-    }
+    deleteNodes: (nodeIds) => deleteKeepingUsedMainComponents(graph, nodeIds)
   }
 }
 
@@ -76,7 +75,11 @@ function canRestructure(graph: SceneGraph, node: SceneNode): boolean {
   return true
 }
 
-function hasAncestorIn(graph: SceneGraph, node: SceneNode, ids: ReadonlySet<string>): boolean {
+function hasAncestorIn(
+  graph: SceneGraph,
+  node: SceneNode,
+  ids: ReadonlyMap<string, unknown>
+): boolean {
   for (const parent of ancestors(graph, node)) if (ids.has(parent.id)) return true
   return false
 }
@@ -90,7 +93,7 @@ export function applyLintFixes(target: LintFixTarget, requests: readonly LintFix
   const { graph } = target
   const updates = new Map<string, Partial<SceneNode>>()
   const conversions = new Set<string>()
-  const deletions = new Set<string>()
+  const deletions = new Map<string, string | null>()
   let applied = 0
   for (const { nodeId, fix } of requests) {
     const node = graph.getNode(nodeId)
@@ -116,17 +119,20 @@ export function applyLintFixes(target: LintFixTarget, requests: readonly LintFix
       case 'delete':
         // Only a layer that is still hidden: one shown since the check is in use.
         if (node.visible || deletions.has(nodeId) || !canRestructure(graph, node)) continue
-        deletions.add(nodeId)
-        break
+        deletions.set(nodeId, node.parentId)
+        continue
     }
     applied++
   }
   for (const [nodeId, changes] of updates) target.updateNode(nodeId, changes)
   for (const nodeId of conversions) target.convertToFrame(nodeId)
-  const roots = [...deletions].filter((nodeId) => {
+  const roots = [...deletions.keys()].filter((nodeId) => {
     const node = graph.getNode(nodeId)
     return node ? !hasAncestorIn(graph, node, deletions) : false
   })
   if (roots.length > 0) target.deleteNodes(roots)
-  return applied
+  const removed = [...deletions].filter(
+    ([nodeId, parentId]) => graph.getNode(nodeId)?.parentId !== parentId
+  )
+  return applied + removed.length
 }

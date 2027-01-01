@@ -50,7 +50,12 @@ import {
 } from './synced-fields'
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
-export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from './deleted'
+export {
+  deleteKeepingUsedMainComponents,
+  keepUsedMainComponents,
+  unusedKeptComponents,
+  usedMainComponents
+} from './deleted'
 export { hasInstanceOverride } from './enclosing-overrides'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
 export { copySources, findCopy, resolveCopyPath } from './lookup'

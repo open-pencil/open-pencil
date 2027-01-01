@@ -1,4 +1,4 @@
-import { propertyOwner } from '../components/properties'
+import { propertyOwner } from '../components/owner'
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyDefinition, SceneNode, SlotSettings } from '../types'
 import { slotPropertyId } from './frames'

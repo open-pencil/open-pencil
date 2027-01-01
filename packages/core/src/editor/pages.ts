@@ -1,5 +1,8 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { instanceMainComponent, keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
+import {
+  deleteKeepingUsedMainComponents,
+  instanceMainComponent
+} from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -384,8 +387,7 @@ export function createPageActions(
     if (idx === -1 || pages.length <= 1) return
     recordEdit(ctx, { label: 'Delete page', selection: 'keep', ownStep: pending }, () => {
       // A main component that instances on other pages use moves to the internal page.
-      keepUsedMainComponents(ctx.graph, [pageId])
-      ctx.graph.deleteNode(pageId)
+      deleteKeepingUsedMainComponents(ctx.graph, [pageId])
     })
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {

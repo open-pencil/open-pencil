@@ -16,7 +16,7 @@ export const render = defineTool({
       v.pipe(
         v.string(),
         v.description(
-          'Node ID to replace — new node takes its position in parent, old node is deleted'
+          'Node ID to replace — new node takes its position in parent, old node is deleted, or kept off the canvas under its id if it is a main component that instances still use'
         )
       )
     ),

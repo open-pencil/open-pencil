@@ -16,6 +16,7 @@ import {
   type IconOptions,
   type IconPaint
 } from '@open-pencil/scene-graph/icons'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
@@ -165,7 +166,7 @@ export function swapIcon(graph: SceneGraph, frameId: string, icon: IconData): vo
   const frame = graph.getNode(frameId)
   if (!frame || !readIcon(frame)) return
   const color = iconColor(graph, frame) ?? BLACK
-  for (const child of graph.getChildren(frameId)) graph.deleteNode(child.id)
+  deleteKeepingUsedMainComponents(graph, [...frame.childIds])
   const name = `${icon.prefix}:${icon.name}`
   const previous = readIcon(frame)
   graph.updateNode(frameId, {

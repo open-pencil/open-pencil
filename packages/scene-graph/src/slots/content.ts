@@ -8,6 +8,7 @@ import {
 } from '../instances/addressing'
 import { heldCopy } from '../instances/adopt'
 import { groupCopyRemovals } from '../instances/copies'
+import { deleteKeepingUsedMainComponents } from '../instances/deleted'
 import {
   instanceLayerId,
   isInstanceLayerId,
@@ -141,7 +142,7 @@ export function resetSlotContent(
     for (const key of dropped) layers.delete(key)
     graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
-  for (const childId of Array.from(frame.childIds)) graph.deleteNode(childId)
+  deleteKeepingUsedMainComponents(graph, [...frame.childIds])
   // A copy goes back to what its component's layer assigns, which may be content of its own; a
   // swapped one shows another component, whose slot that content never filled.
   const holder =
@@ -166,5 +167,5 @@ export function clearSlotContent(
   scope: Extract<SlotScope, { kind: 'slot' }>
 ): void {
   claimSlotContent(graph, scope)
-  for (const childId of Array.from(scope.frame.childIds)) graph.deleteNode(childId)
+  deleteKeepingUsedMainComponents(graph, [...scope.frame.childIds])
 }

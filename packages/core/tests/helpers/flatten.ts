@@ -1,4 +1,4 @@
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type EditorOptions } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { fontManager } from '@open-pencil/core/text'
@@ -16,12 +16,12 @@ export function disposeFlattenEditors() {
   for (const cleanup of cleanups.splice(0)) cleanup()
 }
 
-export async function createEditorWithRenderer() {
+export async function createEditorWithRenderer(options?: EditorOptions) {
   const ck = await getCanvasKit()
   const surface = ck.MakeSurface(200, 200)
   if (!surface) throw new Error('Could not create CanvasKit surface')
   const renderer = new SkiaRenderer(ck, surface)
-  const editor = createEditor()
+  const editor = createEditor(options)
   editor.setCanvasKit(ck, renderer)
   cleanups.push(() => {
     editor.dispose()

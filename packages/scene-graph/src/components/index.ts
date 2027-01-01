@@ -1,3 +1,4 @@
+export * from './owner'
 export * from './properties'
 export * from './variants'
 export {

@@ -2,7 +2,7 @@ import { isNotNil } from 'es-toolkit/predicate'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
-import { keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 
 import { getNodeEditCapability } from '#core/editor/capabilities'
 import { translateOnCanvas } from '#core/editor/clipboard/placement'
@@ -66,11 +66,10 @@ export function replaceTargetsWithCreated(
 
   alignWithTargets(ctx, created, targets)
   reorderCreatedAtReplacementIndex(ctx, created, deleted)
-  const kept = keepUsedMainComponents(
+  deleteKeepingUsedMainComponents(
     ctx.graph,
     deleted.map(({ id }) => id)
   )
-  for (const { id } of deleted) if (!kept.has(id)) ctx.graph.deleteNode(id)
   computeAllLayouts(ctx.graph, ctx.state.currentPageId)
   ctx.setSelectedIds(new Set(created))
   return true

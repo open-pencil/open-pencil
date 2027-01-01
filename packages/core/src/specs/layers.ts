@@ -10,7 +10,10 @@ import {
   specRuleFields,
   specTextFields
 } from '@open-pencil/scene-graph/generated'
-import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import {
+  deleteKeepingUsedMainComponents,
+  instanceMainComponent
+} from '@open-pencil/scene-graph/instances'
 import {
   joinSpecBlocks,
   MAX_SPEC_SOURCE_LENGTH,
@@ -37,6 +40,8 @@ import {
 import { codeBlock, textBlock } from './text'
 import { specTokenRef, specTokenSegments } from './tokens/inline'
 import { drawTokenTable, tokenTable } from './tokens/table'
+
+const layerIds = (layers: readonly SceneNode[]) => layers.map((layer) => layer.id)
 
 const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
   heading: 'Heading',
@@ -261,7 +266,7 @@ export async function drawSpecBlocks(
       )
     }
   }
-  for (const layer of removed) graph.deleteNode(layer.id)
+  deleteKeepingUsedMainComponents(graph, layerIds(removed))
   for (const [index, layer] of order.entries()) {
     if (spec.childIds[index] !== layer.id) graph.insertChildAt(layer.id, spec.id, index)
   }
@@ -343,7 +348,7 @@ export function replaceSpecBlocks(
     const drawn: SceneNode[] = []
     for (const block of blocks)
       drawn.push(takeOver(graph, removed, block) ?? (await createBlockLayer(graph, spec, block)))
-    for (const layer of removed) graph.deleteNode(layer.id)
+    deleteKeepingUsedMainComponents(graph, layerIds(removed))
     for (const [offset, layer] of drawn.entries())
       graph.insertChildAt(layer.id, spec.id, index + offset)
     return drawn
@@ -588,6 +593,6 @@ export function replaceBlockLayer(
   const fresh = appendSpecBlock(graph, spec, block)
   if (!fresh) return null
   graph.insertChildAt(fresh.id, spec.id, index)
-  graph.deleteNode(layer.id)
+  deleteKeepingUsedMainComponents(graph, [layer.id])
   return fresh
 }

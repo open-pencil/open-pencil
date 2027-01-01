@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import { minOf } from '@open-pencil/std/arrays'
 
 import { canMakeBooleanSourceNode } from '#core/canvas/boolean'
@@ -30,7 +31,7 @@ export function flattenSelected(ctx: EditorContext, selectedNodes: SceneNode[]) 
   return recordEdit(ctx, { label, selection: 'restore' }, () => {
     const vector = ctx.graph.createNode('VECTOR', parentId, vectorProps)
     ctx.graph.insertChildAt(vector.id, parentId, firstIndex)
-    for (const id of childIds) ctx.graph.deleteNode(id)
+    deleteKeepingUsedMainComponents(ctx.graph, childIds)
     ctx.setSelectedIds(new Set([vector.id]))
     return vector.id
   })

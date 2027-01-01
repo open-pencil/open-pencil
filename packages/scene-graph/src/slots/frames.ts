@@ -1,5 +1,7 @@
 import { omit } from 'es-toolkit/object'
 
+import { appendAll } from '@open-pencil/std/arrays'
+
 import type { SceneGraph } from '../graph'
 import {
   deleteLayerOverride,
@@ -7,6 +9,7 @@ import {
   overrideTarget,
   setLayerOverride
 } from '../instances/addressing'
+import { deleteKeepingUsedMainComponents } from '../instances/deleted'
 import { isInstanceLayerId } from '../instances/layer-ids'
 import { instanceMainComponent } from '../instances/main-component'
 import { assignmentOverrideField, hasInstanceOverride } from '../instances/overrides'
@@ -178,6 +181,7 @@ export function restoreOwnedSlotContent(
       )
     )
   })
+  const unplaced: string[] = []
   for (const slot of parked.slots) {
     const owner = instanceAtPath(graph, instance, slot.path)
     const frame =
@@ -188,13 +192,14 @@ export function restoreOwnedSlotContent(
       })
     const propertyId = frame && slotPropertyId(frame)
     if (!owner || !frame || !propertyId || assignsOtherContent(owner, propertyId, slot)) {
-      for (const id of slot.content) graph.deleteNode(id)
+      appendAll(unplaced, slot.content)
       continue
     }
     for (const id of Array.from(frame.childIds)) graph.deleteNode(id)
     for (const [index, id] of slot.content.entries()) graph.insertChildAt(id, frame.id, index)
     assignOwnSlotContent(graph, owner, propertyId)
   }
+  deleteKeepingUsedMainComponents(graph, unplaced)
 }
 
 /** Stops `holder` assigning the slot `propertyId`, its owner's record of that included. */

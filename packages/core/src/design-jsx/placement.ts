@@ -91,11 +91,11 @@ function leaveRoots(
 }
 
 /**
- * Undo a render whose layer to replace changed while it rendered, keeping that layer: one an edit
- * moved into a rendered root leaves it before the roots are deleted, and a root it could not
- * leave stays.
+ * Undo a render whose layer to replace or parent changed while it rendered, keeping that layer:
+ * one an edit moved into a rendered root leaves it before the roots are deleted, and a root it
+ * could not leave stays.
  */
-function refuseReplacement(
+function refusePlacement(
   graph: SceneGraph,
   results: RenderResult[],
   placement: RenderPlacement,
@@ -107,32 +107,49 @@ function refuseReplacement(
   for (const result of results) {
     if (!replaceId || !graph.isDescendant(replaceId, result.id)) graph.deleteNode(result.id)
   }
-  throw new Error(`The layer to replace ${reason} while the JSX rendered`)
+  const target = replaceId ? 'layer to replace' : 'parent to render into'
+  throw new Error(`The ${target} ${reason} while the JSX rendered`)
+}
+
+/** Deleting a main component that instances use moves it, with its layers, to the internal page. */
+function parentWasDeleted(graph: SceneGraph, { parentId, pageId }: RenderPlacement): boolean {
+  const page = graph.closest(parentId, (node) => node.type === 'CANVAS')
+  return !page || (page.internalOnly && page.id !== pageId)
 }
 
 /**
  * Where the roots go now: rendering can wait for fonts while other edits move siblings, so the
  * place of the layer it replaces is read again once the roots exist, with the roots moved out of
- * the way so they go in as one block. A render whose layer to replace was deleted or moved to
- * another parent, or whose roots were deleted, is undone and throws, and the layer stays.
+ * the way so they go in as one block. A render whose parent or layer to replace was deleted, or
+ * whose layer to replace moved to another parent or lost its roots, is undone and throws, and the
+ * layer stays.
  */
 function currentPlacement(
   graph: SceneGraph,
   results: RenderResult[],
   placement: RenderPlacement
 ): RenderPlacement {
-  if (!placement.replaceId) return placement
+  const parentDeleted = parentWasDeleted(graph, placement)
+  if (!placement.replaceId) {
+    if (parentDeleted) {
+      refusePlacement(graph, results, placement, 'was deleted')
+    }
+    return placement
+  }
   const replaced = graph.getNode(placement.replaceId)
   const parent = replaced?.parentId ? graph.getNode(replaced.parentId) : undefined
-  if (!replaced || !parent) refuseReplacement(graph, results, placement, 'was deleted')
+  if (!replaced || !parent) refusePlacement(graph, results, placement, 'was deleted')
   // The roots are placed in its parent's coordinates, captured before rendering.
-  if (parent.id !== placement.parentId) refuseReplacement(graph, results, placement, 'moved')
+  if (parent.id !== placement.parentId) refusePlacement(graph, results, placement, 'moved')
+  if (parentDeleted) {
+    refusePlacement(graph, results, placement, 'was deleted')
+  }
   const roots = new Set(results.map((result) => result.id))
   if (graph.closest(parent.id, (ancestor) => roots.has(ancestor.id))) {
-    refuseReplacement(graph, results, placement, 'moved into its replacement')
+    refusePlacement(graph, results, placement, 'moved into its replacement')
   }
   if (results.some((result) => !graph.getNode(result.id))) {
-    refuseReplacement(graph, results, placement, 'lost its replacement')
+    refusePlacement(graph, results, placement, 'lost its replacement')
   }
   for (const result of results) graph.insertChildAt(result.id, parent.id, parent.childIds.length)
   return { ...placement, insertIndex: parent.childIds.indexOf(replaced.id) }

@@ -1,5 +1,3 @@
-import { partition } from 'es-toolkit'
-
 import { figArchiveMetaJSON, type FigUnreadVariable } from '@open-pencil/fig'
 import {
   applyVariableModes,
@@ -45,8 +43,13 @@ import { documentThumbnailSubject, figThumbnailPageId } from '#core/io/formats/f
 import { settleFontDigestMap } from '#core/kiwi/fig/node-change/font/digests'
 
 import { claimMissingComponentGuids } from './missing-components'
+import {
+  assignComponentPropertyGuids,
+  collectComponentPropertyIds,
+  partitionWholePropertyIds
+} from './property-ids'
 import { renderFigThumbnail, type FigThumbnailOptions } from './thumbnail'
-import { assignVariableGuid, assignVariableGuids, variableResourceIds } from './variables'
+import { assignVariableGuids, variableResourceIds } from './variables'
 
 export type KiwiNodeChange = NodeChange & Record<string, unknown>
 
@@ -151,61 +154,6 @@ export function layerSourceGuids(graph: SceneGraph): Set<string> {
     if (node.source.id) guids.add(node.source.id)
   }
   return guids
-}
-
-export function collectComponentPropertyIds(graph: SceneGraph): string[] {
-  const ids = new Set<string>()
-  for (const node of graph.getAllNodes()) {
-    for (const definition of node.componentPropertyDefinitions) ids.add(definition.id)
-    for (const reference of node.componentPropertyReferences) ids.add(reference.propertyId)
-    for (const propertyId of Object.keys(node.componentPropertyAssignments)) ids.add(propertyId)
-    for (const spec of node.variantPropSpecs) ids.add(spec.propDefId)
-  }
-  return [...ids]
-}
-
-/**
- * A property keeps the GUID it was read with, however large: Figma gives properties GUIDs past
- * 31 bits and reads them from a file or a paste, unlike a layer's. Records a save copies
- * unchanged, such as a set's saved definitions, name the property by that GUID. One that spells
- * no GUID, or that a layer or an earlier record already has, gets a new one. Both writers fill
- * the property GUIDs before they write a layer, those past 31 bits before they mint any GUID
- * (`partitionWholePropertyIds`), so nothing new takes a GUID a property keeps.
- */
-export function assignComponentPropertyGuids(
-  propertyIds: readonly string[],
-  localIdCounter: { value: number },
-  propertyIdToGuid: Map<string, GUID>,
-  assignedGuidValues: Set<string>,
-  nodeSourceGuidValues: Set<string>
-): void {
-  for (const propertyId of propertyIds) {
-    const kept = parseGuidOrNull(propertyId, { wholeParts: true })
-    if (kept && !assignedGuidValues.has(propertyId) && !nodeSourceGuidValues.has(propertyId)) {
-      assignedGuidValues.add(propertyId)
-      propertyIdToGuid.set(propertyId, kept)
-      continue
-    }
-    const guid = assignVariableGuid(
-      propertyId,
-      localIdCounter,
-      assignedGuidValues,
-      nodeSourceGuidValues
-    )
-    propertyIdToGuid.set(propertyId, guid)
-  }
-}
-
-/**
- * The property IDs that spell GUIDs past 31 bits, then the rest. A write assigns the first before
- * it mints any GUID: they lie beyond where the counter starts (`firstUnclaimedLocalId`), and no
- * canvas or variable keeps such a GUID. The rest follow variables, which keep a GUID both spell.
- */
-export function partitionWholePropertyIds(propertyIds: readonly string[]) {
-  return partition(
-    propertyIds,
-    (id) => parseGuidOrNull(id) === null && parseGuidOrNull(id, { wholeParts: true }) !== null
-  )
 }
 
 /**
@@ -440,12 +388,14 @@ export async function prepareFigExport(
     options.recordOwners
   )
   const [wholePropertyIds, laterPropertyIds] = partitionWholePropertyIds(propertyIds)
+  const propertyGuidRules = { keepsTakenGuids: options.archiveRecordIds !== undefined }
   assignComponentPropertyGuids(
     wholePropertyIds,
     localIdCounter,
     propertyIdToGuid,
     assignedGuidValues,
-    nodeSourceGuidValues
+    nodeSourceGuidValues,
+    propertyGuidRules
   )
 
   const { canvasEntries, internalCanvasGuid } = buildCanvasEntries(
@@ -487,7 +437,8 @@ export async function prepareFigExport(
     localIdCounter,
     propertyIdToGuid,
     assignedGuidValues,
-    nodeSourceGuidValues
+    nodeSourceGuidValues,
+    propertyGuidRules
   )
   // Pages set modes as layers do, through the collection and mode GUIDs just assigned.
   for (const { page, canvasNc } of canvasEntries) {

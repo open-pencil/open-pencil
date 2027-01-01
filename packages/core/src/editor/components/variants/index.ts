@@ -1,6 +1,7 @@
 import { uniq } from 'es-toolkit/array'
 
 import type { ComponentPropertyDefinition, ComponentPropertyType } from '@open-pencil/scene-graph'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import { buildVariantName, parseVariantName } from '@open-pencil/scene-graph/variant-name'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
@@ -165,7 +166,7 @@ export function createVariantActions(ctx: EditorContext) {
     if (getComponentSetVariants(ctx.graph, componentSetId).length <= 1) return false
     // Undo brings the variant back selected, ready to edit; redo selects the set.
     recordEdit(ctx, { label: 'Remove variant', selection: { before: [variantId] } }, () => {
-      ctx.graph.deleteNode(variantId)
+      deleteKeepingUsedMainComponents(ctx.graph, [variantId])
       ctx.setSelectedIds(new Set([componentSetId]))
     })
     ctx.requestRender()

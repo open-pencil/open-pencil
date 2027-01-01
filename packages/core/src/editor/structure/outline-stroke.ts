@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 
 import {
   layersToOutline,
@@ -60,10 +61,13 @@ export function outlineStrokeSelected(
         const stroke = outlined.stroke
           ? createPiece(ctx, outlined.stroke, parentId, index + (fill ? 1 : 0))
           : null
-        ctx.graph.deleteNode(node.id)
         if (fill) made.push(fill)
         if (stroke) made.push(stroke)
       }
+      deleteKeepingUsedMainComponents(
+        ctx.graph,
+        plan.map((entry) => entry.node.id)
+      )
       ctx.runLayoutForParents(parentIds)
       ctx.setSelectedIds(new Set(made))
       return made

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
 import { parseIconName, type IconProvider } from '@open-pencil/core/icons'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { isIconModified, readIcon, type IconOptions } from '@open-pencil/scene-graph/icons'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { buildIconData } from '#core/icons/artwork'
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
@@ -44,7 +44,7 @@ const provider: IconProvider = {
 }
 
 function setup() {
-  const editor = createEditor({
+  const editor = openTestEditor({
     getViewportSize: () => ({ width: 1000, height: 800 }),
     icons: provider
   })
@@ -115,6 +115,16 @@ describe('icon commands', () => {
     expect(readIcon(getNodeOrThrow(editor.graph, id))).toMatchObject({ name: 'test:lines' })
   })
 
+  test('swap keeps aside a main component put in the icon that an instance uses', async () => {
+    const editor = setup()
+    const id = await insert(editor, 'test:square')
+    const main = editor.graph.createNode('COMPONENT', id, { name: 'Pebble' })
+    editor.graph.createInstance(main.id, editor.state.currentPageId)
+    await editor.swapIconGlyph(id, 'test:lines')
+    expect(getNodeOrThrow(editor.graph, id).childIds).not.toContain(main.id)
+    expect(getNodeOrThrow(editor.graph, main.id).deletedFrom.at(-1)).toBe(id)
+  })
+
   test('swap keeps the icon at its place among its siblings', async () => {
     const editor = setup()
     const id = await insert(editor, 'test:square')
@@ -152,7 +162,7 @@ describe('icon commands across a document change', () => {
         return provider.icons(names, size, options)
       }
     }
-    const editor = createEditor({
+    const editor = openTestEditor({
       getViewportSize: () => ({ width: 1000, height: 800 }),
       icons: slow
     })
@@ -179,7 +189,7 @@ function setupHeld(holds: (names: readonly string[], options?: IconOptions) => b
   const started = new Promise<void>((resolve) => {
     begin = resolve
   })
-  const editor = createEditor({
+  const editor = openTestEditor({
     getViewportSize: () => ({ width: 1000, height: 800 }),
     icons: {
       ...provider,

@@ -37,6 +37,7 @@ export {
 } from './fields'
 export { patchFigRecords, type FigRecordPatch } from './merge'
 export { assertOpenableRecords } from './openable'
+export type { FigPropertyRename } from './property-names'
 export {
   figArchiveComponentUsePages,
   figArchiveRecordPages,

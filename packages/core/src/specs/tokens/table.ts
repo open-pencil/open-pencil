@@ -7,6 +7,7 @@ import {
   specTableSwatchFields,
   specTableTextFields
 } from '@open-pencil/scene-graph/generated'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import {
   getVariablesForCollection,
   lookupCollection,
@@ -76,7 +77,7 @@ function words(
  * modes, then a row per variable, a colour after a swatch.
  */
 export function drawTokenTable(graph: SceneGraph, frame: SceneNode, table: TokenTable): void {
-  for (const child of graph.getChildren(frame.id)) graph.deleteNode(child.id)
+  deleteKeepingUsedMainComponents(graph, [...frame.childIds])
   graph.updateNode(frame.id, specTableFields())
   const header = graph.createNode('FRAME', frame.id, {
     name: table.name,
