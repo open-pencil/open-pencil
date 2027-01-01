@@ -1,9 +1,8 @@
 //! What a layer's new size changes on it besides its box (`scaledGeometryChanges`, and what a
 //! text drops in `textCacheInvalidationChanges`).
 
-use kurbo::Affine;
+use kurbo::{Affine, Size};
 
-use super::Size;
 use crate::convert::{Kind, Layer, Placement};
 
 /// How much a side grows; a flat side, as a straight line's, has nothing to scale along it.
@@ -27,7 +26,7 @@ impl Layer {
     /// Takes the box a resize gives the layer.
     pub(super) fn take_box(&mut self, placement: Placement) {
         let start = std::mem::replace(&mut self.placement, placement);
-        let (before, after) = (Size::from(&start), Size::from(&placement));
+        let (before, after) = (start.size(), placement.size());
         let scale = stretch(before, after);
         let on_path = self.follows_path();
         let outlined =

@@ -10,7 +10,10 @@ import {
   relativeChildRect,
   relativeSizeOf,
   isViewport,
-  viewportOf
+  viewportOf,
+  isTurned,
+  keepsOwnAxes,
+  ownAxisAlong
 } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Size, Vector } from '@open-pencil/scene-graph/primitives'
@@ -31,7 +34,6 @@ import { flowOriginOf, laidOutFlowBox } from './flow-edges'
 import { forgetGroupPlacement, type GeometryWriter, groupPlacementStart } from './group-start'
 import { layoutPadding, obliqueSizeOf, ratioRoomShift, sharesInPixels } from './node'
 import { asTurnedInCell, placedInTurnedBox } from './turn/child'
-import { isTurned, keepsOwnAxes, ownAxisAlong } from './turn/kind'
 
 export type ComputeLayoutFn = (graph: SceneGraph, frameId: string) => void
 

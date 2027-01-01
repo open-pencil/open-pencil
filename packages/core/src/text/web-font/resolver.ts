@@ -8,6 +8,7 @@ import { toError } from '@open-pencil/std/errors'
 import { IS_BROWSER } from '#core/constants'
 import { standardFace, type FamilyFace } from '#core/text/font/faces'
 import type { WebFontStore } from '#core/text/font/sources'
+import { isWebFontProviderURL } from '#core/text/web-font/hosts'
 import {
   createProviderUnifont,
   isRemoteFontSource,
@@ -37,25 +38,6 @@ export const DEFAULT_WEB_FONT_PROVIDER_SETTINGS: Record<WebFontProviderId, boole
 }
 
 export type WebFontFetch = (url: string, init?: RequestInit) => Promise<Response>
-
-/**
- * Hosts the font providers' metadata and stylesheet requests go to. Only these are proxied while
- * a provider resolves; the app's other requests in that window keep their own fetch.
- */
-const WEB_FONT_PROVIDER_HOSTS = new Set([
-  'api.fontshare.com',
-  'api.fontsource.org',
-  'cdn.jsdelivr.net',
-  'fonts.bunny.net',
-  'fonts.google.com',
-  'fonts.googleapis.com'
-])
-
-function isWebFontProviderURL(value: string): boolean {
-  if (!URL.canParse(value)) return false
-  const url = new URL(value)
-  return url.protocol === 'https:' && WEB_FONT_PROVIDER_HOSTS.has(url.hostname)
-}
 
 export function normalizedCoverageText(text: string): string {
   return uniq(Array.from(text)).sort().join('')

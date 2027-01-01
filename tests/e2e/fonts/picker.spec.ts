@@ -32,7 +32,6 @@ async function searchFonts(page: Page, query: string) {
 }
 
 test('font picker selects local fonts without browser web-font access', async ({ page }) => {
-  const fonts = await mockGoogleFonts(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, 'queryLocalFonts', {
       configurable: true,
@@ -72,13 +71,11 @@ test('font picker selects local fonts without browser web-font access', async ({
       }, textId)
     )
     .toBe('OpenPencil Local Font')
-  expect(fonts.counts.metadata).toBe(0)
 })
 
 test('font picker keeps bundled fonts when local and web fonts are unavailable', async ({
   page
 }) => {
-  const fonts = await mockGoogleFonts(page)
   await page.addInitScript(() => {
     Reflect.deleteProperty(window, 'queryLocalFonts')
   })
@@ -90,14 +87,9 @@ test('font picker keeps bundled fonts when local and web fonts are unavailable',
   await expect(
     page.getByTestId('font-picker-item').filter({ hasText: /^Interbundled$/ })
   ).toBeVisible()
-  await expect(
-    page.getByTestId('font-picker-item').filter({ hasText: 'OpenPencil Google Font' })
-  ).toHaveCount(0)
-  expect(fonts.counts.metadata).toBe(0)
 })
 
 test('font picker keeps bundled fonts when local font permission is rejected', async ({ page }) => {
-  const fonts = await mockGoogleFonts(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, 'queryLocalFonts', {
       configurable: true,
@@ -114,10 +106,6 @@ test('font picker keeps bundled fonts when local font permission is rejected', a
   await expect(
     page.getByTestId('font-picker-item').filter({ hasText: /^Interbundled$/ })
   ).toBeVisible()
-  await expect(
-    page.getByTestId('font-picker-item').filter({ hasText: 'OpenPencil Google Font' })
-  ).toHaveCount(0)
-  expect(fonts.counts.metadata).toBe(0)
 })
 
 test('font picker keeps bundled Inter available when local and Google fonts are unavailable', async ({
@@ -135,4 +123,20 @@ test('font picker keeps bundled Inter available when local and Google fonts are 
   await expect(
     page.getByTestId('font-picker-item').filter({ hasText: /^Interbundled$/ })
   ).toBeVisible()
+})
+
+test('font picker lists Google fonts a page finds through the Cloud server', async ({ page }) => {
+  const fonts = await mockGoogleFonts(page)
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'queryLocalFonts')
+  })
+
+  await openTypographyForText(page)
+  await openFontPicker(page)
+  await searchFonts(page, 'OpenPencil Google Font')
+
+  await expect(
+    page.getByTestId('font-picker-item').filter({ hasText: 'OpenPencil Google Font' })
+  ).toBeVisible()
+  expect(fonts.counts.metadata).toBe(1)
 })

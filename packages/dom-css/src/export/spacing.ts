@@ -154,6 +154,21 @@ export function addOverlapMargin(
 }
 
 /**
+ * Whether a frame draws its first child on top of the next ones where they overlap, one placed out
+ * of the flow or ones under a negative gap. CSS paints them in document order, which the page keeps,
+ * so `z-index` turns it around within a stacking context of the frame's own.
+ */
+export function stacksFirstOnTop(graph: SceneGraph, node: SceneNode): boolean {
+  if (!node.itemReverseZIndex || node.layoutMode === 'NONE') return false
+  const shown = graph.getChildren(node.id).filter(({ visible }) => visible)
+  if (shown.length < 2) return false
+  return (
+    flowOverlap(graph, node) > 0 ||
+    shown.some(({ layoutPositioning }) => layoutPositioning === 'ABSOLUTE')
+  )
+}
+
+/**
  * Keeps each child in a frame's flow above the siblings before it that it may overlap, one placed
  * out of the flow or one under a negative gap, taking the children in document order. CSS paints
  * what is positioned over what is not, whatever their order, so such a child is positioned too.
@@ -162,7 +177,16 @@ export function flowPaintOrder(
   graph: SceneGraph,
   frame: SceneNode
 ): (child: SceneNode, projected: DesignNode | null) => void {
-  if (frame.layoutMode === 'NONE' || frame.itemReverseZIndex) return () => undefined
+  if (frame.layoutMode === 'NONE') return () => undefined
+  if (stacksFirstOnTop(graph, frame)) {
+    let above = frame.childIds.length
+    return (_child, projected) => {
+      above -= 1
+      if (above > 0 && projected?.type === 'element')
+        (projected.inlineStyle ??= {})['z-index'] = String(above)
+    }
+  }
+  if (frame.itemReverseZIndex) return () => undefined
   const overlaps = flowOverlap(graph, frame) > 0
   let covered = false
   return (child, projected) => {

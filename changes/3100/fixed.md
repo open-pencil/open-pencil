@@ -1,0 +1,1 @@
+- Searches in the command palette and pickers ignore accents, so `ice` finds “İçe aktar” and `element` finds “Élément”.

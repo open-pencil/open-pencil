@@ -1,0 +1,1 @@
+- Undo brings back a deleted page with its layers.

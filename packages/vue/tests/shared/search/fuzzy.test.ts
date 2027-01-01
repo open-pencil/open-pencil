@@ -14,6 +14,18 @@ describe('fuzzy search', () => {
     expect(fuzzySearch(items, ['name'], 'varibles').map((item) => item.name)).toEqual(['Variables'])
   })
 
+  test('finds accented names however they are typed', () => {
+    const translated = [{ name: 'İçe aktar' }, { name: 'Élément' }]
+    for (const query of ['içe', 'ice', 'İÇE']) {
+      expect(fuzzySearch(translated, ['name'], query).map((item) => item.name)).toEqual([
+        'İçe aktar'
+      ])
+    }
+    expect(fuzzySearch(translated, ['name'], 'element').map((item) => item.name)).toEqual([
+      'Élément'
+    ])
+  })
+
   test('searches every key it is given', () => {
     expect(fuzzySearch(items, ['name', 'keywords'], 'tokens').map((item) => item.name)).toEqual([
       'Variables'

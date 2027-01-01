@@ -354,6 +354,7 @@ export * from './versions'
 export * from './libraries'
 export * from './comments'
 export * from './community'
+export * from './fonts'
 export {
   DOCUMENT_REPORT_DESCRIPTION_MAX,
   documentReportReasonSchema,

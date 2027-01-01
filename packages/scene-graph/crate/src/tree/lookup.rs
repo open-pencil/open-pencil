@@ -29,17 +29,15 @@ impl Tree<'_> {
     }
 
     pub(super) fn children(&self, place: Place) -> Vec<Place> {
-        let mut children = Vec::new();
-        let mut at = self.occurrence(place).first_child;
-        while at != OccurrenceId::NONE {
-            let child = Place {
-                occurrence: at,
-                ..place
-            };
-            children.push(child);
-            at = self.occurrence(child).next_sibling;
-        }
+        let children = self.parts[place.part]
+            .expansion
+            .children_of(place.occurrence);
         children
+            .map(|occurrence| Place {
+                occurrence,
+                ..place
+            })
+            .collect()
     }
 
     /// Each child of `target` with the child of `source` that places the same record. The two
@@ -69,7 +67,7 @@ impl Tree<'_> {
     }
 
     pub(super) fn layer_at(&self, place: Place) -> Option<LayerId> {
-        self.parts[place.part].layers[usize::from(place.occurrence)]
+        self.parts[place.part].layers[place.occurrence]
     }
 
     /// Where a component was built.
@@ -87,12 +85,12 @@ impl Tree<'_> {
         }
     }
 
-    pub(super) fn is_symbol(&self, record: RecordId) -> bool {
-        self.document.index.records[record].ty == self.document.index.ids.symbol
+    pub(super) fn is_component(&self, record: RecordId) -> bool {
+        self.document.index.is_component(record)
     }
 
     pub(super) fn is_instance(&self, record: RecordId) -> bool {
-        self.document.index.records[record].ty == self.document.index.ids.instance
+        self.document.index.is_instance(record)
     }
 
     /// Whether a record is kept beside the layers rather than being one: motion, or a variable.

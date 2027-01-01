@@ -8,6 +8,7 @@ use open_pencil_fig::model::{
     NodeChange, PaintType,
 };
 use open_pencil_fig::{Document, Properties};
+use typed_index_collections::TiVec;
 
 use crate::convert::is_component_set;
 
@@ -25,9 +26,9 @@ pub(super) enum Reached {
 /// The records one load needs, whatever earlier loads needed.
 pub(super) struct Reach<'d> {
     document: &'d Document,
-    records: Vec<Reached>,
+    records: TiVec<RecordId, Reached>,
     /// Records whose variants, were they a component set, have been considered.
-    sets: Vec<bool>,
+    sets: TiVec<RecordId, bool>,
 }
 
 impl<'d> Reach<'d> {
@@ -35,13 +36,13 @@ impl<'d> Reach<'d> {
         let count = document.index.records.len();
         Self {
             document,
-            records: vec![Reached::Not; count],
-            sets: vec![false; count],
+            records: vec![Reached::Not; count].into(),
+            sets: vec![false; count].into(),
         }
     }
 
     pub(super) fn of(&self, record: RecordId) -> Reached {
-        self.records[usize::from(record)]
+        self.records[record]
     }
 
     /// Starts a load of `roots`: what they need, themselves included.
@@ -64,7 +65,7 @@ impl<'d> Reach<'d> {
             {
                 continue;
             }
-            self.records[usize::from(record)] = Reached::Content;
+            self.records[record] = Reached::Content;
             self.contain(record);
             pending.extend(index.children(record));
             self.variants(record, &properties, &mut pending)?;
@@ -78,10 +79,11 @@ impl<'d> Reach<'d> {
     /// Marks the containers above a record, up to one marked before.
     fn contain(&mut self, record: RecordId) {
         let index = &self.document.index;
-        let mut above = index.find(index.records[record].parent);
-        while let Some(at) = above.filter(|&at| self.of(at) == Reached::Not) {
-            self.records[usize::from(at)] = Reached::Container;
-            above = index.find(index.records[at].parent);
+        for at in index.ancestors(record).skip(1) {
+            if self.of(at) != Reached::Not {
+                break;
+            }
+            self.records[at] = Reached::Container;
         }
     }
 
@@ -94,14 +96,13 @@ impl<'d> Reach<'d> {
         pending: &mut Vec<RecordId>,
     ) -> open_pencil_fig::Result<()> {
         let index = &self.document.index;
-        let symbol = index.ids.symbol;
-        if index.records[record].ty != symbol {
+        if !index.is_component(record) {
             return Ok(());
         }
-        let Some(set) = index.find(index.records[record].parent) else {
+        let Some(set) = index.parent(record) else {
             return Ok(());
         };
-        if core::mem::replace(&mut self.sets[usize::from(set)], true) || self.is_internal(set)? {
+        if core::mem::replace(&mut self.sets[set], true) || self.is_internal(set)? {
             return Ok(());
         }
         if properties
@@ -109,21 +110,17 @@ impl<'d> Reach<'d> {
             .is_some_and(|set| is_component_set(&set))
         {
             let children = index.children(set).iter().copied();
-            pending.extend(children.filter(|&child| index.records[child].ty == symbol));
+            pending.extend(children.filter(|&child| index.is_component(child)));
         }
         Ok(())
     }
 
     fn is_internal(&self, record: RecordId) -> open_pencil_fig::Result<bool> {
         let index = &self.document.index;
-        let mut at = Some(record);
-        while let Some(found) = at {
-            if index.records[found].ty == index.ids.canvas {
-                return Ok(self.document.record(found)?.internal_only() == Some(true));
-            }
-            at = index.find(index.records[found].parent);
-        }
-        Ok(false)
+        let Some(page) = index.ancestors(record).find(|&at| index.is_page(at)) else {
+            return Ok(false);
+        };
+        Ok(self.document.record(page)?.internal_only() == Some(true))
     }
 
     /// The records a record names, and those its overrides name, at every depth.

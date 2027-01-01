@@ -4,6 +4,7 @@ import { enforcedAspectRatio, layoutSizingInParent } from '@open-pencil/scene-gr
 import type { DesignStyleDeclaration } from '../types'
 import { borderWidthField, borderWidths, strokeIsShadows } from './css'
 import type { FieldCSS } from './paint-style'
+import { turnShift } from './turn'
 
 const AXES = {
   width: { constraint: 'horizontalConstraint', start: 'left', end: 'right', at: 'x' },
@@ -162,7 +163,7 @@ function placedAxis(node: SceneNode, parent: SceneNode | undefined, axis: Axis, 
   const inset = border?.[start] ?? 0
   const room = (parent?.[axis] ?? 0) - inset - (border?.[end] ?? 0)
   const kind: ConstraintType = parent && room > 0 ? node[constraint] : 'MIN'
-  const before = node[at] - inset
+  const before = node[at] + turnShift(node)[at] - inset
   return { kind, room, before, after: room - before - node[axis] }
 }
 

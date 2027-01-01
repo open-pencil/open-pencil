@@ -1,4 +1,8 @@
-import { CLOUD_BILLING_TOKEN_PATH, CLOUD_DISCOVERY_PATH } from '#cloud/contract'
+import {
+  CLOUD_BILLING_TOKEN_PATH,
+  CLOUD_DISCOVERY_PATH,
+  isCloudFontListPath
+} from '#cloud/contract'
 import type { MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 
@@ -6,13 +10,15 @@ import { cors } from 'hono/cors'
 const COMMUNITY_API_PATH = '/api/community'
 
 /**
- * Whether an address is a public read any page may make: the server's discovery, and the
- * community gallery's list, documents, and thumbnails. They need no account, so they carry none.
+ * Whether an address is a public read any page may make: the server's discovery, the font lists it
+ * fetches for browsers, and the community gallery's list, documents, and thumbnails. They need no
+ * account, so they carry none.
  */
 function isOpenRead(method: string, path: string): boolean {
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') return false
   return (
     path === CLOUD_DISCOVERY_PATH ||
+    isCloudFontListPath(path) ||
     path === COMMUNITY_API_PATH ||
     path.startsWith(`${COMMUNITY_API_PATH}/`)
   )
@@ -22,8 +28,8 @@ function isOpenRead(method: string, path: string): boolean {
  * Cross-origin access to the server. Its own pages and the origins it trusts send their account
  * with every request. The billing service the server advertises, at `billingOrigin`, may ask for a
  * billing token with the visitor's account, and nothing else. Any other page, such as the
- * documentation site's landing showing the tour, may read the discovery and the gallery without
- * one, and nothing else.
+ * documentation site's landing showing the tour, may read the discovery, the font lists, and the
+ * gallery without one, and nothing else.
  */
 export function createCloudCORS(
   allowedOrigins: ReadonlySet<string>,
