@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
@@ -10,27 +10,16 @@ import {
   slideSettings
 } from '@open-pencil/scene-graph/slides'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { canvasRootId, createEditor } from '#core/editor'
+import { canvasRootId } from '#core/editor'
+import type { createEditor } from '#core/editor'
 import { resolvePasteTarget, sourcePasteTarget } from '#core/editor/clipboard/paste/target'
 import { createDocumentGraph } from '#core/editor/document-settings'
 
-const opened: Editor[] = []
-
-afterEach(() => {
-  for (const editor of opened.splice(0)) editor.dispose()
-})
-
-/** An editor this file disposes after each test. */
-function open(...args: Parameters<typeof createEditor>): Editor {
-  const editor = createEditor(...args)
-  opened.push(editor)
-  return editor
-}
-
 /** A deck of three slides in two sections: A and B, then C. */
 function setup() {
-  const editor = open()
+  const editor = openTestEditor()
   editor.replaceGraph(createDocumentGraph('slides', 'light'))
   const a = expectDefined(slides(editor)[0]?.[0])
   const b = expectDefined(editor.addSlide(a))
@@ -210,21 +199,21 @@ test('clicks and new layers on the stage belong to the slide it shows', () => {
 })
 
 test('a deck opens on its first slide, and a design on the whole page', () => {
-  const editor = open()
+  const editor = openTestEditor()
   editor.replaceGraph(createDocumentGraph('slides', 'light'))
   expect(editor.state.focusedSlideId).toBe(expectDefined(slides(editor)[0]?.[0]))
   editor.replaceGraph(createDocumentGraph('design', 'light'))
   expect(editor.state.focusedSlideId).toBeNull()
-  const fresh = open({ graph: createDocumentGraph('slides', 'light') })
+  const fresh = openTestEditor({ graph: createDocumentGraph('slides', 'light') })
   expect(names(fresh)).toEqual(['1'])
   expect(fresh.state.focusedSlideId).toBe(expectDefined(slides(fresh)[0]?.[0]))
 })
 
 test('a deck read from a file opens on its first slide once its page has its layers', async () => {
-  const deck = open()
+  const deck = openTestEditor()
   deck.replaceGraph(createDocumentGraph('slides', 'light'))
   const bytes = await exportFigFile(deck.graph)
-  const editor = open()
+  const editor = openTestEditor()
   editor.replaceGraph(await parseFigFile(bytes.slice().buffer, { populate: 'none' }))
   expect(editor.state.focusedSlideId).toBeNull()
   await editor.switchPage(editor.state.currentPageId)
@@ -321,7 +310,7 @@ describe('slide size', () => {
 })
 
 test('deleting the slide on the stage and undoing it comes back to Slide view', () => {
-  const editor = open()
+  const editor = openTestEditor()
   editor.replaceGraph(createDocumentGraph('slides', 'light'))
   const only = expectDefined(editor.state.focusedSlideId)
   editor.deleteSlides([only])
@@ -394,7 +383,7 @@ test('undoing a Slide view edit from another page leaves the page shown as it is
 })
 
 test("Play moves a slide's layers through its build on the canvas, then lets go", async () => {
-  const editor = open()
+  const editor = openTestEditor()
   editor.replaceGraph(createDocumentGraph('slides', 'light'))
   const slide = expectDefined(slides(editor)[0]?.[0])
   expect(editor.previewBuild(slide)).toBe(false)

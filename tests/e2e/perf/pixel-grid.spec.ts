@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 // The grid is redrawn on every frame of a pan or zoom. Drawn line by line as a path it cost about
 // 8 ms of CPU per frame at 400% on a 1440 × 900 Retina viewport; as one shader draw it costs about
@@ -8,8 +7,7 @@ test.use({ deviceScaleFactor: 2, viewport: { width: 1440, height: 900 } })
 
 test('the pixel grid adds no CPU time to panning frames', async ({ page }) => {
   test.setTimeout(60_000)
-  await page.goto('/?test&no-chrome&no-rulers')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page, '/?test&no-chrome&no-rulers')
   const cost = await page.evaluate(async () => {
     const found = window.openPencil?.getStore?.()
     if (!found?.renderer) throw new Error('OpenPencil renderer not initialized')

@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { propertyField, propertySection } from '#tests/helpers/properties'
 
 const paths = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'] as const
@@ -7,9 +6,7 @@ const paths = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLe
 test('collapsed equivalent corners preserve their shared token through expansion and edits', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const id = await page.evaluate(() => {
     const editor = window.openPencil?.getStore?.()
     if (!editor) throw new Error('Editor unavailable')

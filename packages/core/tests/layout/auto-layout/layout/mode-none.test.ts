@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { pageId, rect } from '#core-tests/helpers/layout'
+import { rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('layout mode NONE', () => {
   test('computeLayout does nothing for NONE layout', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       name: 'Plain',
       layoutMode: 'NONE',
       width: 400,

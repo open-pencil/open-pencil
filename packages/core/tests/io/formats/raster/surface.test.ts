@@ -1,17 +1,16 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+
+import { testRenderer } from '#core-tests/canvas/helpers'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type ColorProfile } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { skColorSpace } from '#core/canvas/renderer/colors'
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { renderNodesToImage, renderNodesToPixels } from '#core/io/formats/raster/render'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /** A half-transparent ellipse, whose antialiased edge tells premultiplied from straight alpha. */
 function ellipseDocument(space: ColorProfile) {
   const graph = new SceneGraph()

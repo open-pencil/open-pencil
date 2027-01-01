@@ -14,7 +14,7 @@ import {
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { fills, must, rectangles, swappable } from '../helpers/swappable'
+import { fills, rectangles, swappable } from '../helpers/swappable'
 
 describe('bindings a switch keeps', () => {
   test('re-apply a binding override per field, keeping the new layer’s other bindings', () => {
@@ -71,7 +71,11 @@ describe('bindings a switch keeps', () => {
     )
     graph.bindVariable(child('Bg').id, 'opacity', faint.id)
     graph.swapInstanceComponent(instance.id, onVariant.id)
-    graph.bindVariable(must(graph.getChildren(offVariant.id)[0]).id, 'fills/0/color', blue.id)
+    graph.bindVariable(
+      expectDefined(graph.getChildren(offVariant.id)[0]).id,
+      'fills/0/color',
+      blue.id
+    )
     graph.swapInstanceComponent(instance.id, offVariant.id)
     expect(child('Bg').boundVariables).toEqual({ opacity: faint.id, 'fills/0/color': blue.id })
   })
@@ -85,7 +89,7 @@ describe('overrides a switch kept', () => {
     )
     override(child('Bg').id, { opacity: 0.5 })
     graph.swapInstanceComponent(instance.id, onVariant.id)
-    const other = must(graph.createInstance(onVariant.id, graph.getPages()[0].id))
+    const other = expectDefined(graph.createInstance(onVariant.id, graph.getPages()[0].id))
     renameKeptOverrides(graph, new Map([[other.id, instance.id]]))
     graph.swapInstanceComponent(instance.id, offVariant.id)
     expect(child('Bg').opacity).toBe(1)

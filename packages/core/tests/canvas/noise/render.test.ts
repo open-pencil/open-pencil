@@ -1,6 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels, surfacePixels } from '#core-tests/helpers/pixels'
+
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { noise } from '@open-pencil/design-jsx'
@@ -16,9 +19,7 @@ import { withNoiseEffects } from '#core/canvas/noise/render'
 import { noiseUniforms } from '#core/canvas/noise/shader'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const SIZE = 128
 
 /** The red channel of a 128 px white square with `effect`, exported at 1× from a `space` document. */
@@ -32,22 +33,8 @@ function exportedRed(effect: Effect, space: ColorProfile = 'srgb'): Uint8Array {
     fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }],
     effects: [effect]
   })
-  const png = renderNodesToImage(ck, renderer, graph, page, [node.id], { scale: 1, format: 'PNG' })
-  const image = expectDefined(ck.MakeImageFromEncoded(expectDefined(png)))
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: SIZE,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return Uint8Array.from({ length: SIZE * SIZE }, (_, i) => pixels[i * 4])
-  } finally {
-    image.delete()
-  }
+  const pixels = exportedPixels(ck, renderer, graph, page, [node.id]).data
+  return Uint8Array.from({ length: SIZE * SIZE }, (_, i) => pixels[i * 4])
 }
 
 /** How much black noise covers each pixel, and the share of pixels it leaves uncovered. */
@@ -104,15 +91,7 @@ describe('noise effects drawn as Figma draws them', () => {
         canvas.drawRect(ck.LTRBRect(0, 0, SIZE, SIZE), white)
       )
       white.delete()
-      const direct = expectDefined(
-        surface.makeImageSnapshot().readPixels(0, 0, {
-          width: SIZE,
-          height: SIZE,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
+      const direct = surfacePixels(ck, surface).data
       const exported = exportedRed(effect)
       let same = 0
       for (let i = 0; i < exported.length; i++) if (exported[i] === direct[i * 4]) same += 1
@@ -226,11 +205,8 @@ describe('noise effects drawn as Figma draws them', () => {
     const exported = (with_: SkiaRenderer, scale: number) =>
       expectDefined(renderNodesToImage(ck, with_, graph, page, [node.id], { scale, format: 'PNG' }))
     exported(renderer, 1)
-    const fresh = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-    try {
-      expect(exported(renderer, 2)).toEqual(exported(fresh, 2))
-    } finally {
-      fresh.destroy()
-    }
+    const fresh = testRenderer(ck)
+
+    expect(exported(renderer, 2)).toEqual(exported(fresh, 2))
   })
 })

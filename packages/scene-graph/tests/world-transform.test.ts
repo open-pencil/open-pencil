@@ -10,15 +10,12 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getWorldHandles, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import TransformMatrix from '@open-pencil/scene-graph/matrix'
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('world transform — getAbsolutePosition', () => {
   test('simple translate: node at (100, 200) has abs pos (100, 200)', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 200,
@@ -30,7 +27,7 @@ describe('world transform — getAbsolutePosition', () => {
 
   test('nested translate: child at (10, 20) in frame at (100, 200) = (110, 220)', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       name: 'F',
       x: 100,
       y: 200,
@@ -49,7 +46,7 @@ describe('world transform — getAbsolutePosition', () => {
 
   test('deeply nested: 3 levels of translation accumulate', () => {
     const graph = new SceneGraph()
-    const f1 = graph.createNode('FRAME', pageId(graph), {
+    const f1 = graph.createNode('FRAME', firstPageId(graph), {
       name: 'F1',
       x: 10,
       y: 20,
@@ -75,7 +72,7 @@ describe('world transform — getAbsolutePosition', () => {
 
   test('rotated node: 90° rotation of 100x100 at (200, 200)', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 200,
       y: 200,
@@ -93,7 +90,7 @@ describe('world transform — getAbsolutePosition', () => {
 
   test('rotated node: 180° rotation maps origin to opposite corner', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 100,
@@ -110,7 +107,7 @@ describe('world transform — getAbsolutePosition', () => {
 
   test('flipX node: getAbsolutePosition returns mirrored origin', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 200,
@@ -126,7 +123,7 @@ describe('world transform — getAbsolutePosition', () => {
 
   test('flipY node: getAbsolutePosition returns mirrored origin', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 200,
@@ -143,7 +140,7 @@ describe('world transform — getAbsolutePosition', () => {
   test('child of rotated parent: position is in rotated parent space', () => {
     const graph = new SceneGraph()
     // Parent 100x100 at (0,0), rotated 90°
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'P',
       x: 0,
       y: 0,
@@ -179,7 +176,7 @@ describe('world transform — getAbsolutePosition', () => {
 describe('world transform — getWorldMatrix center invariance', () => {
   test('center of node is invariant under rotation', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 200,
@@ -196,7 +193,7 @@ describe('world transform — getWorldMatrix center invariance', () => {
 
   test('center of flipX node is invariant', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 200,
@@ -212,7 +209,7 @@ describe('world transform — getWorldMatrix center invariance', () => {
 
   test('center of rotated+flipped node is invariant', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 300,
       y: 400,
@@ -229,7 +226,7 @@ describe('world transform — getWorldMatrix center invariance', () => {
 
   test('nested rotation: child center invariant through parent rotation', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'P',
       x: 0,
       y: 0,
@@ -261,7 +258,7 @@ describe('world transform — getWorldMatrix center invariance', () => {
 describe('world transform — corner mapping', () => {
   test('all four corners of unrotated node map correctly', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 200,
@@ -284,7 +281,7 @@ describe('world transform — corner mapping', () => {
   test('all four corners of 90° rotated node map correctly', () => {
     const graph = new SceneGraph()
     // 80x60 node at (100, 100), rotated 90° around center (40, 30)
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 100,
@@ -313,7 +310,7 @@ describe('world transform — corner mapping', () => {
 describe('getWorldHandles — localRect override', () => {
   test('defaults to full node bounds', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'R',
       x: 100,
       y: 200,
@@ -331,7 +328,7 @@ describe('getWorldHandles — localRect override', () => {
   // to the box corners or the visible handles are unclickable.
   test('localRect insets handles to the given box', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'T',
       x: 100,
       y: 200,

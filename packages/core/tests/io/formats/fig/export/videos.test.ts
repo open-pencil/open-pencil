@@ -1,7 +1,6 @@
 import { expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 
 import { open } from '#core-tests/helpers/fig/archive'
-import { layerNamed } from '#core-tests/helpers/fig/patch'
 import { unzipSync, zipSync, type Zippable } from 'fflate'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
@@ -11,6 +10,7 @@ import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { parseFigFileViaWorker } from '#core/io/formats/fig/read'
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'

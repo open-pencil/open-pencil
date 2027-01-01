@@ -1,4 +1,8 @@
+import { afterAll, beforeAll } from 'bun:test'
+import { mkdir, rm } from 'node:fs/promises'
 import { type RequestOptions, request as httpRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import * as v from 'valibot'
 import { WebSocket } from 'ws'
@@ -9,6 +13,28 @@ import { ALL_TOOLS } from '@open-pencil/core/tools'
 import type { ToolDescriptor } from '@open-pencil/mcp/tools'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { randomHex } from '@open-pencil/std/random'
+
+/** Whether servers listen on a Unix socket here, beside their TCP port. */
+export const isUnix = process.platform !== 'win32'
+
+export const TEST_AUTH_TOKEN = 'test-auth-token'
+
+/**
+ * A folder for one test file's sockets, made before its tests and removed after them. Returns a
+ * function that names a new socket each time, or null where servers have none. The system limits
+ * how long a socket's path may be, so keep `name` short.
+ */
+export function useSocketDir(name: string): () => string | null {
+  const directory = join(tmpdir(), `op-mcp-${name}-${process.pid}`)
+  let count = 0
+  beforeAll(async () => {
+    if (isUnix) await mkdir(directory, { recursive: true })
+  })
+  afterAll(async () => {
+    if (isUnix) await rm(directory, { recursive: true, force: true })
+  })
+  return () => (isUnix ? join(directory, `${++count}.sock`) : null)
+}
 
 const toolDescriptorSchema = v.looseObject({ name: v.string(), enabled: v.boolean() })
 

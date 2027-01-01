@@ -8,6 +8,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
+import { fetchStub, routeStub } from '@open-pencil/test-support/fetch'
 
 import { saveAccountArchive } from '@/app/cloud-portal/archive'
 
@@ -24,8 +25,7 @@ type Stored = {
 
 /** A server holding `stored`: its API names each file, its object store serves the bytes. */
 function server(stored: Stored[]): typeof fetch {
-  return (async (input: string | URL | Request) => {
-    const url = new URL(input instanceof Request ? input.url : input.toString())
+  return routeStub(async (url) => {
     const comments = stored.find(
       (candidate) => url.pathname === `/api/documents/${candidate.id}/threads`
     )
@@ -71,7 +71,7 @@ function server(stored: Stored[]): typeof fetch {
         images: []
       }
     })
-  }) as typeof fetch
+  })
 }
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000010${n}`
@@ -105,9 +105,8 @@ function pickedFile() {
 function counted(inner: typeof fetch) {
   let open = 0
   const counts = { most: 0 }
-  const wrapped = (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : input.toString()
-    if (!url.includes('/objects/')) return inner(input, init)
+  const wrapped = routeStub(async (url, init, input) => {
+    if (!url.pathname.includes('/objects/')) return inner(input, init)
     open++
     counts.most = Math.max(counts.most, open)
     try {
@@ -115,7 +114,7 @@ function counted(inner: typeof fetch) {
     } finally {
       open--
     }
-  }) as typeof fetch
+  })
   return { fetch: wrapped, counts }
 }
 
@@ -185,10 +184,10 @@ describe('account archive', () => {
     const result = await saveAccountArchive([{ id: id(1), name: 'Plan', workspaceName: 'Solo' }], {
       apiURL: `${ORIGIN}/api`,
       archiveName: 'Files.zip',
-      fetch: (async (_input: string | URL | Request) => {
+      fetch: fetchStub(async () => {
         fetched++
         return new Response('unused')
-      }) as typeof fetch,
+      }),
       pickFile: () => Promise.reject(new DOMException('The user aborted a request.', 'AbortError'))
     })
     expect(result).toBeNull()

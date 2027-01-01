@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import { access } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -12,7 +10,9 @@ import {
   connectMockBrowser,
   readHealthState,
   waitForHealthState,
-  type MockBrowser
+  type MockBrowser,
+  TEST_AUTH_TOKEN,
+  useSocketDir
 } from '../helpers/server'
 
 // Issue #488: an MCP server spawned by the app but never claimed by one
@@ -22,13 +22,7 @@ import {
 // The watchdog runs on fake timers, so each test ends the grace period itself and waits for what
 // the server reports, never for wall-clock time.
 
-const TEST_AUTH_TOKEN = 'test-auth-token'
-let testCounter = 0
-
-function testSocketPath(): string | null {
-  if (process.platform === 'win32') return null
-  return join(tmpdir(), `openpencil-test-watchdog-${process.pid}-${++testCounter}.sock`)
-}
+const nextSocketPath = useSocketDir('watchdog')
 
 async function fileExists(path: string): Promise<boolean> {
   return access(path)
@@ -40,7 +34,7 @@ function startWatchedServer(appAttachTimeoutMs: number): Promise<ServerHandle> {
   return startServer({
     httpPort: 0,
     withTcp: true,
-    socketPath: testSocketPath(),
+    socketPath: nextSocketPath(),
     authToken: TEST_AUTH_TOKEN,
     enableEval: false,
     mcpRoot: null,
@@ -131,10 +125,10 @@ describe('MCP app-attach watchdog', () => {
 
   test('rejects timer values that cannot be represented safely', async () => {
     await expect(
-      startServer({ appAttachTimeoutMs: 2_147_483_648, socketPath: testSocketPath() })
+      startServer({ appAttachTimeoutMs: 2_147_483_648, socketPath: nextSocketPath() })
     ).rejects.toThrow('appAttachTimeoutMs must be in the range 0–2147483647')
     await expect(
-      startServer({ appAttachTimeoutMs: Number.POSITIVE_INFINITY, socketPath: testSocketPath() })
+      startServer({ appAttachTimeoutMs: Number.POSITIVE_INFINITY, socketPath: nextSocketPath() })
     ).rejects.toThrow('appAttachTimeoutMs must be a safe integer')
   })
 })

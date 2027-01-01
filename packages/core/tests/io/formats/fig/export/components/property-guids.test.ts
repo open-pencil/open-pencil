@@ -1,12 +1,10 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { cardPropertyGuids, wideCard } from '#core-tests/helpers/fig/component-sets'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 
 beforeAll(async () => {
   await initCodec()
@@ -16,9 +14,7 @@ beforeAll(async () => {
 const WIDE = '0:2147483648'
 
 async function saved(graph: SceneGraph) {
-  return cardPropertyGuids(
-    parseFigBuffer(uint8ArrayToArrayBuffer(await exportFigFile(graph))).nodeChanges
-  )
+  return cardPropertyGuids(await savedFigRecords(graph))
 }
 
 // The counter starts past every GUID within 31 bits, here at the GUID the wide property keeps,

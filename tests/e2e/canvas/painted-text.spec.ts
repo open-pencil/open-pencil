@@ -1,14 +1,10 @@
 import { writeFile } from 'node:fs/promises'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 
 test('changing only the text paint preserves native glyph pixels', async ({ page }) => {
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test&no-chrome&no-rulers', { clear: true })
   const id = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')

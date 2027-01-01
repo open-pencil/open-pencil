@@ -8,7 +8,8 @@ import { initCodec, type NodeChange, type Paint } from '@open-pencil/kiwi/fig/co
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 import { FigmaAPI } from '#core/figma-api'
 
@@ -76,14 +77,7 @@ function shaderPaint(componentPropAssignments: object[] = []): Paint {
 
 function records(layer: Partial<NodeChange> = {}): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0), position: '!' }
-    },
+    ...pageRecords({ name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: guid(10),
       type: 'RECTANGLE',
@@ -164,7 +158,7 @@ const assign = (target: object, field: string, value: unknown) => Reflect.set(ta
 const read = (target: object, field: string): unknown => Reflect.get(target, field)
 
 async function savedPlate(graph: SceneGraph) {
-  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   return expectDefined(
     saved.nodeChanges.find((change) => change.name === 'Plate'),
     'saved plate'

@@ -3,9 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { uniq } from 'es-toolkit'
 
 import { createLibraryRevision } from '@open-pencil/core/library'
-import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 import {
   createLibraryAssetSource,
@@ -18,10 +19,6 @@ import {
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 
-function solid(): Fill {
-  return { type: 'SOLID', color: RED, opacity: 1, visible: true }
-}
-
 /** A library publishing a fill style and a color token that aliases another. */
 async function library(libraryId = 'ds', name = 'Acme UI'): Promise<EnabledLibraryRevision> {
   const graph = new SceneGraph()
@@ -33,7 +30,7 @@ async function library(libraryId = 'ds', name = 'Acme UI'): Promise<EnabledLibra
   const style = graph.createNode('RECTANGLE', page.id, {
     name: 'Danger',
     sharedStyleType: 'FILL',
-    fills: [solid()]
+    fills: [paint(RED)]
   })
   style.source.id = 'S:danger,'
   const revision = await createLibraryRevision({ libraryId, name, graph })

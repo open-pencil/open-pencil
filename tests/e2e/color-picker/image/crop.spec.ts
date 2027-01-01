@@ -2,8 +2,9 @@ import type { Page } from '@playwright/test'
 
 import { imageFillMatrix } from '@open-pencil/scene-graph/images'
 
-import { expect, test, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, openEditor, openPage, test } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
+import { getSelectedNode } from '#tests/helpers/store'
 
 let page: Page
 let canvas: CanvasHelper
@@ -13,14 +14,17 @@ test.describe.configure({ timeout: 60_000 })
 
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser)
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  canvas = await openEditor(page)
 })
 
 test.afterAll(async () => {
   await page.close()
 })
+
+/** The crop of the selected layer's first fill, or null when it has none. */
+async function transform() {
+  return (await getSelectedNode(page))?.fills[0]?.imageTransform ?? null
+}
 
 async function openImagePicker(index: number) {
   const swatch = page.getByTestId('fill-picker-swatch').nth(index)
@@ -219,12 +223,6 @@ test('crop controls batch zoom and fit as picker edits', async () => {
   await page.getByTestId('fill-picker-crop-image').click()
   const controls = page.getByTestId('fill-picker-crop-controls')
   await expect(controls).toBeVisible()
-  const transform = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      const id = store && [...store.state.selectedIds][0]
-      return id ? store.graph.getNode(id)?.fills[0]?.imageTransform : null
-    })
   const original = await transform()
   expect(original).not.toBeNull()
 
@@ -259,13 +257,10 @@ test('crop controls batch zoom and fit as picker edits', async () => {
 
   await expect(controls).toBeVisible()
   await canvas.clearHistory()
-  const layer = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      const id = store && [...store.state.selectedIds][0]
-      const node = id ? store.graph.getNode(id) : null
-      return node && { width: node.width, height: node.height }
-    })
+  const layer = async () => {
+    const node = await getSelectedNode(page)
+    return node && { width: node.width, height: node.height }
+  }
   const cropped = await layer()
   await page.getByTestId('fill-picker-crop-fit').click()
   // The 80 × 40 image covering a 160 × 120 layer is 240 × 120 in full.
@@ -390,12 +385,6 @@ test('crop rotation is one picker edit', async () => {
   await canvas.drawRect(100, 100, 160, 120)
   await installImagePaints(1, 0, { paint: 'fills', index: 0 })
   await openImagePicker(0)
-  const transform = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      const id = store && [...store.state.selectedIds][0]
-      return id ? store.graph.getNode(id)?.fills[0]?.imageTransform : null
-    })
   const original = await transform()
 
   await canvas.clearHistory()
@@ -452,11 +441,6 @@ test('a colour binding that cannot be read stays through leaving a crop and turn
     .toEqual({ mode: 'CROP', bound: variableId, turned: true, cropping: true })
 
   const zoom = page.getByTestId('fill-picker-crop-zoom')
-  const transform = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      return store?.graph.getNode([...store.state.selectedIds][0])?.fills[0].imageTransform
-    })
   const turned = await transform()
   await canvas.clearHistory()
   await canvas.dragNumberField(zoom, 30)

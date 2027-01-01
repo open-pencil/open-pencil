@@ -5,12 +5,9 @@ import { OpenPencilAPI } from '@open-pencil/core/openpencil-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId, addTestColorVariables } from '@open-pencil/test-support/scene'
 
 import { nodeProxyToJSON } from '#core/figma-api/serialization'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
 
 /** Narrows a serialized `nodeProxyToJSON` member, which the serializer types as `unknown`. */
 function asRecord(value: unknown, label: string): Record<string, unknown> {
@@ -18,27 +15,6 @@ function asRecord(value: unknown, label: string): Record<string, unknown> {
     throw new Error(`${label} was expected to be an object`)
   }
   return Object.fromEntries(Object.entries(value))
-}
-
-function setupColorVars(graph: SceneGraph, ...ids: string[]): void {
-  graph.addCollection({
-    id: 'col1',
-    name: 'Colors',
-    modes: [{ modeId: 'm1', name: 'Light' }],
-    defaultModeId: 'm1',
-    variableIds: []
-  })
-  for (const id of ids) {
-    graph.addVariable({
-      id,
-      name: `Var ${id}`,
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 0.5, g: 0.5, b: 0.5, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-  }
 }
 
 // ─── boundVariables sync from component to instance ──────────────────────
@@ -76,7 +52,7 @@ describe('INSTANCE_SYNC_PROPS includes boundVariables', () => {
 
   test('syncInstances propagates boundVariables from component to instance', () => {
     const graph = setupGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -112,7 +88,7 @@ describe('INSTANCE_SYNC_PROPS includes boundVariables', () => {
 
   test('synced boundVariables is an independent copy', () => {
     const graph = setupGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -144,7 +120,7 @@ describe('INSTANCE_SYNC_PROPS includes boundVariables', () => {
 
   test('instance override blocks boundVariables sync', () => {
     const graph = setupGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -207,7 +183,7 @@ describe('bindVariable validation continued', () => {
 
   test('bindVariable rejects unknown field names', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     expect(() => {
       graph.bindVariable(node.id, 'customPluginField', 'v-float')
     }).toThrow(/Unknown binding field/)
@@ -240,7 +216,7 @@ describe('unbindVariable', () => {
 
   test('unbindVariable removes the binding from node', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -252,7 +228,7 @@ describe('unbindVariable', () => {
 
   test('unbindVariable emits node:updated event', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -269,14 +245,14 @@ describe('unbindVariable', () => {
 
   test('unbindVariable on non-existent binding is a no-op', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     // Should not throw when unbinding a field that was never bound
     expect(() => graph.unbindVariable(node.id, 'opacity')).not.toThrow()
   })
 
   test('unbindVariable does not emit event for non-existent binding', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     const events: Array<{ nodeId: string; changes: Record<string, unknown> }> = []
     graph.onNodeEvents({
       updated: (nodeId, changes) => events.push({ nodeId, changes })
@@ -291,8 +267,8 @@ describe('unbindVariable', () => {
 describe('nodeProxyToJSON boundVariables', () => {
   test('nodeProxyToJSON includes boundVariables with resolved info', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -309,7 +285,7 @@ describe('nodeProxyToJSON boundVariables', () => {
 
   test('nodeProxyToJSON omits boundVariables when none exist', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     const api = new FigmaAPI(graph)
     const json = nodeProxyToJSON(graph, api, node.id)
     expect(json.boundVariables).toBeUndefined()
@@ -342,7 +318,7 @@ describe('bindVariable out-of-range index validation', () => {
 
   test('bindVariable rejects index beyond current fills length', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [
         { type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 },
@@ -357,7 +333,7 @@ describe('bindVariable out-of-range index validation', () => {
 
   test('bindVariable rejects next-index binding (index == currentLength)', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [
         { type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 },
@@ -372,7 +348,7 @@ describe('bindVariable out-of-range index validation', () => {
 
   test('bindVariable rejects binding to empty fills array (index 0, length 0)', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: []
     })
@@ -384,7 +360,7 @@ describe('bindVariable out-of-range index validation', () => {
 
   test('bindVariable rejects out-of-range stroke index', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       strokes: [
         {
@@ -405,7 +381,7 @@ describe('bindVariable out-of-range index validation', () => {
 
   test('bindVariable rejects unknown field names', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     expect(() => {
       graph.bindVariable(node.id, 'someRandomField', 'v1')
     }).toThrow(/Unknown binding field/)
@@ -417,8 +393,8 @@ describe('bindVariable out-of-range index validation', () => {
 describe('cleanupStaleBindings handles any indexed sub-path', () => {
   test('cleans up fills/N/something bindings when fills shrink past the index', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [
         { type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 },
@@ -438,8 +414,8 @@ describe('cleanupStaleBindings handles any indexed sub-path', () => {
 
   test('fills/0/color binding is cleaned up when fills shrink to empty', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -452,8 +428,8 @@ describe('cleanupStaleBindings handles any indexed sub-path', () => {
 
   test('malformed non-numeric indexed keys are cleaned up on fills change', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -470,8 +446,8 @@ describe('cleanupStaleBindings handles any indexed sub-path', () => {
 
   test('negative indexed keys are cleaned up on fills change', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -492,8 +468,8 @@ describe('cleanupStaleBindings handles any indexed sub-path', () => {
 describe('cleanupStaleBindings includes boundVariables in changes payload', () => {
   test('updateNode emits boundVariables in changes when stale bindings are cleaned', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1', 'v2')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [
         { type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 },
@@ -522,8 +498,8 @@ describe('cleanupStaleBindings includes boundVariables in changes payload', () =
 describe('bindVariable creates new boundVariables reference', () => {
   test('binding a variable replaces the boundVariables object reference', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
     })

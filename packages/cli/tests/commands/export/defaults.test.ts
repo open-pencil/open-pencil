@@ -1,6 +1,4 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runCLI } from '#cli-tests/helpers/run'
@@ -8,12 +6,13 @@ import { unzipSync } from 'fflate'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { createRect, firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 setDefaultTimeout(30_000)
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 
 async function createFigFixture() {
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-export-cli-'))
+  const dir = await temporaryFolder('export-cli')
   const figPath = join(dir, 'card.fig')
   const graph = makeSceneGraph('Export Page')
   const firstFrame = graph.createNode('FRAME', firstPageId(graph), {

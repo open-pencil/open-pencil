@@ -9,6 +9,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import {
   SHADER_ASSET,
   shaderDefinitionRecords,
@@ -30,14 +31,7 @@ const SHADER: Paint = {
 
 function figmaCopy(withDefinition = false, shader: Paint = SHADER, key = SHADER_ASSET.key): string {
   const records = [
-    { guid: guid(0, 0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1, 0),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0, 0), position: '!' }
-    },
+    ...pageRecords({ sessionID: 0, name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: guid(2),
       type: 'RECTANGLE',

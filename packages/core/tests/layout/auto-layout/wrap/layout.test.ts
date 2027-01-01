@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('wrap layout', () => {
   test('wraps children in horizontal layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 300,
       layoutWrap: 'WRAP'
@@ -32,7 +33,7 @@ describe('wrap layout', () => {
 
   test('counterAxisSpacing adds gap between wrapped rows', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 300,
       layoutWrap: 'WRAP',
@@ -50,7 +51,7 @@ describe('wrap layout', () => {
 
   test('rows follow the item spacing while the counter spacing is unset', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 300,
       layoutWrap: 'WRAP',
@@ -70,7 +71,7 @@ describe('wrap layout', () => {
 
   test('itemSpacing with wrap', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 300,
       layoutWrap: 'WRAP',

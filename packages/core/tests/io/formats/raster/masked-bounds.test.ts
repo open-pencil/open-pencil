@@ -1,15 +1,13 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-
-afterAll(() => renderer.destroy())
+const renderer = testRenderer(ck)
 
 const red = { type: 'SOLID' as const, color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
 const white = { ...red, color: { r: 1, g: 1, b: 1, a: 1 } }
@@ -68,31 +66,8 @@ function frameHoldingMaskRun(masked: MaskedLayer, maskEffects: Effect[] = []) {
 }
 
 function exportPixels(graph: SceneGraph, page: string, node: string) {
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page, [node], { scale: 1, format: 'PNG' }),
-    'png'
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  try {
-    const width = image.width()
-    const height = image.height()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width,
-        height,
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    const pixel = (x: number, y: number) => [
-      ...pixels.subarray((y * width + x) * 4, (y * width + x + 1) * 4)
-    ]
-    return { size: [width, height], pixel }
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page, [node])
+  return { size: [image.width, image.height], pixel: (x: number, y: number) => image.at(x, y) }
 }
 
 test('a masked PNG export is as big as its mask and follows the mask shape', () => {

@@ -6,10 +6,11 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { createFigDocumentSession } from '@open-pencil/fig'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { shownMissingComponentId } from '@open-pencil/scene-graph/instances'
 import { guid } from '@open-pencil/test-support/fig/guid'
-import { childOf } from '@open-pencil/test-support/fig/page'
+import { childOf, pageRecords } from '@open-pencil/test-support/fig/page'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const box = (width: number, height: number, x = 0) => ({
   size: { x: width, y: height },
@@ -34,8 +35,7 @@ const instanceOf = (component: number, symbolOverrides: SavedOverride[]) => ({
  */
 function recordsWith(overrides: { badge: SavedOverride[]; card: SavedOverride[] }): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT', name: 'Document' },
-    { guid: guid(1), type: 'CANVAS', name: 'Components', ...childOf(0, '!') },
+    ...pageRecords({ name: 'Components' }),
     { guid: guid(2), type: 'CANVAS', name: 'Screens', ...childOf(0, '"') },
     { guid: guid(10), type: 'SYMBOL', name: 'Badge', ...box(80, 40), ...childOf(1, '!') },
     {
@@ -89,14 +89,6 @@ async function openedPages(records: NodeChange[]): Promise<SceneGraph> {
     session.loadPage(page.id)
   }
   return session.graph
-}
-
-function layerNamed(graph: SceneGraph, name: string): SceneNode {
-  const layer = [...graph.getAllNodes()].find((node) => node.name === name)
-  if (!layer) {
-    throw new Error(`No layer ${name}`)
-  }
-  return layer
 }
 
 beforeAll(initCodec)

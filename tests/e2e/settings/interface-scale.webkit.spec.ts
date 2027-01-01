@@ -2,8 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { layerDriver } from '#tests/helpers/canvas/layers'
 import { waitForCanvasToFitArea } from '#tests/helpers/canvas/page-scene'
 import { getSelectedNode } from '#tests/helpers/store'
@@ -39,9 +38,7 @@ async function sidebarWidth(page: Page, side: 'left' | 'right') {
 for (const scale of ['110%', '150%']) {
   test(`automatic sidebar constraints at ${scale} do not become saved widths`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     const left = await sidebarWidth(page, 'left')
     const right = await sidebarWidth(page, 'right')
     await chooseScale(page, scale)
@@ -63,9 +60,7 @@ test('a layout the stable release saved over this one wins over its record of re
   page
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const store = (layout: number[]) =>
     page.evaluate((layout) => {
       // eslint-disable-next-line @open-pencil/runtime/no-direct-storage-access -- seeds what a release saved.
@@ -98,9 +93,7 @@ for (const side of ['left', 'right'] as const) {
       page
     }) => {
       await page.setViewportSize({ width: 1280, height: 800 })
-      await page.goto('/?test')
-      const canvas = new CanvasHelper(page)
-      await canvas.waitForInit()
+      const canvas = await openEditor(page)
       const opposite = side === 'left' ? 'right' : 'left'
       const originalOpposite = await sidebarWidth(page, opposite)
       await chooseScale(page, '125%')
@@ -145,9 +138,7 @@ function rootFontSize(page: Page) {
 }
 
 test('interface size applies immediately and survives reload', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await chooseScale(page, '125%')
   await expect(page.locator('html')).toHaveAttribute('data-interface-scale', '125')
   await expect.poll(() => rootFontSize(page)).toBe('20px')
@@ -163,9 +154,7 @@ test('interface size applies immediately and survives reload', async ({ page }) 
 })
 
 test('interface size can return to the default', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await chooseScale(page, '125%')
   await chooseScale(page, '100%')
   await page.reload()
@@ -178,9 +167,7 @@ for (const scale of ['110%', '125%', '150%']) {
   test(`interface size ${scale} preserves canvas geometry and pointer coordinates`, async ({
     page
   }) => {
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     await canvas.drawRect(100, 100, 160, 100)
     const before = await getSelectedNode(page)
     const shown = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
@@ -208,9 +195,7 @@ for (const scale of ['110%', '125%', '150%']) {
 }
 
 test('interface scaling preserves the scrolled layer and partial row offset', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const layers = layerDriver(() => page)
   const ids = await layers.frameWithChildren('Pinned frame', 80)
   await layers.select([ids.children[40]])
@@ -242,9 +227,7 @@ test('interface scaling preserves the scrolled layer and partial row offset', as
 })
 
 test('scaling down clamps the layer scroll position at the end of the list', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const layers = layerDriver(() => page)
   const ids = await layers.frameWithChildren('Pinned frame', 80)
   await layers.select([ids.children[0]])
@@ -265,9 +248,7 @@ test('scaling down clamps the layer scroll position at the end of the list', asy
 test('resizing the interface keeps virtualized selection, pinned rows and rename usable', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const layers = layerDriver(() => page)
   const ids = await layers.frameWithChildren('Pinned frame', 60)
   await layers.select([ids.children[0]])

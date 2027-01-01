@@ -1,6 +1,5 @@
 import { describe, expect, it, test, beforeAll, afterAll } from 'bun:test'
-import { stat, mkdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { WebSocket } from 'ws'
@@ -23,20 +22,16 @@ import {
   tcpRequest,
   waitForBrowserRegistration,
   type HealthResponse,
-  type MockBrowser
+  type MockBrowser,
+  TEST_AUTH_TOKEN,
+  isUnix,
+  useSocketDir
 } from '../helpers/server'
 
-const isUnix = process.platform !== 'win32'
-const SOCKET_DIR = join(tmpdir(), `openpencil-test-server-${process.pid}`)
-const SOCKET_PATH = isUnix ? join(SOCKET_DIR, 'mcp.sock') : null
-const TEST_AUTH_TOKEN = 'test-auth-token'
-let testCounter = 0
 let sharedPort = 0
 
-function testSocketPath(): string | null {
-  if (!isUnix) return null
-  return join(SOCKET_DIR, `mcp-test-${process.pid}-${++testCounter}.sock`)
-}
+const nextSocketPath = useSocketDir('transport')
+const SOCKET_PATH = nextSocketPath()
 
 // ---------------------------------------------------------------------------
 // Unified transport tests (socket + TCP)
@@ -46,7 +41,6 @@ describe('MCP server unified transport', () => {
   let handle: ServerHandle | null = null
 
   beforeAll(async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     try {
       handle = await startServer({
         httpPort: 0,
@@ -65,7 +59,6 @@ describe('MCP server unified transport', () => {
 
   afterAll(async () => {
     await handle?.close()
-    if (isUnix) await rm(SOCKET_DIR, { recursive: true, force: true })
   })
 
   describe('TCP HTTP endpoint', () => {
@@ -178,7 +171,7 @@ describe('MCP Streamable HTTP transport', () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       mcpRoot: process.cwd()
     })
@@ -217,7 +210,7 @@ describe('MCP Streamable HTTP transport', () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       mcpRoot: null
     })
@@ -283,11 +276,10 @@ describe('MCP Streamable HTTP transport', () => {
   })
 
   test('returns JSON responses for request/response calls', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null
@@ -334,12 +326,11 @@ describe('MCP Streamable HTTP transport', () => {
 
 describe('MCP WebSocket stdio bridge routing', () => {
   test('forwards stdio client requests to the registered desktop app', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null
@@ -383,11 +374,10 @@ describe('MCP WebSocket stdio bridge routing', () => {
   })
 
   test('returns a disconnected response after waiting when no app is registered', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: 'bridge-test-token',
       enableEval: false,
       mcpRoot: null,
@@ -425,12 +415,11 @@ describe('MCP WebSocket stdio bridge routing', () => {
   }, 20_000)
 
   test('notifies already-connected stdio clients when the desktop app registers later', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null
@@ -462,12 +451,11 @@ describe('MCP WebSocket stdio bridge routing', () => {
   })
 
   test('pending request succeeds when browser connects during the wait', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null
@@ -516,12 +504,11 @@ describe('MCP WebSocket stdio bridge routing', () => {
   }, 20_000)
 
   test('routes new requests to the latest registered desktop app after reconnect', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null

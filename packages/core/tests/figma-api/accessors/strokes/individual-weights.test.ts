@@ -1,17 +1,13 @@
 import { describe, test, expect } from 'bun:test'
 
-import { solidFill } from '#core-tests/helpers/figma-api'
-
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { graphOf } from '#core/figma-api/graph'
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
 
 function rectWithStroke(graph: SceneGraph, name: string, strokeOverrides: Partial<Stroke> = {}) {
   const stroke: Stroke = {
@@ -23,7 +19,7 @@ function rectWithStroke(graph: SceneGraph, name: string, strokeOverrides: Partia
     align: 'CENTER',
     ...strokeOverrides
   }
-  return graph.createNode('RECTANGLE', pageId(graph), {
+  return graph.createNode('RECTANGLE', firstPageId(graph), {
     name,
     x: 0,
     y: 0,
@@ -73,7 +69,7 @@ describe('Stroke align', () => {
 describe('Individual stroke weights', () => {
   test('default independentStrokeWeights is false', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'R' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'R' })
     expect(node.independentStrokeWeights).toBe(false)
     expect(node.borderTopWeight).toBe(0)
     expect(node.borderRightWeight).toBe(0)
@@ -163,7 +159,7 @@ describe('Individual stroke weights', () => {
 describe('Instance sync with stroke weights', () => {
   test('syncInstances propagates independentStrokeWeights', () => {
     const graph = new SceneGraph()
-    const comp = graph.createNode('COMPONENT', pageId(graph), {
+    const comp = graph.createNode('COMPONENT', firstPageId(graph), {
       name: 'Comp',
       strokes: [
         {
@@ -183,7 +179,7 @@ describe('Instance sync with stroke weights', () => {
     })
 
     const instance = expectDefined(
-      graph.createInstance(comp.id, pageId(graph)),
+      graph.createInstance(comp.id, firstPageId(graph)),
       'component instance'
     )
     expect(instance.independentStrokeWeights).toBe(true)
@@ -281,7 +277,7 @@ describe('FigmaAPI stroke properties', () => {
   test('strokeTopWeight sets independentStrokeWeights', () => {
     const api = new FigmaAPI(new SceneGraph())
     const rect = api.createRectangle()
-    rect.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    rect.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     rect.strokeWeight = 2
     rect.strokeAlign = 'CENTER'
     rect.strokeTopWeight = 5
@@ -302,7 +298,7 @@ describe('FigmaAPI stroke properties', () => {
   test('side weights read the stroke weight while the sides are not apart', () => {
     const api = new FigmaAPI(new SceneGraph())
     const frame = api.createFrame()
-    frame.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    frame.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     frame.strokeWeight = 2
     const sides = [frame.strokeTopWeight, frame.strokeRightWeight, frame.strokeBottomWeight]
     expect([...sides, frame.strokeLeftWeight]).toEqual([2, 2, 2, 2])
@@ -312,7 +308,7 @@ describe('FigmaAPI stroke properties', () => {
   test('strokeWeight gives every side its weight once the sides are apart', () => {
     const api = new FigmaAPI(new SceneGraph())
     const frame = api.createFrame()
-    frame.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    frame.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     frame.strokeTopWeight = 1
     frame.strokeRightWeight = 2
     frame.strokeBottomWeight = 3
@@ -326,7 +322,7 @@ describe('FigmaAPI stroke properties', () => {
   test('strokeAlign getter returns first stroke align', () => {
     const api = new FigmaAPI(new SceneGraph())
     const rect = api.createRectangle()
-    rect.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    rect.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     rect.strokeWeight = 2
     rect.strokeAlign = 'INSIDE'
     expect(rect.strokeAlign).toBe('INSIDE')
@@ -335,7 +331,7 @@ describe('FigmaAPI stroke properties', () => {
   test('strokeAlign setter updates stroke', () => {
     const api = new FigmaAPI(new SceneGraph())
     const rect = api.createRectangle()
-    rect.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    rect.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     rect.strokeWeight = 2
     rect.strokeAlign = 'CENTER'
     rect.strokeAlign = 'OUTSIDE'

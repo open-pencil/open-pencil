@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { createLibraryRevision, discoverPublishableLibraryChanges } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 function source() {
   const graph = new SceneGraph()
@@ -23,7 +23,7 @@ describe('library hash normalization', () => {
     await initCodec()
     const graph = source()
     const previous = await createLibraryRevision({ libraryId: 'library', name: 'Library', graph })
-    const restored = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const restored = await reopenFig(graph)
     const discovery = await discoverPublishableLibraryChanges(previous, restored)
     expect(discovery.changes).toEqual([])
   })
@@ -32,7 +32,7 @@ describe('library hash normalization', () => {
     await initCodec()
     const graph = source()
     const previous = await createLibraryRevision({ libraryId: 'library', name: 'Library', graph })
-    const restored = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const restored = await reopenFig(graph)
     const component = [...restored.getAllNodes()].find((node) => node.componentKey === 'button')
     if (!component) throw new Error('Component missing')
     restored.updateNode(component.id, { width: 144 })
