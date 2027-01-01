@@ -42,7 +42,7 @@ class EditedOpeningTabError extends Error {
  * A file the browser granted, or one whose bytes are already read. Those are never wrapped in a
  * File to be read back: WebKit fails to read one over 100 MiB on macOS 27.3.
  */
-export type DesignFile = File | { name: string; bytes: Uint8Array<ArrayBuffer> }
+export type DesignFile = File | { name: string; bytes: Uint8Array }
 
 function isDOMImportFile(file: DesignFile): boolean {
   return /\.(html?|xhtml)$/i.test(file.name)
@@ -188,7 +188,7 @@ async function finishFileOpen(
   try {
     load.signal.throwIfAborted()
     if (kind === 'dom-import') {
-      const page = file instanceof File ? file : new File([file.bytes], file.name)
+      const page = file instanceof File ? file : new File([Uint8Array.from(file.bytes)], file.name)
       await store.openDOMFile(page, {
         handle,
         path,

@@ -2,7 +2,14 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { closeTab, createHomeTab, getTabForStore, openFileInNewTab } from '@/app/tabs'
+import { openRemoteFile } from '@/app/document/io/url/open'
+import {
+  closeTab,
+  createHomeTab,
+  getTabForStore,
+  getTabsSnapshot,
+  openFileInNewTab
+} from '@/app/tabs'
 
 import { settle, useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
 
@@ -30,6 +37,27 @@ test.each([
     expect(blobRead).not.toHaveBeenCalled()
   } finally {
     const tab = getTabForStore(store)
+    if (tab) await closeTab(tab.id, 'discard')
+  }
+})
+
+test('opens a design document from a web address without reading it back from a Blob', async () => {
+  createHomeTab()
+  await settle(
+    openRemoteFile({
+      kind: 'document',
+      url: 'https://example.com/remote.pen',
+      name: 'remote.pen',
+      title: 'remote',
+      contentType: 'application/octet-stream',
+      bytes: new TextEncoder().encode(JSON.stringify(page))
+    })
+  )
+  const tab = getTabsSnapshot().find(({ store }) => store.state.documentName === 'remote')
+  try {
+    expect(tab).toBeDefined()
+    expect(blobRead).not.toHaveBeenCalled()
+  } finally {
     if (tab) await closeTab(tab.id, 'discard')
   }
 })
