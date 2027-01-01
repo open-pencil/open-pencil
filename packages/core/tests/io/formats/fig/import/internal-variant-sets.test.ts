@@ -349,12 +349,17 @@ test('a value that a variant the file holds already has is a conflict, built or 
   expect(graph.getNode(variantId)?.componentPropertyValues.State).toBe('Default')
 })
 
-test('loading the internal canvas is refused while it nests a deleted component', async () => {
+test('loading the internal canvas keeps a deleted component its variants nest out of its set', async () => {
   const { graph } = await openLazily({ iconOnPage: true })
+  const icons = setNamed(graph, 'Icon')?.id ?? ''
   deleteStar(graph)
-  expect(() => populateFigInternalPages(graph)).toThrow('deleted')
-  expect(componentNamed(graph, 'State=Disabled')).toBeUndefined()
-  expect(componentNamed(graph, 'Kind=Star')).toBeUndefined()
+  populateFigInternalPages(graph)
+  const disabled = componentNamed(graph, 'State=Disabled')
+  const star = componentNamed(graph, 'Kind=Star')
+  const nested = graph.getChildren(disabled?.id ?? '').find((node) => node.type === 'INSTANCE')
+  expect(nested?.componentId).toBe(star?.id ?? '')
+  expect(star?.deletedFrom.at(-1)).toBe(icons)
+  expect(builtValues(graph, 'Icon', 'Kind')).toEqual(['Heart', 'Dot'])
 })
 
 test('a variant whose set the user deleted is not built', async () => {

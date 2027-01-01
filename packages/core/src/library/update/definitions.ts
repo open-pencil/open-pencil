@@ -15,6 +15,7 @@ import { resolvedReferences } from '@open-pencil/scene-graph/transfer'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { componentSyncOrder } from '#core/editor/components/sync'
+import { buildSavedVariants } from '#core/editor/components/variants/saved'
 import { bindLibraryRevision } from '#core/library/held'
 import {
   copyLibraryTrees,
@@ -321,6 +322,13 @@ export function updateLibraryDefinitions(
     (root) => root.librarySource?.identity.revisionId !== revisionId
   )
   const redrawn = assetKeys ? outdated.filter((root) => assetKeys.has(assetOf(root))) : outdated
+  // A file's variants no instance uses are not built until asked for, and pairing would take them
+  // for variants the document lacks and copy them in again. They come from the file, outside the
+  // edit this update is part of, so undoing it keeps them.
+  graph.runOutsideEdits(() => {
+    for (const root of redrawn)
+      if (root.type === 'COMPONENT_SET') buildSavedVariants(graph, root.id)
+  })
   const { result, removed } = pairDefinitions(graph, revision, redrawn, pairs)
   result.behind = outdated.filter((root) => !redrawn.includes(root)).map(assetOf)
 

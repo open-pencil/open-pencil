@@ -201,8 +201,7 @@ export function createFigDocumentSession(
       keepContainerOrder(state, reader, reader.dependencyClosure.ancestorIds, () =>
         materializeReader(reader, archive.blobs, sessionOptions, state, {
           edited: edits.edited,
-          onProgress,
-          loadedPageIds: loaded
+          onProgress
         })
       )
       accept()
@@ -267,16 +266,12 @@ export function createFigDocumentSession(
       const { contentIds, ancestorIds } = reader.dependencyClosure
       // On the internal canvas a switch may have built variants of a set before its page loads.
       const internalOnly = archive.reader.pages.find((page) => page.id === id)?.internalOnly
-      if (internalOnly && needsDeletedLayer(reader.dependencyClosure)) {
-        throw new Error(`Page ${id} nests a component that was deleted after the file opened`)
-      }
       const keptContainers = internalOnly ? [...contentIds, ...ancestorIds] : []
       loadPageTransaction(state, reader.dependencyClosure, () =>
         keepContainerOrder(state, reader, keptContainers, () => {
           materializeReader(reader, archive.blobs, sessionOptions, state, {
             edited: edits.edited,
-            onProgress,
-            loadedPageIds: loaded
+            onProgress
           })
           loaded.add(id)
         })
