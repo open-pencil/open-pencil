@@ -1,0 +1,2 @@
+- A main component or component set can say where its code is: the file's path from the repository's root, the name it is exported by, and the repository's address. The Design panel shows it as Code link, it is saved in `.fig` files, and agents set it with `set_code_link` and read it as `codeLink` from `get_node`, `list_components`, and `export_component_map`.
+- `get_node` returns a code component layer's framework, module, export, and props as `codeComponent`.

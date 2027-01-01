@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
 import type { ComponentPropertyDefinition } from '@open-pencil/scene-graph'
+import { readCodeLink, type CodeLink } from '@open-pencil/scene-graph/code-components'
 
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
@@ -14,6 +15,8 @@ interface DocumentComponentResult {
   page: string
   source: 'document'
   componentPropertyDefinitions?: ComponentPropertyDefinition[]
+  /** Where the component's code is, when it says. */
+  codeLink?: CodeLink
 }
 
 interface LibraryComponentResult {
@@ -58,7 +61,7 @@ async function listLibraryComponents(
 export const getComponents = defineTool({
   name: 'list_components',
   description:
-    'List reusable components from the document and enabled component libraries, optionally filtered by name.',
+    'List reusable components from the document and enabled component libraries, optionally filtered by name. A document component that says where its code is has codeLink.',
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
     name: v.optional(
@@ -95,19 +98,20 @@ export const getComponents = defineTool({
           if (documentComponents.length >= limit) return false
           if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') return false
           if (nameFilter && !node.name.toLowerCase().includes(nameFilter)) return false
-          const componentPropertyDefinitions = graphOf(figma).getNode(
-            node.id
-          )?.componentPropertyDefinitions
-          documentComponents.push({
+          const raw = graphOf(figma).getNode(node.id)
+          const componentPropertyDefinitions = raw?.componentPropertyDefinitions
+          const codeLink = raw ? readCodeLink(raw) : null
+          const found: DocumentComponentResult = {
             id: node.id,
             name: node.name,
             type: node.type,
             page: page.name,
-            source: 'document',
-            ...(componentPropertyDefinitions && componentPropertyDefinitions.length > 0
-              ? { componentPropertyDefinitions }
-              : {})
-          })
+            source: 'document'
+          }
+          if (componentPropertyDefinitions && componentPropertyDefinitions.length > 0)
+            found.componentPropertyDefinitions = componentPropertyDefinitions
+          if (codeLink) found.codeLink = codeLink
+          documentComponents.push(found)
           return false
         })
       }

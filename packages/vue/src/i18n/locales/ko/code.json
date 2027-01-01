@@ -32,5 +32,12 @@
   "componentResetProps": "속성 재설정",
   "componentAddSlotFrame": "슬롯에 프레임 추가",
   "renderedBy": "{component}에서 렌더링됨",
-  "renderedHint": "읽기 전용입니다. 변경하려면 컴포넌트의 소스 또는 속성을 변경하세요."
+  "renderedHint": "읽기 전용입니다. 변경하려면 컴포넌트의 소스 또는 속성을 변경하세요.",
+  "linkSection": "코드 링크",
+  "linkAdd": "코드에 연결",
+  "linkRemove": "코드 링크 제거",
+  "linkPath": "파일",
+  "linkExport": "내보내기",
+  "linkExportDefault": "기본 내보내기",
+  "linkRepository": "저장소"
 }

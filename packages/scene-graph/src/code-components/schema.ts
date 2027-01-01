@@ -25,6 +25,20 @@ export const codeModuleExportSchema = v.object({
   export: v.optional(codeExportSchema)
 })
 
+/** The longest address of a repository, in characters. */
+const MAX_CODE_REPOSITORY_LENGTH = 2048
+
+/**
+ * Where the code of a drawn component is: the file, by its path from the repository's root such
+ * as `src/ui/Button.tsx`, the name the file exports it by when not by default, and the
+ * repository's address when the document is kept apart from it.
+ */
+export const codeLinkSchema = v.object({
+  path: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_CODE_MODULE_LENGTH)),
+  export: v.optional(codeExportSchema),
+  repository: v.optional(v.pipe(v.string(), v.url(), v.maxLength(MAX_CODE_REPOSITORY_LENGTH)))
+})
+
 export const codeComponentSchema = v.object({
   framework: codeComponentFrameworkSchema,
   /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
@@ -97,3 +111,4 @@ export type CodeSlotBox = v.InferOutput<typeof codeSlotBoxSchema>
 export type CodeComponentProp = v.InferOutput<typeof codeComponentPropSchema>
 export type CodePropOption = v.InferOutput<typeof codePropOptionSchema>
 export type CodeRender = v.InferOutput<typeof codeRenderSchema>
+export type CodeLink = v.InferOutput<typeof codeLinkSchema>

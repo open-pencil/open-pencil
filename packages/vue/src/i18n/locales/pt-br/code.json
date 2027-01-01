@@ -32,5 +32,12 @@
   "componentResetProps": "Redefinir propriedades",
   "componentAddSlotFrame": "Adicionar um frame ao slot",
   "renderedBy": "Renderizado por {component}",
-  "renderedHint": "Somente leitura. Para alterá-lo, mude o código-fonte ou as propriedades do componente."
+  "renderedHint": "Somente leitura. Para alterá-lo, mude o código-fonte ou as propriedades do componente.",
+  "linkSection": "Vínculo com o código",
+  "linkAdd": "Vincular ao código",
+  "linkRemove": "Remover vínculo com o código",
+  "linkPath": "Arquivo",
+  "linkExport": "Export",
+  "linkExportDefault": "Export padrão",
+  "linkRepository": "Repositório"
 }

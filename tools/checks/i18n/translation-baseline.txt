@@ -1062,3 +1062,10 @@ tr:variables/easing.bezier
 tr:variables/easing.iosWeb
 tr:variables/panel.appliedMode
 tr:variables/panel.numberedCollection
+de:code.linkExport
+de:code.linkRepository
+fr:code.linkExport
+it:code.linkPath
+it:code.linkExport
+it:code.linkRepository
+pt-br:code.linkExport

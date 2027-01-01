@@ -32,5 +32,12 @@
   "componentResetProps": "إعادة تعيين الخصائص",
   "componentAddSlotFrame": "إضافة إطار إلى الفتحة",
   "renderedBy": "تم العرض بواسطة {component}",
-  "renderedHint": "للقراءة فقط. لتغييره، غيّر مصدر المكوّن أو خصائصه."
+  "renderedHint": "للقراءة فقط. لتغييره، غيّر مصدر المكوّن أو خصائصه.",
+  "linkSection": "رابط الكود",
+  "linkAdd": "ربط بالكود",
+  "linkRemove": "إزالة رابط الكود",
+  "linkPath": "الملف",
+  "linkExport": "التصدير",
+  "linkExportDefault": "التصدير الافتراضي",
+  "linkRepository": "المستودع"
 }

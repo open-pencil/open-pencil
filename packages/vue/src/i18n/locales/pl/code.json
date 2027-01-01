@@ -32,5 +32,12 @@
   "componentResetProps": "Resetuj właściwości",
   "componentAddSlotFrame": "Dodaj ramkę do slotu",
   "renderedBy": "Wyrenderowane przez {component}",
-  "renderedHint": "Tylko do odczytu. Aby to zmienić, zmień kod źródłowy lub właściwości komponentu."
+  "renderedHint": "Tylko do odczytu. Aby to zmienić, zmień kod źródłowy lub właściwości komponentu.",
+  "linkSection": "Powiązanie z kodem",
+  "linkAdd": "Powiąż z kodem",
+  "linkRemove": "Usuń powiązanie z kodem",
+  "linkPath": "Plik",
+  "linkExport": "Eksport",
+  "linkExportDefault": "Eksport domyślny",
+  "linkRepository": "Repozytorium"
 }

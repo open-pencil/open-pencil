@@ -5,6 +5,7 @@ import {
   type BehaviourKind,
   type BehaviourSpec
 } from '@open-pencil/scene-graph/behaviours'
+import type { CodeLink } from '@open-pencil/scene-graph/code-components'
 import type { OkHCLColor, OkHCLPayload } from '@open-pencil/scene-graph/color'
 import { parseVariableFormula } from '@open-pencil/scene-graph/variables'
 
@@ -27,6 +28,7 @@ import {
   type ListingRole,
   type NodeRef
 } from './behaviours'
+import { getCodeLink, setCodeLink } from './code-links'
 import {
   addComment,
   getComment,
@@ -166,6 +168,23 @@ export class OpenPencilAPI {
   /** Make a frame of a main component a slot, as Create slot does; returns the slot's name. */
   createSlot(frame: NodeRef): string {
     return makeSlot(this.#graph, frame)
+  }
+
+  /**
+   * Where a main component's or component set's code is, or null when it does not say; a variant
+   * reads its set's.
+   */
+  getCodeLink(node: NodeRef): CodeLink | null {
+    return getCodeLink(this.#graph, node)
+  }
+
+  /**
+   * Say where a main component's or component set's code is, such as
+   * `{ path: 'src/ui/Button.tsx', export: 'Button' }`, or take that off with null. The path is
+   * from the repository's root; `repository` is its address when the document is kept apart.
+   */
+  setCodeLink(node: NodeRef, link: CodeLink | null): void {
+    setCodeLink(this.#graph, node, link)
   }
 
   /**

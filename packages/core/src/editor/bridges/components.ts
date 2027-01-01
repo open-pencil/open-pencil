@@ -37,6 +37,7 @@ export function createComponentBridge(
     updateSlot: components.updateSlot,
     removeSlot: components.removeSlot,
     setBehaviour: components.setBehaviour,
+    setCodeLink: components.setCodeLink,
     setListingPart: components.setListingPart,
     addBehaviourText: components.addBehaviourText,
     addBehaviourVariant: components.addBehaviourVariant,
