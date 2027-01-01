@@ -10,7 +10,7 @@ import { camelCase } from 'es-toolkit/string'
 import { readFigCanvas } from '@open-pencil/fig'
 import { MINUTE_MS, withDeadline } from '@open-pencil/std/timing'
 
-import { buildModule, buildWorker } from './build'
+import { buildModule, buildScript } from './build'
 import type { Opening, Report } from './types'
 
 const BROWSERS = { webkit, chromium }
@@ -40,6 +40,7 @@ const ARGS = {
     default: false,
     description: "Free each part's layers once converted"
   },
+  packed: { type: 'string', default: '1000', description: 'Layers in each packed piece, or 0 for none' },
   check: { type: 'boolean', default: false, description: 'Print digests of what was read' }
 } as const satisfies ArgsDef
 
@@ -61,14 +62,9 @@ async function measure(browser: Browser, url: string, opening: Opening): Promise
     const report = await withDeadline(READING_MS, () =>
       tab.evaluate(
         (asked) =>
-          new Promise<Report>((resolve, reject) => {
-            const worker = new Worker('/worker.js')
-            worker.onmessage = (event: MessageEvent<Report>) => resolve(event.data)
-            worker.onerror = (event) => reject(new Error(event.message))
-            // A worker takes no target origin, unlike a window.
-            // oxlint-disable-next-line unicorn/require-post-message-target-origin
-            worker.postMessage(asked)
-          }),
+          (
+            globalThis as typeof globalThis & { openPage: (opening: Opening) => Promise<Report> }
+          ).openPage(asked),
         opening
       )
     )
@@ -92,11 +88,17 @@ await runMain(
       if (unknown) throw new Error(`There is no option --${unknown}`)
       const page = wholeNumber('page', args.page, 0)
       const runs = wholeNumber('runs', args.runs, 1)
+      const packed = wholeNumber('packed', args.packed, 0)
       // The canvas alone, as a host passes it, so a file's images do not count towards the memory.
       const canvas = readFigCanvas(new Uint8Array(await readFile(args.file)))
-      const [module, worker] = await Promise.all([buildModule(args.level), buildWorker()])
+      const [module, script, worker] = await Promise.all([
+        buildModule(args.level),
+        buildScript('page'),
+        buildScript('worker')
+      ])
       const served: Record<string, [BodyInit, string]> = {
-        '/': ['<!doctype html>', 'text/html'],
+        '/': ['<!doctype html><script src="/page.js"></script>', 'text/html'],
+        '/page.js': [script, 'text/javascript'],
         '/worker.js': [worker, 'text/javascript'],
         '/module.wasm': [new Blob([new Uint8Array(module)]), 'application/wasm'],
         '/canvas': [new Blob([new Uint8Array(canvas)]), 'application/octet-stream']
@@ -114,7 +116,7 @@ await runMain(
       try {
         const reports: Report[] = []
         for (let run = 0; run < runs; run++) {
-          const opening = { page, check: args.check, keep: !args['free-layers'] }
+          const opening = { page, check: args.check, keep: !args['free-layers'], packed }
           reports.push(await measure(browser, server.url.href, opening))
         }
         const megabytes = (bytes: number) => `${(bytes / MEBIBYTE).toFixed(0)} MB`.padStart(8)

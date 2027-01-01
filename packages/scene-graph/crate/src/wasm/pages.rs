@@ -7,6 +7,7 @@ use open_pencil_fig::{Document, Properties};
 use serde::Serialize;
 use typed_index_collections::TiVec;
 
+use super::pieces::Pieces;
 use crate::bindings::bound_values;
 use crate::convert::{Layer, bind_page, layer, occurrence_layer};
 use crate::variables::{Id, Variables};
@@ -75,4 +76,13 @@ pub(super) fn bound_layers(
         Ok(layers.into())
     })?;
     Ok(read)
+}
+
+/// The layers of each page that `bound_layers` gives, packed, without the records that make none.
+pub(super) fn pack(document: &Document) -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut pieces = Pieces::default();
+    for page in bound_layers(document)?.pages {
+        pieces.add(page.layers.iter().flatten())?;
+    }
+    Ok(pieces.bytes)
 }

@@ -3924,9 +3924,11 @@ dependencies = [
 name = "open-pencil-scene-graph"
 version = "0.2.0"
 dependencies = [
+ "hashbrown 0.17.2",
  "indexmap 2.14.2",
  "kurbo",
  "open-pencil-fig",
+ "rustc-hash",
  "serde",
  "serde_json",
  "serde_with",

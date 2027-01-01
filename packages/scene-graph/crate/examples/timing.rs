@@ -41,6 +41,7 @@ fn main() {
         page,
         check: true,
         keep: true,
+        packed: 1000,
     };
     steps::read(&host, &document, options);
 }

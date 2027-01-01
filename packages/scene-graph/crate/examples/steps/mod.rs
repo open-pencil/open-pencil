@@ -8,6 +8,7 @@ use std::io::{self, Write};
 use open_pencil_fig::Document;
 use open_pencil_scene_graph::bindings::bound_values;
 use open_pencil_scene_graph::convert::{Layer, bind_page, occurrence_layer};
+use open_pencil_scene_graph::packed::Packer;
 use open_pencil_scene_graph::tree::Tree;
 use open_pencil_scene_graph::variables::Variables;
 use serde::{Serialize, Serializer};
@@ -18,6 +19,8 @@ pub trait Host {
     fn now(&self) -> f64;
     /// Takes a step's milliseconds, or a count.
     fn report(&self, name: &str, value: f64);
+    /// Takes a piece of the page's packed layers.
+    fn take(&self, _piece: &[u8]) {}
 
     fn timed<T>(&self, step: &str, run: impl FnOnce() -> T) -> T {
         let start = self.now();
@@ -37,6 +40,8 @@ pub struct Options {
     pub check: bool,
     /// Keeps every layer to the end, rather than free each part's once it is converted.
     pub keep: bool,
+    /// Packs the layers for the host, in pieces of this many; none where it is 0.
+    pub packed: usize,
 }
 
 /// Hashes and counts what is written, so a digest needs no text in memory.
@@ -91,6 +96,8 @@ pub fn read(host: &impl Host, document: &Document, options: Options) {
     // Part by part, as a host that takes each part's layers before the next would read them.
     let mut kept: Vec<Vec<Option<Layer>>> = Vec::new();
     let (mut binding, mut converting, mut converted) = (0.0, 0.0, 0);
+    let mut packer = Packer::new();
+    let (mut packing, mut packed) = (0.0, 0);
     for part in layer_records.parts() {
         let started = host.now();
         let bound = bound_values(part, &variables, &blobs).unwrap();
@@ -101,19 +108,48 @@ pub fn read(host: &impl Host, document: &Document, options: Options) {
             .collect();
         bind_page(part.expansion(), &mut layers, &bound);
         converted += layers.iter().flatten().count();
+        let converted_at = host.now();
+        if options.packed > 0 {
+            for layers in layers.raw.chunks(options.packed) {
+                for layer in layers.iter().flatten() {
+                    packer.row(layer).unwrap();
+                }
+                let piece = packer.take().unwrap();
+                packed += piece.len();
+                host.take(&piece);
+            }
+        }
+        packing += host.now() - converted_at;
         if options.keep {
             kept.push(layers.into());
         }
         binding += bound_at - started;
-        converting += host.now() - bound_at;
+        converting += converted_at - bound_at;
     }
     host.report("bound values", binding);
     host.report("convert", converting);
+    host.report("pack", packing);
     let details = host.timed("details", || layer_records.details(&variables).unwrap());
+    let mut packed_rows = 0;
+    if options.packed > 0 {
+        host.timed("pack tree", || {
+            let mut rows = details.rows(&tree).peekable();
+            while rows.peek().is_some() {
+                for row in rows.by_ref().take(options.packed) {
+                    packer.row(&row).unwrap();
+                }
+                let piece = packer.take().unwrap();
+                packed_rows += piece.len();
+                host.take(&piece);
+            }
+        });
+    }
     host.report("total", host.now() - start);
     let count = |count: usize| f64::from(u32::try_from(count).unwrap());
     host.report("layers", count(tree.layers().len()));
     host.report("converted", count(converted));
+    host.report("packed bytes", count(packed));
+    host.report("packed tree bytes", count(packed_rows));
     if options.check {
         let changed: Vec<_> = tree.ids().map(|at| details.overrides.get(&at)).collect();
         if options.keep {
