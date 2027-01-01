@@ -204,9 +204,15 @@ export function applyDocumentLayoutBindings(
       if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
+      if (isSizeField(field)) {
+        Object.assign(
+          updates,
+          sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
+        )
+      }
       if (isSizeField(field) && sameSize(boundSide(node, field), effectiveValue)) {
         if (locksRatio) {
-          unresized[field] = effectiveValue
+          Object.assign(unresized, updates)
         } else {
           addSizeField(sizeBindings.leftToConstraints, node.id, field)
         }
@@ -214,10 +220,6 @@ export function applyDocumentLayoutBindings(
       }
       const binding: LayoutBinding = { node, field, updates }
       if (isSizeField(field)) {
-        Object.assign(
-          updates,
-          sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
-        )
         const resize = sizeBindings.resizes.get(node.id)
         if (resize) {
           Object.assign(resize.updates, updates)

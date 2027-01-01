@@ -158,7 +158,9 @@ test.each<[string, Setup['transform']]>([
 
 test.each<[string, BoundSides, number]>([
   ['one side resized', { width: [40, 40.002], height: [20, 20.0009] }, 23],
-  ['neither side resized', { width: [40, 40.0009], height: [20, 19.9991] }, 25]
+  ['neither side resized', { width: [40, 40.0009], height: [20, 19.9991] }, 25],
+  ['only the width bound', { width: [40, 40.0005] }, 23],
+  ['only the height bound', { height: [20, 20.0005] }, 23]
 ])('bindings a hair off the size keep the ratio by their own values, %s', (_, bound, x) => {
   const { locked, setMode } = boundLayers({
     frame: { width: [100, 130], height: [100, 110] },

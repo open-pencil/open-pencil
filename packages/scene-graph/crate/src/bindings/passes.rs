@@ -135,6 +135,18 @@ impl Context<'_> {
         }
     }
 
+    fn set_side(&self, occurrence: OccurrenceId, size: &mut BoundSize, field: Field, value: f64) {
+        size.set(field, value);
+        if value == saved_side(&self.layer(occurrence).record, field) {
+            return;
+        }
+        if let Some((follower, follows)) =
+            self.size_following_locked_ratio(occurrence, field, value)
+        {
+            size.set(follower, follows);
+        }
+    }
+
     /// Bound numbers in the mode of each variable's collection, in scene units
     /// (`applyDocumentLayoutBindings`).
     fn numbers(&self, occurrence: OccurrenceId, bound: &mut LayerValues) {
@@ -193,7 +205,7 @@ impl Context<'_> {
             let stays = same_size(self.bound_side(&layer.record, field), value);
             if stays {
                 if locks_ratio {
-                    kept_size.set(field, value);
+                    self.set_side(occurrence, &mut kept_size, field, value);
                     continue;
                 }
                 if field == Field::Width {
@@ -204,12 +216,7 @@ impl Context<'_> {
                 continue;
             }
             let size = bound.size.get_or_insert_default();
-            size.set(field, value);
-            if let Some((follower, follows)) =
-                self.size_following_locked_ratio(occurrence, field, value)
-            {
-                size.set(follower, follows);
-            }
+            self.set_side(occurrence, size, field, value);
         }
         bound.sides = self.bound_sides(occurrence, kept_size, bound.size.unwrap_or_default());
         bound.kept.width |= bound.sides.width;

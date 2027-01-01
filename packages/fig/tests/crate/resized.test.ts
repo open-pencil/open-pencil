@@ -298,7 +298,9 @@ test('a locked layer keeps the size its binding gives again in both readers, as 
 
 test.each([
   ['one side resized', { WIDTH: 40.002, HEIGHT: 20.0009 }, [23, 11, 40, 20]],
-  ['neither side resized', { WIDTH: 40.0009, HEIGHT: 19.9991 }, [25, 11, 40, 20]]
+  ['neither side resized', { WIDTH: 40.0009, HEIGHT: 19.9991 }, [25, 11, 40, 20]],
+  ['only the width bound', { WIDTH: 40.0005 }, [23, 11, 40, 20]],
+  ['only the height bound', { HEIGHT: 20.0005 }, [23, 11, 40, 20]]
 ])(
   'bindings a hair off the saved size keep the ratio by their own values in both readers, %s',
   async (_, bound, place) => {
