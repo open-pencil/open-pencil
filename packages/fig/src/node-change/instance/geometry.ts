@@ -1,7 +1,9 @@
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
+import { isEqual } from 'es-toolkit/predicate'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { TEXT_SHAPING_FIELDS } from '@open-pencil/scene-graph/fields'
 import {
   instanceLayerId,
   instanceLayerSource,
@@ -126,13 +128,24 @@ export function forEachExportedOverride(
   })
 }
 
+// Equal glyph positions can still belong to a different layout box or shaping override.
+const GLYPH_SOURCE_FIELDS = [
+  ...TEXT_SHAPING_FIELDS,
+  'width',
+  'height',
+  'fontStyle',
+  'textStyleId',
+  'textAutoResize'
+] as const
+
 /** Derived geometry is a snapshot, not an authored size or position claim. */
 export function snapshotInstanceGeometry(
   graph: SceneGraph,
   owner: SceneNode,
   resolveGuid: ResolveGuid,
   retained: DerivedSymbolOverride[],
-  geometry: (node: SceneNode) => DerivedGeometry
+  geometry: (node: SceneNode) => DerivedGeometry,
+  savedText?: (node: SceneNode) => DerivedSymbolOverride['derivedTextData']
 ): DerivedSymbolOverride[] {
   const key = (path: GUID[]) => path.map((guid) => `${guid.sessionID}:${guid.localID}`).join('/')
   const entries = new Map<string, DerivedSymbolOverride>()
@@ -157,6 +170,21 @@ export function snapshotInstanceGeometry(
       const entry = { ...entries.get(id), guidPath: { guids: path }, ...geometry(child) }
       if (entry.fillGeometry === undefined) delete entry.fillGeometry
       if (entry.strokeGeometry === undefined) delete entry.strokeGeometry
+      if (child.type === 'TEXT') {
+        // An edit clears the glyphs. Even identical characters can wrap differently
+        // in the instance, so only inherit a matching layout from the component.
+        if (child.derivedTextGlyphs === null) delete entry.derivedTextData
+        else if (savedText && !entry.derivedTextData && child.derivedTextGlyphs.length > 0) {
+          const source = instanceLayerSource(graph, child)
+          if (
+            !source ||
+            GLYPH_SOURCE_FIELDS.some((field) => !isEqual(child[field], source[field])) ||
+            !isEqual(child.derivedTextGlyphs, source.derivedTextGlyphs)
+          ) {
+            entry.derivedTextData = savedText(child)
+          }
+        }
+      }
       entries.set(id, entry)
       visit(child)
     }

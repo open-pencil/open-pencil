@@ -1,11 +1,20 @@
 import { expect, test } from 'bun:test'
 
-import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { derivedSymbolDataOf, type DerivedSymbolOverride } from '#fig/instance-overrides/types'
+import {
+  computeExportTransform,
+  EMPTY_EXPORT_RUNTIME,
+  FigBlobTable,
+  mapToFigmaType,
+  sceneNodeToKiwi,
+  sceneNodeToKiwiWithContext,
+  type SceneNodeToKiwiContext
+} from '#fig/node-change/index'
 import {
   forEachExportedOverride,
   snapshotInstanceGeometry
 } from '#fig/node-change/instance/geometry'
+import { noop } from 'es-toolkit/function'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -13,6 +22,59 @@ import { stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+test('a custom text writer receives the export context for instance glyphs', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page)
+  graph.createNode('TEXT', component.id, { text: 'A' })
+  const owner = expectDefined(graph.createInstance(component.id, page))
+  const copy = graph.getChildren(owner.id)[0]
+  graph.updateNode(copy.id, {
+    text: 'B',
+    derivedTextGlyphs: [{ x: 0, y: 12, fontSize: 16, commandsBlob: new Uint8Array([0]) }]
+  })
+  const blobs = new FigBlobTable()
+  const fontDigestMap = new Map<string, Uint8Array>()
+  const context: SceneNodeToKiwiContext = {
+    graph,
+    blobs,
+    fontDigestMap,
+    propertyIdToGuid: new Map(),
+    propertyCopyGuids: new Map(),
+    gridTrackIds: new Map(),
+    gridLayout: (frame) => EMPTY_EXPORT_RUNTIME.gridLayout(graph, frame),
+    componentPropertyDefinitionsById: new Map(),
+    fractionalPosition: () => '!',
+    mapToFigmaType,
+    fillToKiwiPaint: () => ({ type: 'SOLID' }),
+    safeColor: (color) => color,
+    computeExportTransform,
+    serializeCornerRadii: noop,
+    serializeLayoutProps: noop,
+    serializeGeometry: noop,
+    serializeVariableBindings: noop,
+    sceneNodeToKiwi: sceneNodeToKiwiWithContext,
+    serializeTextProps(node, record, source, digests, table) {
+      expect(node.text).toBe('B')
+      expect(source).toBe(graph)
+      expect(digests).toBe(fontDigestMap)
+      expect(table).toBe(blobs)
+      record.derivedTextData = { layoutSize: { x: 42, y: 16 } }
+    }
+  }
+  const save = () => sceneNodeToKiwiWithContext(owner, UNSET_GUID, 0, { value: 10 }, context)[0]
+  const saved = save()
+  expect(saved.derivedSymbolData).toMatchObject([
+    { derivedTextData: { layoutSize: { x: 42, y: 16 } } }
+  ])
+  owner.source.fig.derivedSymbolData = [...derivedSymbolDataOf(saved)]
+  for (const text of ['C', '']) {
+    graph.updateNode(copy.id, { text })
+    expect(derivedSymbolDataOf(save()).map((entry) => 'derivedTextData' in entry)).toEqual([false])
+  }
+})
+
 function fixture() {
   const graph = new SceneGraph()
   const component = graph.createNode('COMPONENT', graph.getPages()[0].id)
