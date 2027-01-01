@@ -65,15 +65,45 @@ function textPieces(node: SceneNode): StyleRunPiece[] {
   return styleRunPieces(node.styleRuns, node.text.length)
 }
 
+interface StyledSpan {
+  style: StyleRunPiece['style']
+  span: SVGNode
+}
+
+/**
+ * The spans with the layer's `decoration` on those that set none of their own. Neighbours share one
+ * parent, so the line runs on under them in the layer's fill, whatever fills they have.
+ */
+function decorateSpans(spans: readonly StyledSpan[], decoration: string | undefined): SVGNode[] {
+  if (!decoration) return spans.map(({ span }) => span)
+  const decorated: SVGNode[] = []
+  let parent: SVGNode | undefined
+  for (const { style, span } of spans) {
+    if (style?.textDecoration !== undefined) {
+      parent = undefined
+      decorated.push(span)
+      continue
+    }
+    if (!parent) {
+      parent = svg('tspan', { 'text-decoration': decoration })
+      decorated.push(parent)
+    }
+    parent.children.push(span)
+  }
+  return decorated
+}
+
 /** One unpositioned span per style run, including uncovered text in the node's own style. */
-export function textStyleSpans(node: SceneNode, spanAttrs: SpanAttrs): SVGNode[] {
-  return textPieces(node).map((piece) =>
-    svg(
-      'tspan',
-      piece.style ? spanAttrs(piece.style) : {},
-      shownTextSlice(node, piece.start, piece.end)
-    )
-  )
+export function textStyleSpans(
+  node: SceneNode,
+  spanAttrs: SpanAttrs,
+  decoration?: string
+): SVGNode[] {
+  const spans = textPieces(node).map(({ style, start, end }) => ({
+    style,
+    span: svg('tspan', style ? spanAttrs(style) : {}, shownTextSlice(node, start, end))
+  }))
+  return decorateSpans(spans, decoration)
 }
 
 /** The left and right edges of the characters from `from` to `to` that have glyphs. */
@@ -196,7 +226,7 @@ function lineSpans(
   pieces: readonly StyleRunPiece[],
   line: SVGTextLine,
   spanAttrs: SpanAttrs
-): SVGNode[] {
+): StyledSpan[] {
   // The newline that ends a line is not drawn. A CR is dropped only with that LF, so a
   // literal trailing CR stays.
   let end = line.end
@@ -205,7 +235,7 @@ function lineSpans(
     if (end > line.start && node.text[end - 1] === '\r') end -= 1
   }
   const y = round(line.y)
-  const spans: SVGNode[] = []
+  const spans: StyledSpan[] = []
   for (const piece of pieces) {
     for (const segment of fallbackSegments(
       line,
@@ -228,7 +258,7 @@ function lineSpans(
         const position = left === null ? {} : { x: round(left), y }
         const shown = shownTextSlice(node, from, to)
         const content = mirrored ? `${RIGHT_TO_LEFT_MARK}${shown}${RIGHT_TO_LEFT_MARK}` : shown
-        spans.push(svg('tspan', { ...position, ...attrs }, content))
+        spans.push({ style: piece.style, span: svg('tspan', { ...position, ...attrs }, content) })
       }
     }
   }
@@ -313,13 +343,17 @@ export function explicitNewlineLines(
 /**
  * One `tspan` per style run on each laid-out line, the first of a line at its own baseline, so a
  * wrapped paragraph keeps the editor's line breaks in renderers that do not wrap SVG text. Each
- * span holds its characters in the case they are shown in.
+ * span holds its characters in the case they are shown in. `decoration` is the layer's line when
+ * the spans draw it instead of the `text` element.
  */
 export function laidOutTextSpans(
   node: SceneNode,
   lines: readonly SVGTextLine[],
-  spanAttrs: SpanAttrs
+  spanAttrs: SpanAttrs,
+  decoration?: string
 ): SVGNode[] {
   const pieces = textPieces(node)
-  return lines.flatMap((line) => lineSpans(node, pieces, line, spanAttrs))
+  return lines.flatMap((line) =>
+    decorateSpans(lineSpans(node, pieces, line, spanAttrs), decoration)
+  )
 }
