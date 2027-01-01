@@ -19,7 +19,7 @@ const ck = await getCanvasKit()
 /** Each sheet with Figma's PNG of it. */
 const SHEETS = [
   { name: 'tilt', script: TILT_SHEET, width: 900, height: 820 },
-  { name: 'space', script: SPACE_SHEET, width: 900, height: 1420 }
+  { name: 'space', script: SPACE_SHEET, width: 900, height: 1620 }
 ]
 
 type Sheet = (typeof SHEETS)[number]

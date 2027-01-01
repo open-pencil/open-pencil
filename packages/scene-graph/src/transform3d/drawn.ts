@@ -68,10 +68,11 @@ export function inItsSpace(node: SceneNode): SceneNode {
 
 /**
  * Whether a layer of a shared space lies in a plane of its own, painted after the one its
- * container and the flat layers in it make: turned itself, or holding one that is.
+ * container and the flat layers in it make: turned itself, hiding its back, as the front of a
+ * card that flips does, or holding one that is.
  */
 export function hasOwnPlane(nodes: Nodes, node: SceneNode): boolean {
-  if (isTilted(node) || sharesSpace(node)) return true
+  if (isTilted(node) || sharesSpace(node) || hidesBack(node)) return true
   return node.childIds.some((id) => {
     const child = nodes.getNode(id)
     return child !== undefined && child.visible && hasOwnPlane(nodes, child)
@@ -169,12 +170,15 @@ export function spaceMatrix(
   return sharesSpace(node) ? offEdge(matrix) : matrix
 }
 
+/** Whether a layer is hidden once it faces away, which its container may turn it to do. */
+const hidesBack = ({ transform3d }: SceneNode) =>
+  transform3d?.visible === true && !transform3d.backfaceVisible
+
 /** Whether the plane `matrix` puts a layer in shows, given its own 3D transform. */
 export function planeShows(node: SceneNode, matrix: Mat4): boolean {
   const area = determinant3(flattened(matrix))
   const facesAway = area * determinant4(matrix) < 0
-  const hidesBack = isTilted(node) && node.transform3d?.backfaceVisible === false
-  return Math.abs(area) > EDGE_ON && !(hidesBack && facesAway)
+  return Math.abs(area) > EDGE_ON && !(hidesBack(node) && facesAway)
 }
 
 /**

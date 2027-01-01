@@ -167,7 +167,7 @@ return root`
  */
 export const SPACE_SHEET = `${SHEET_HELPERS}
 root.name = '3D space sheet'
-root.resize(900, 1420)
+root.resize(900, 1620)
 const space = (name, column, row, perspective = 400) => cell(name, column, row, perspective, true)
 const RED = solid(0.9, 0.2, 0.2)
 const BLUE = solid(0.2, 0.3, 0.9)
@@ -372,4 +372,19 @@ const wide = frameIn(framed, 30, 40, 200, 100, BLUE)
 wide.transform3d = turned({ rotateX: 30 })
 wide.scene3d = joined
 rect(wide, 20, 20, 160, 60, RED).transform3d = turned({ rotateX: -60 })
+
+const unturnedFace = { ...turned({}), backfaceVisible: false }
+const flip = (name, column, rotateY, preserve3d = true) => {
+  const card = frameIn(cell(name, column, 7, 400), 40, 40, 120, 100, [])
+  card.transform3d = turned({ rotateY })
+  card.scene3d = { perspective: -1, preserve3d }
+  return card
+}
+const front = flip('front of a card', 0, 30)
+rect(front, 0, 0, 120, 100, RED).transform3d = unturnedFace
+rect(front, 0, 0, 120, 100, BLUE).transform3d = { ...unturnedFace, rotateY: 180 }
+const backOf = flip('back of a card', 1, 150)
+rect(backOf, 0, 0, 120, 100, RED).transform3d = { ...unturnedFace }
+rect(backOf, 20, 20, 60, 60, BLUE).transform3d = { ...unturnedFace, rotateY: 180 }
+rect(flip('flat card turned away', 2, 150, false), 0, 0, 120, 100, RED).transform3d = unturnedFace
 return root`
