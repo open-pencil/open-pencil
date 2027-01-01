@@ -208,6 +208,11 @@ function playTracks(
     appendAll(motion.keyframes, smoothed.keyframes)
   }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
+  // Motion turns and scales a layer about its centre, whatever origin its 3D transform has.
+  if (turns && Object.hasOwn(style, 'transform-origin')) {
+    style.transform = unturnedTransform(node)
+    delete style['transform-origin']
+  }
   if (
     turns &&
     node.rotation !== 0 &&

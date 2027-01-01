@@ -195,6 +195,21 @@ export type StyleProps = {
   rotation?: number
   /** Leans the layer's y axis by this many degrees, before it turns; both axes keep their length. */
   skew?: number
+  /**
+   * Turns the layer out of the plane, as the functions of CSS `transform` that do:
+   * `translateZ(20px) rotateX(30deg) rotateY(-20deg)`.
+   */
+  transform3d?: string
+  /** Where `transform3d` turns the layer about, as CSS `transform-origin`: its centre by default. */
+  transformOrigin?: string
+  /** Whether the layer shows once it faces away. */
+  backface?: 'hidden' | 'visible'
+  /** How far away the frame's layers are seen from, in pixels, as CSS `perspective`. */
+  perspective?: number
+  /** Where they are seen from, as CSS `perspective-origin`: the frame's centre by default. */
+  perspectiveOrigin?: string
+  /** Whether the frame's layers share one 3D space, nearer ones covering farther ones. */
+  preserve3d?: boolean
   /** Reflects the layer across its vertical centre line, after it turns. */
   flipX?: boolean
   /** Reflects the layer across its horizontal centre line, after it turns. */

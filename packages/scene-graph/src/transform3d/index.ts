@@ -12,18 +12,21 @@ export type {
 } from './types'
 export {
   drawnPlace,
+  drawnTransform3d,
   getDrawnWorldMatrix,
   holdsPlanes,
   inItsSpace,
   isDrawnTilted,
   isTilted,
   layerTilt,
+  paintsOverFlat,
   joinsSpace,
   pointOnDrawnLayer,
   sharesSpace,
   takesPerspective
 } from './drawn'
 export type { DrawnPlace, LayerPlacement, LayerTilt } from './drawn'
+export { cssOrigin, cssTransform3d } from './css'
 export { backToFront, keptBy, spacePlanes } from './planes'
 export { flattened } from './space'
 export type { PlaneCut, PlanePiece, SpacePlane } from './planes'
@@ -37,6 +40,15 @@ export {
 } from './projection'
 export { takesScene3d, takesTransform3d } from './eligibility'
 export { scaledMatrix, scaledScene3d, scaledTransform3d, scaledTransformOrigin } from './scale'
+
+/** The fixed order with nothing turned or moved. */
+export const NO_TURN = {
+  type: 'FIXED_ORDER',
+  translateZ: 0,
+  rotateX: 0,
+  rotateY: 0,
+  rotateZ: 0
+} as const
 
 /** The perspective of a container that has none. */
 export const NO_PERSPECTIVE = -1

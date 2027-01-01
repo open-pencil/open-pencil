@@ -111,6 +111,26 @@ describe('the HTML engine runtime', () => {
     expect(elementById(document, 'centered').layout?.box.x).toBe(350)
   })
 
+  test('gives a transform out of the plane as its functions, and a flat one as its matrix', async () => {
+    const document = await styled(
+      `<div id="scene" style="perspective:50em;transform-style:preserve-3d">
+        <div id="turned" style="transform:rotateY(45deg) translateZ(2em);backface-visibility:hidden"></div>
+        <div id="flat" style="transform:rotate(90deg)"></div>
+      </div>`
+    )
+    const styleOf = (id: string) => elementById(document, id).computedStyle
+
+    expect(styleOf('scene')).toMatchObject({
+      perspective: '800px',
+      'transform-style': 'preserve-3d'
+    })
+    expect(styleOf('turned')).toMatchObject({
+      transform: 'rotateY(45deg) translateZ(32px)',
+      'backface-visibility': 'hidden'
+    })
+    expect(styleOf('flat')?.transform).toStartWith('matrix(')
+  })
+
   test('gives an inline element the box around its fragments, as a browser does', async () => {
     const document = await styled(
       `<p style="width:120px">Some words before <span id="s">a span that wraps onto the next line</span></p>`

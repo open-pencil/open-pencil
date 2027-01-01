@@ -4,6 +4,7 @@ import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-gra
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { trimsPath } from '@open-pencil/scene-graph/motion'
+import { sharesSpace } from '@open-pencil/scene-graph/transform3d'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
@@ -71,6 +72,7 @@ import {
   textElementContent,
   uniformLetterSpacing
 } from './text'
+import { addScene, asDrawn } from './turn'
 
 /**
  * Draws a vector-shaped layer as an inline `<svg>` element sized to the layer, from the
@@ -156,6 +158,7 @@ function styleFromSceneNode(
   if (node.clipsContent) style.overflow = 'hidden'
 
   addLayoutChild(style, graph, node, parent)
+  addScene(style, node)
   // CSS inherits direction, so a left-to-right frame in a right-to-left one says so.
   if (node.layoutDirection === 'RTL') style.direction = 'rtl'
   else if (node.layoutDirection === 'LTR' && parent && flowDirection(graph, parent) === 'RTL')
@@ -179,7 +182,7 @@ function styleFromSceneNode(
     addPadding(style, graph, node, css, metrics !== undefined, extra)
   }
 
-  if (stacksFirstOnTop(graph, node)) style.isolation = 'isolate'
+  if (stacksFirstOnTop(graph, node) && !sharesSpace(node)) style.isolation = 'isolate'
 
   addBoxSizing(style)
   return style
@@ -276,11 +279,12 @@ function registerDrawingPaint(motion: MotionProjection) {
 
 function sceneNodeToDesignNode(
   context: ProjectionContext,
-  node: SceneNode,
+  layerNode: SceneNode,
   inherited: CSSModes,
   root: boolean,
   backdrop: HasBackdrop
 ): DesignNode | null {
+  const node = asDrawn(context.graph, layerNode)
   if ((!node.visible && !context.shown?.has(node.id)) || node.internalOnly) return null
   const layer = layerDesignNode(context, node, inherited, root, backdrop)
   return withShaderEffectFrame(context.graph, node, layer)

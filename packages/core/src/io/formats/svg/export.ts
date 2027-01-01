@@ -39,7 +39,7 @@ import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
-import { drawnPlace, inItsSpace } from '@open-pencil/scene-graph/transform3d'
+import { drawnPlace, inItsSpace, layerTilt } from '@open-pencil/scene-graph/transform3d'
 import { hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -526,7 +526,9 @@ export function renderMaskSVG(
   const colors = { from: graph.documentColorSpace, to: graph.documentColorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
   const { elements, bounds } = renderMasks(masks, ctx, renderNode)
-  const intoBox = Matrix.invert(getNodeLocalMatrix(layer))
+  const place = getNodeLocalMatrix(layer)
+  const tilt = layerTilt(graph, layer)
+  const intoBox = Matrix.invert(tilt ? Matrix.multiply(tilt.matrix, place) : place)
   const drawn =
     bounds && intoBox ? transformedRectBounds(intoBox, visualBoundsToRect(bounds)) : null
   const x = Math.floor(drawn?.minX ?? 0)

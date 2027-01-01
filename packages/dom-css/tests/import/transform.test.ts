@@ -62,4 +62,39 @@ describe('applying CSS transforms', () => {
     expect(centered.x).toBe(-150)
     expect(left.x).toBeCloseTo(100)
   })
+
+  test('a turn out of the plane is the 3D transform of the layer, and its layout stays', () => {
+    const graph = new SceneGraph()
+    const row = graph.createNode('FRAME', graph.getPages()[0].id, { layoutMode: 'HORIZONTAL' })
+    const turned = graph.createNode('FRAME', row.id, { width: 100, height: 50 })
+
+    applyCSSTransforms(
+      graph,
+      new Map([[turned.id, { transform: 'rotateX(20deg)', origin: '0% 100%', backface: 'hidden' }]])
+    )
+
+    expect(row.layoutMode).toBe('HORIZONTAL')
+    expect(turned).toMatchObject({
+      x: 0,
+      y: 0,
+      transform3d: { type: 'FIXED_ORDER', rotateX: 20, backfaceVisible: false },
+      transformOrigin: { x: { unit: 'PERCENT', value: 0 }, y: { unit: 'PERCENT', value: 100 } }
+    })
+  })
+
+  test('a move after the turn places the layer and turns it about the same point', () => {
+    const graph = new SceneGraph()
+    const turned = graph.createNode('FRAME', graph.getPages()[0].id, { width: 100, height: 50 })
+
+    applyCSSTransforms(
+      graph,
+      new Map([[turned.id, { transform: 'rotateY(40deg) translateX(30px)' }]])
+    )
+
+    expect(turned).toMatchObject({
+      x: 30,
+      transform3d: { rotateY: 40 },
+      transformOrigin: { x: { unit: 'PIXELS', value: 20 }, y: { unit: 'PIXELS', value: 25 } }
+    })
+  })
 })

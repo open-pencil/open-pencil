@@ -7,6 +7,7 @@ import {
   MAX_CODE_COMPONENT_SOURCE_LENGTH
 } from '@open-pencil/scene-graph/code-components'
 import { tryParseColor } from '@open-pencil/scene-graph/color'
+import { parseCSSPosition, parseCSSTransform3d, splitCSSValue } from '@open-pencil/scene-graph/css'
 import { STICKY_COLORS } from '@open-pencil/scene-graph/generated'
 import {
   clampLayoutLength,
@@ -125,6 +126,15 @@ const shareSchema = v.pipe(
   v.transform((share) => Math.min(1, Math.max(0, share)))
 )
 
+/** A point of a layer, as CSS `transform-origin` names one. */
+const originSchema = v.pipe(
+  v.string(),
+  v.check(
+    (value) => parseCSSPosition(splitCSSValue(value), { width: 1, height: 1 }) !== null,
+    'expected a CSS position, such as "left center" or "20% 10px"'
+  )
+)
+
 /**
  * The layer props every element reads by the same reader, under each name it is written by. A
  * value of the wrong kind is reported and left out, so it never reaches a layer's fields; one out
@@ -138,6 +148,20 @@ export const layerPropsSchema = v.object({
   rotate: v.optional(finiteNumberSchema),
   rotation: v.optional(finiteNumberSchema),
   skew: v.optional(v.pipe(finiteNumberSchema, v.minValue(-MAX_SKEW), v.maxValue(MAX_SKEW))),
+  transform3d: v.optional(
+    v.pipe(
+      v.string(),
+      v.check(
+        (value) => parseCSSTransform3d(value) !== null,
+        'expected CSS transform functions, such as "rotateX(30deg) rotateY(-20deg)"'
+      )
+    )
+  ),
+  transformOrigin: v.optional(originSchema),
+  backface: v.optional(v.picklist(['hidden', 'visible'])),
+  perspective: v.optional(v.pipe(finiteNumberSchema, v.minValue(0))),
+  perspectiveOrigin: v.optional(originSchema),
+  preserve3d: v.optional(v.boolean()),
   rounded: v.optional(layoutLengthSchema),
   cornerRadius: v.optional(layoutLengthSchema),
   borderRadius: v.optional(layoutLengthSchema),

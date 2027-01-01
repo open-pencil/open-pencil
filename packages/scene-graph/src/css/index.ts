@@ -22,11 +22,16 @@ export {
   type CSSFontFamily
 } from './text'
 export {
+  parseCSSLayerTransform,
+  parseCSSOriginDepth,
   parseCSSPosition,
   parseCSSTransform,
+  parseCSSTransform3d,
   parseCSSTransformOrigin,
   parseCSSTransforms,
   svgMatrix,
+  transformOriginFromCSS,
+  type CSSLayerTransform,
   type CSSTransformBox,
   type CSSTransformStyle
 } from './transform'

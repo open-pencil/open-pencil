@@ -43,7 +43,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Layer types & hierarchy | ✅ | 19 node types, flat Map + parent-child tree |
 | Select layers | ✅ | Click, shift-click, marquee selection |
 | Alignment & position | ✅ | Position, rotation, dimensions in properties panel; a skew, which Figma keeps in the layer's transform but has no field for, opens, edits, and saves |
-| 3D transforms | 🟡 | A layer's turn about each axis, its depth, origin, and hidden back, and a container's perspective and shared 3D space open, save, copy, follow components, read and set through the plugin API, draw on the canvas as in Figma, and export to PNG, and to PDF and SVG, which hold layers in perspective or a shared 3D space as pictures; CSS and timelines leave 3D out |
+| 3D transforms | 🟡 | A layer's turn about each axis, its depth, origin, and hidden back, and a container's perspective and shared 3D space open, save, copy, follow components, read and set through the plugin API, draw on the canvas as in Figma, and export to PNG, and to PDF and SVG, which hold layers in perspective or a shared 3D space as pictures; HTML, CSS, and Tailwind import and export carry them as CSS 3D; timelines leave 3D out |
 | Copy & paste objects | ✅ | Standard clipboard + Figma Kiwi binary format; Copy as text/SVG/PNG/JSX |
 | Scale layers proportionally | ✅ | Shift-resize and the aspect ratio lock keep proportions; the Scale tool (<kbd>K</kbd>) and the panel's scale factor scale strokes, effects, and text too |
 | Lock & unlock layers | ✅ | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> toggles lock; locked nodes can't be selected/moved from canvas |

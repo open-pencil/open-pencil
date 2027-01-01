@@ -45,6 +45,7 @@ import {
 } from '../schema'
 import { applyEffectOverrides } from './effects'
 import { isColor, isFillValue, setFills } from './fills'
+import { applySpaceOverrides } from './space'
 import { applyStateOverrides } from './state'
 import { applyStrokeOverrides } from './strokes'
 import { applyTextDetailOverrides, AUTO, textLengthProp } from './text'
@@ -246,6 +247,7 @@ function applyTransformOverrides(props: LayerProps, o: Partial<SceneNode>): void
   const rotation = props.rotate ?? props.rotation
   if (rotation !== undefined) o.rotation = rotation
   if (props.skew !== undefined) o.skew = props.skew
+  applySpaceOverrides(props, o)
   if (props.flipX !== undefined) o.flipX = props.flipX === true
   if (props.flipY !== undefined) o.flipY = props.flipY === true
 }

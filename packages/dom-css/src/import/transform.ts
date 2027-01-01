@@ -3,22 +3,46 @@ import { round } from 'es-toolkit/math'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { localTransformFromWorld } from '@open-pencil/scene-graph/coordinate'
 import {
+  parseCSSLayerTransform,
+  parseCSSNumber,
+  parseCSSOriginDepth,
   parseCSSTransformOrigin,
-  parseCSSTransforms,
+  transformOriginFromCSS,
+  type CSSLayerTransform,
   type CSSTransformStyle
 } from '@open-pencil/scene-graph/css'
 import { MAX_SKEW } from '@open-pencil/scene-graph/layout'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { MIN_RESCALE, rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
+import {
+  NO_PERSPECTIVE,
+  NO_TURN,
+  sceneOrNone,
+  takesScene3d,
+  takesTransform3d,
+  transformOriginOrCentre,
+  type TransformOrigin
+} from '@open-pencil/scene-graph/transform3d'
 
 import type { DesignStyleDeclaration } from '../types'
 import { pickStyle } from './css-values'
 import type { CapturedBox } from './placement'
 
+/** The space an element gives its children: how far they are seen from, and whether they share it. */
+interface CSSScene {
+  perspective: number | null
+  perspectiveOrigin: string | undefined
+  preserve3d: boolean
+}
+
 /** An element's transform properties and the origin they transform about. */
 export interface CSSTransform extends CSSTransformStyle {
   origin?: string
+  /** `backface-visibility`. */
+  backface?: string
+  /** What the element sets for the ones in it to turn in. */
+  scene?: CSSScene
   /**
    * Where the layer was captured, when its box is not its element's, as a text layer that takes
    * its lines' box: percentages and the origin refer to the element's box. Read once placement is
@@ -45,6 +69,38 @@ export type CSSTransforms = Map<string, CSSTransform>
 /** Differences smaller than this, in pixels or degrees, are rounding. */
 const EPSILON = 1e-6
 
+const isSet = (value: string | undefined, unset: string) =>
+  value !== undefined && value.trim() !== unset
+
+/** Properties that flatten what an element holds whatever its `transform-style` says. */
+const FLATTENS: readonly (readonly [property: string, unset: string])[] = [
+  ['overflow', 'visible'],
+  ['overflow-x', 'visible'],
+  ['overflow-y', 'visible'],
+  ['filter', 'none'],
+  ['backdrop-filter', 'none'],
+  ['clip-path', 'none'],
+  ['mask-image', 'none'],
+  ['mix-blend-mode', 'normal'],
+  ['isolation', 'auto']
+]
+
+function isFlattened(style: DesignStyleDeclaration): boolean {
+  const opacity = parseCSSNumber(pickStyle(style, 'opacity'))
+  if (opacity !== null && opacity < 1) return true
+  return FLATTENS.some(([property, unset]) => isSet(pickStyle(style, property), unset))
+}
+
+/** The space a style gives an element's children, or undefined when it gives none. */
+function sceneOf(style: DesignStyleDeclaration): CSSScene | undefined {
+  const distance = parseCSSNumber(pickStyle(style, 'perspective'))
+  const perspective = distance !== null && distance >= 0 ? distance : null
+  const shared = pickStyle(style, 'transform-style')?.trim() === 'preserve-3d'
+  const preserve3d = shared && !isFlattened(style)
+  if (perspective === null && !preserve3d) return undefined
+  return { perspective, perspectiveOrigin: pickStyle(style, 'perspective-origin'), preserve3d }
+}
+
 /**
  * Records the transform an element's style declares, if any, for the layer `id` captured at
  * `captured`.
@@ -61,15 +117,23 @@ export function recordCSSTransform(
     rotate: pickStyle(style, 'rotate'),
     scale: pickStyle(style, 'scale'),
     origin: pickStyle(style, 'transform-origin'),
+    backface: pickStyle(style, 'backface-visibility'),
+    scene: sceneOf(style),
     captured
   }
   const declared = [transform.transform, transform.translate, transform.rotate, transform.scale]
-  if (declared.some((value) => value !== undefined && value.trim() !== 'none')) {
+  if (
+    declared.some((value) => isSet(value, 'none')) ||
+    isSet(transform.backface, 'visible') ||
+    transform.scene
+  ) {
     transforms.set(id, transform)
   }
 }
 
 const DEGREE_DECIMALS = 6
+
+const PIXEL_DECIMALS = 4
 
 /** Layers that take an uneven scale by their size alone, having no content to keep in proportion. */
 const STRETCHABLE = new Set<SceneNode['type']>(['FRAME', 'RECTANGLE', 'ELLIPSE'])
@@ -108,6 +172,49 @@ function leansTooFar([a, c, , b, d]: Mat3): boolean {
   return Math.abs(sine) > Math.sin(((MAX_SKEW + EPSILON) * Math.PI) / 180)
 }
 
+/** Gives a layer the space its element's children turn in. */
+function applyScene(node: SceneNode, scene: CSSScene, box: { width: number; height: number }) {
+  if (!takesScene3d(node)) return
+  node.scene3d = sceneOrNone({
+    perspective: scene.perspective ?? NO_PERSPECTIVE,
+    perspectiveOrigin: transformOriginFromCSS(scene.perspectiveOrigin, box),
+    preserve3d: scene.preserve3d,
+    visible: true
+  })
+}
+
+const pixels = (value: number) => ({ unit: 'PIXELS', value: round(value, PIXEL_DECIMALS) }) as const
+
+/**
+ * Turns a placed layer out of the plane as its element is turned, about the element's origin. The
+ * origin stays as CSS has it, percentages included, where the layer's box is its element's.
+ */
+function applySpace(
+  node: SceneNode,
+  transform: CSSTransform,
+  { space, offset }: CSSLayerTransform,
+  element: Rect,
+  resized: boolean
+): void {
+  const backfaceVisible = transform.backface?.trim() !== 'hidden'
+  if ((!space && backfaceVisible) || !takesTransform3d(node)) return
+  node.transform3d = { ...(space ?? NO_TURN), backfaceVisible, visible: true }
+  const apart = [
+    element.x - offset.x,
+    element.y - offset.y,
+    ...(resized ? [] : [element.width - node.width, element.height - node.height])
+  ]
+  const own = apart.every((by) => Math.abs(by) < EPSILON)
+  const origin = parseCSSTransformOrigin(transform.origin, element)
+  const written: TransformOrigin | null = own
+    ? transformOriginFromCSS(transform.origin, element)
+    : {
+        x: pixels(origin.x + element.x - offset.x),
+        y: pixels(origin.y + element.y - offset.y)
+      }
+  node.transformOrigin = written && transformOriginOrCentre(written)
+}
+
 /**
  * Turns, scales, and moves a laid-out layer as its element's transform does. A layer turns and
  * mirrors about its center, so the transform's turn becomes its rotation, a lean its skew, a
@@ -126,8 +233,10 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
     height: node.height
   }
   const box = { width: element.width, height: element.height }
-  const matrix = parseCSSTransforms(transform, box)
-  if (!matrix) return
+  if (transform.scene) applyScene(node, transform.scene, box)
+  const read = parseCSSLayerTransform(transform, box, parseCSSOriginDepth(transform.origin))
+  if (!read) return
+  const matrix = read.plane
   const [a, c, , b, d] = matrix
   const flipped = a * d - b * c < 0
   const drawable = !leansTooFar(matrix)
@@ -146,6 +255,7 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
     drawable &&
     scaleLayer(graph, node, Math.hypot(a, b), Math.hypot(c, d)) &&
     (width !== node.width || height !== node.height)
+  applySpace(node, transform, read, element, resized)
   // The layer's top left moves with its center, and by half of what it grew or shrank.
   const dx = moved.x - center.x + (width - node.width) / 2
   const dy = moved.y - center.y + (height - node.height) / 2

@@ -1,7 +1,7 @@
 import { compact } from 'es-toolkit/array'
 import { round } from 'es-toolkit/math'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   getNodeLocalMatrix,
   getNodeWorldBounds,
@@ -9,6 +9,14 @@ import {
 } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import {
+  drawnTransform3d,
+  inItsSpace,
+  cssOrigin,
+  cssTransform3d,
+  isTilted,
+  sharesSpace
+} from '@open-pencil/scene-graph/transform3d'
 
 import type { DesignStyleDeclaration } from '../types'
 import { sumLengths } from './css'
@@ -34,9 +42,69 @@ function skewCSS(node: SceneNode): string {
   return `skewX(${node.skew}deg) scaleY(${shortened})`
 }
 
+/**
+ * A layer's 3D transform about its own origin, for an element that turns about its centre, where
+ * its flat turn needs the origin to be.
+ */
+function spaceCSS(node: SceneNode): string {
+  if (!isTilted(node) || !node.transform3d) return ''
+  const functions = cssTransform3d(node.transform3d)
+  if (!node.transformOrigin) return functions
+  const { x, y } = node.transformOrigin
+  const from = [x, y].map(({ unit, value }) =>
+    unit === 'PERCENT' ? `${round(value - 50, 4)}%` : `calc(${value}px - 50%)`
+  )
+  const back = [x, y].map(({ unit, value }) =>
+    unit === 'PERCENT' ? `${round(50 - value, 4)}%` : `calc(50% - ${value}px)`
+  )
+  return `translate(${from.join(', ')}) ${functions} translate(${back.join(', ')})`
+}
+
 /** What a layer's `transform` holds besides its turn, which motion takes as `rotate`. */
 export function unturnedTransform(node: SceneNode): string {
-  return compact([flipCSS(node), skewCSS(node)]).join(' ')
+  return compact([flipCSS(node), skewCSS(node), spaceCSS(node)]).join(' ')
+}
+
+/**
+ * Writes a layer's place on its parent's plane and its turn out of it as one `transform`. An
+ * origin is a `transform-origin` where nothing else turns the layer about its centre.
+ */
+export function addTransform(style: DesignStyleDeclaration, node: SceneNode): void {
+  const flat = compact([turnCSS(node), flipCSS(node), skewCSS(node)])
+  const tilted = isTilted(node) && node.transform3d
+  if (tilted && flat.length === 0 && node.transformOrigin) {
+    style.transform = cssTransform3d(tilted)
+    style['transform-origin'] = cssOrigin(node.transformOrigin)
+  } else {
+    const transform = compact([...flat, spaceCSS(node)]).join(' ')
+    if (transform) style.transform = transform
+  }
+  if (node.transform3d?.visible && !node.transform3d.backfaceVisible) {
+    style['backface-visibility'] = 'hidden'
+  }
+}
+
+/** Writes the space a layer's children turn in. */
+export function addScene(style: DesignStyleDeclaration, { scene3d }: SceneNode): void {
+  if (!scene3d) return
+  if (scene3d.visible && scene3d.perspective >= 0) {
+    style.perspective = `${scene3d.perspective}px`
+    if (scene3d.perspectiveOrigin) {
+      style['perspective-origin'] = cssOrigin(scene3d.perspectiveOrigin)
+    }
+  }
+  if (scene3d.preserve3d) style['transform-style'] = 'preserve-3d'
+}
+
+/**
+ * A layer as the canvas draws it: one that shares its space with the layers in it has no opacity,
+ * blend mode, or effects, and clips nothing, which CSS would flatten the layers for, and one in a
+ * mask's reach lies flat.
+ */
+export function asDrawn(graph: SceneGraph, node: SceneNode): SceneNode {
+  const transform3d = drawnTransform3d(graph, node)
+  const flat = transform3d === node.transform3d ? node : { ...node, transform3d }
+  return sharesSpace(flat) ? { ...inItsSpace(flat), clipsContent: false } : flat
 }
 
 export function turnCSS(node: SceneNode): string {
