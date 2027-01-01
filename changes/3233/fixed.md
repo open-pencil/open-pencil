@@ -1,0 +1,1 @@
+- Layers with locked proportions and a width or height set by a variable land where Figma puts them when a variable resizes their frame.
