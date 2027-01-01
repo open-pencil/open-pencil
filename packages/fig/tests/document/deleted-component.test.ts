@@ -342,3 +342,34 @@ describe.each([
     )
   })
 })
+
+describe.each([
+  ['live', false],
+  ['resumed', true]
+])('a %s session after a variant is deleted and its page is read', (_, resumed) => {
+  test('neither builds the variant when asked for nor lists it as not built yet', async () => {
+    const bytes = await figArchiveOf(internalLibraryRecords)
+    const opened = createFigDocumentSession(bytes)
+    opened.loadPage('1:1')
+    const set = opened.layerOf('1:3') ?? ''
+    const variant = opened.layerOf('1:4') ?? ''
+    for (const id of ['1:7', '1:4']) opened.graph.deleteNode(opened.layerOf(id) ?? '')
+    const [placed] = opened.graph.getChildren(opened.graphPageId('1:1') ?? '')
+    opened.graph.syncInstance(placed.id)
+    opened.loadPage('1:2')
+    const session = resumed
+      ? createFigDocumentSession(
+          bytes,
+          {},
+          { graph: opened.graph, checkpoint: opened.checkpoint() }
+        )
+      : opened
+    let accepted = false
+    const built = session.loadComponents(['1:4'], () => {
+      accepted = true
+    })
+    expect([built, accepted]).toEqual([false, false])
+    expect(session.graph.getNode(variant)).toBeUndefined()
+    expect(session.savedVariants(set).filter(({ layerId }) => layerId === undefined)).toEqual([])
+  })
+})

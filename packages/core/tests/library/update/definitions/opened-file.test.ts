@@ -95,6 +95,23 @@ describe('updating a library in a file whose definitions page is not read yet', 
     }
   })
 
+  test('redraws a definition only a variant not read yet uses, without copying it in again', async () => {
+    const source = library()
+    const icon = source.createNode('COMPONENT', source.getPages()[0].id, {
+      name: 'Icon',
+      componentKey: 'icon'
+    })
+    source.createInstance(icon.id, named(source, 'Kind=C').id, { name: 'Icon use' })
+    const graph = await openedDocument(source)
+    source.updateNode(icon.id, { cornerRadius: 12 })
+    const { updated } = updateLibraryDefinitions(graph, await revisionOf(source))
+    expect(updated).toContain('icon')
+    const icons = [...graph.getAllNodes()].filter((node) => node.name === 'Icon')
+    expect(icons.map((node) => node.cornerRadius)).toEqual([12])
+    expect(named(graph, 'Icon use').componentId).toBe(icons[0].id)
+    await exportFigFile(graph)
+  })
+
   test('saves after the update drops a variant nothing uses any more', async () => {
     const source = library()
     const graph = await openedDocument(source)

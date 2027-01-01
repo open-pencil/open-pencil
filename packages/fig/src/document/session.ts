@@ -137,10 +137,15 @@ export function createFigDocumentSession(
   const loaded = new Set<string>(resume?.checkpoint.loadedPageIds)
   const edits = watchGraphEdits(state.graph, resume !== undefined)
   let recordInfo: FigArchiveRecordInfo | undefined
+  /** Whether a load made a layer for the record that is no longer in the graph. */
+  const isDeleted = (sourceId: string): boolean => {
+    const layerId = state.sources.get(sourceId)
+    return layerId !== undefined && !state.graph.getNode(layerId)
+  }
   const savedVariants = createSavedVariants({
     sets: () => archive.reader.componentSetVariants,
     layerOf: () => state.sources,
-    isBuilt: (id) => state.components.has(id),
+    isBuilt: (id) => state.components.has(id) || isDeleted(id),
     header: (id) => archive.reader.recordHeader(id)
   })
   /** The page a record sits on in the file. */
@@ -189,6 +194,9 @@ export function createFigDocumentSession(
     accept: () => void = () => undefined,
     onProgress?: () => void
   ): boolean => {
+    if (ids.some(isDeleted)) {
+      return false
+    }
     const pending = ids.filter((id) => !state.components.has(id))
     if (pending.length === 0) {
       return true
