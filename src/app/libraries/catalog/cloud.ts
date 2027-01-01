@@ -20,6 +20,7 @@ import {
 } from '@open-pencil/core/library'
 import type {
   ComponentLibraryRevision,
+  HeldLibraryRevision,
   LibraryCatalog,
   LibrarySummary,
   PublishLibraryInput
@@ -72,12 +73,14 @@ export function cloudLibrarySummary(library: CloudLibrary): LibrarySummary {
 
 /**
  * The revision of `libraryId` a Cloud server's download names, read and checked against its
- * checksum and the library asked for.
+ * checksum and the library asked for. One `held` has from the same file is not parsed and hashed
+ * again, which takes far longer than checking the file.
  */
 export async function readCloudLibraryRevision(
   libraryId: string,
   download: CloudLibraryDownload,
-  objectFetch: CloudObjectFetch
+  objectFetch: CloudObjectFetch,
+  held?: HeldLibraryRevision
 ): Promise<ComponentLibraryRevision> {
   let bytes: Uint8Array
   try {
@@ -88,7 +91,11 @@ export async function readCloudLibraryRevision(
       throw new LibraryRevisionIntegrityError(error.message, { cause: error })
     throw error
   }
-  return decodeLibraryRevisionFile(bytes, { libraryId, revisionId: download.library.revisionId })
+  const { revisionId } = download.library
+  return (
+    (await held?.(revisionId, download.checksum)) ??
+    decodeLibraryRevisionFile(bytes, { libraryId, revisionId })
+  )
 }
 
 /**
@@ -113,10 +120,14 @@ export class CloudLibraryCatalog implements LibraryCatalog {
     return libraries.filter((library) => library.available).map(cloudLibrarySummary)
   }
 
-  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
+  async getRevision(
+    libraryId: string,
+    revisionId?: string,
+    held?: HeldLibraryRevision
+  ): Promise<ComponentLibraryRevision> {
     const { client, workspaceId, objectFetch } = this.#target
     const download = await client.getWorkspaceLibrary(workspaceId, libraryId, revisionId)
-    return readCloudLibraryRevision(libraryId, download, objectFetch)
+    return readCloudLibraryRevision(libraryId, download, objectFetch, held)
   }
 
   /** The workspace's document `libraryId` is published from; null for one it lists none of. */

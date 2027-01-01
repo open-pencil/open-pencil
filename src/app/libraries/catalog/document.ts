@@ -143,10 +143,16 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
   }
 
   /** Keeping a version is only for later; one read stands even when it can't be kept. */
-  async #keep(revision: ComponentLibraryRevision, latestAt: LibraryLocation | null | undefined) {
-    await this.#cache.cacheRevision(revision, latestAt ?? null).catch((error: unknown) => {
-      console.warn('[Libraries] Could not keep a library version read', error)
-    })
+  async #keep(
+    revision: ComponentLibraryRevision,
+    latestAt: LibraryLocation | null | undefined,
+    checksum?: string
+  ) {
+    await this.#cache
+      .cacheRevision(revision, latestAt ?? null, checksum)
+      .catch((error: unknown) => {
+        console.warn('[Libraries] Could not keep a library version read', error)
+      })
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
@@ -155,18 +161,38 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     const catalog = location && this.#places.catalogFor(this.#editor, location, libraryId)
     if (catalog) {
       let revision: ComponentLibraryRevision | undefined
+      const own: { held: ComponentLibraryRevision | null; checksum?: string } = { held: null }
       try {
-        revision = await catalog.getRevision(libraryId, revisionId)
+        revision = await catalog.getRevision(libraryId, revisionId, async (id, checksum) => {
+          own.checksum = checksum
+          own.held = await this.#held(libraryId, id, checksum)
+          return own.held
+        })
       } catch (error) {
         if (isLibraryRevisionIntegrityError(error)) throw error
         console.warn('[Libraries] Library version unavailable, reading a kept one', error)
       }
       if (revision) {
-        await this.#keep(revision, revisionId === undefined ? keptAt : null)
+        // One this computer holds is written again only to be its place's newest.
+        if (revision !== own.held || revisionId === undefined)
+          await this.#keep(revision, revisionId === undefined ? keptAt : null, own.checksum)
         return revision
       }
     }
     return this.#keptRevision(libraryId, revisionId, keptAt)
+  }
+
+  /** The version this computer holds of the file with `checksum`; null for one it can't read back. */
+  async #held(
+    libraryId: string,
+    revisionId: string,
+    checksum: string
+  ): Promise<ComponentLibraryRevision | null> {
+    try {
+      return await this.#cache.getRevisionOfFile(libraryId, revisionId, checksum)
+    } catch {
+      return null
+    }
   }
 
   /**
