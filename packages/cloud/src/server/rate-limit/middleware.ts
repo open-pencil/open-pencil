@@ -34,6 +34,8 @@ export const CLOUD_RATE_LIMITS = {
   // Everything one visitor reads of the community gallery, across its paths: a page of thumbnails
   // fits, made-up addresses do not each get a fresh budget.
   communityRead: { namespace: 'community-read', windowMs: 60_000, limit: 300 },
+  // Font lists the server fetches for browsers, which keep each for a day.
+  fontList: { namespace: 'font-list', windowMs: 60_000, limit: 30 },
   collaborationTicket: {
     namespace: 'collaboration-ticket',
     windowMs: 60_000,
