@@ -1,6 +1,6 @@
 // The registry of fields a copy takes from the layer it copies, and how an instance overrides them.
 import { CORNER_FIELDS, PAINT_FIELDS, STROKE_FIELDS } from '../fields/appearance'
-import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
+import { DEPTH_FIELDS, SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
 import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
 import { STYLE_LINK_FIELDS } from '../fields/styles'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
@@ -64,6 +64,8 @@ export const INSTANCE_FIELDS = {
   ...specs(PAINT_FIELDS, OVERRIDABLE),
   ...specs(STROKE_FIELDS, OVERRIDABLE),
   ...specs(CORNER_FIELDS, OVERRIDABLE),
+  // Unlike its place in the plane, a layer's depth is the instance's to change (desktop, live).
+  ...specs(DEPTH_FIELDS, OVERRIDABLE),
   ...specs(AUTO_LAYOUT_FIELDS, OVERRIDABLE),
   ...specs(
     [

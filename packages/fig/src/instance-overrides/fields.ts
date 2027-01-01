@@ -6,6 +6,7 @@ import type { InstanceField, OverridableField } from '@open-pencil/scene-graph/i
 
 import { FONT_FEATURE_DEFAULTS, type FontFeatureField } from '../node-change/font/features'
 import { FIGMA_AUTO_DECORATION_LENGTH } from '../node-change/text/values'
+import { CENTRED_ORIGIN, FLAT_SCENE_3D, FLAT_TRANSFORM_3D } from '../node-change/transform3d'
 
 /** The style reference Figma writes for a style an instance has cleared. */
 export const CLEARED_STYLE = { guid: { ...UNSET_GUID } }
@@ -110,6 +111,9 @@ export const OVERRIDE_FIELDS = {
     kind: 'node',
     absent: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 }
   },
+  transform3d: { scene: ['transform3d'], kind: 'node', absent: FLAT_TRANSFORM_3D },
+  transformOrigin: { scene: ['transformOrigin'], kind: 'node', absent: CENTRED_ORIGIN },
+  scene3d: { scene: ['scene3d'], kind: 'node', absent: FLAT_SCENE_3D },
   count: { scene: ['pointCount'], kind: 'node' },
   starInnerScale: { scene: ['starInnerRadius'], kind: 'node' },
   strokeWeight: { scene: ['strokeWeight'], kind: 'node' },

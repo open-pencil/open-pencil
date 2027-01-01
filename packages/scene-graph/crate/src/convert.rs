@@ -9,6 +9,7 @@
 mod bound_fields;
 mod bound_values;
 mod component;
+mod depth;
 mod effect;
 mod export;
 mod grid;
@@ -36,6 +37,7 @@ pub use component::{
     Component, ComponentProperties, OwnContent, PropertyDefinition, PropertyField, PropertyKind,
     PropertyReference, SlotSettings, SymbolLink, VariantSpec,
 };
+pub use depth::{Depth, Origin, OriginAxis, OriginUnit, Scene3d, Transform3d, Turn, TurnFunction};
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
 pub use grid::{AutoTracks, CellAlign, Grid, ItemsPositioning, Track, TrackSizing};
@@ -85,6 +87,8 @@ pub struct Layer {
     pub name: String,
     #[serde(flatten)]
     pub placement: Placement,
+    #[serde(flatten)]
+    pub depth: Depth,
     #[serde(flatten)]
     pub shape: Shape,
     #[serde(flatten)]
@@ -220,6 +224,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
         layout_grids: guides::layout_grids(record),
         slide: slide::slide(record).map(Box::new),
         placement,
+        depth: Depth::of(record),
         shape,
         text: Text::of(record, blobs),
         vector,

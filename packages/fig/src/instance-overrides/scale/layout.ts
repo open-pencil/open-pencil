@@ -1,3 +1,5 @@
+import { scaleDepth } from '#fig/node-change/transform3d'
+
 import type { GridTrackSize, GridTrackSizes, NodeChange } from '@open-pencil/kiwi/fig/codec'
 
 import { LAYOUT_DISTANCE_FIELDS } from '../fields'
@@ -41,6 +43,9 @@ export const SCALED_FIELDS = [
   ...TRACK_SIZES,
   'dashPattern',
   'effects',
+  'transform3d',
+  'transformOrigin',
+  'scene3d',
   'size',
   'transform'
 ] as const
@@ -114,6 +119,7 @@ export function applyInstanceLayoutScale(root: InstanceOccurrence, source: NodeC
     scaleTextLayout(props, factor)
     scaleRawVisualProps(props, factor)
     scaleDistances(props, factor)
+    scaleDepth(props, factor)
     // Outlines saved with the component are at its size; they follow the instance's scale
     // unless the saved derived ones, applied after this, replace them.
     if (props.type === 'VECTOR') growInheritedOutlineScale(node, factor, factor)

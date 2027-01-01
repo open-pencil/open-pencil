@@ -9,6 +9,7 @@ import type { KeyframeTrack, MotionTimeline } from './motion/types'
 import type { Color, Matrix, Rect, Vector } from './primitives'
 import type { ShapeWithTextType } from './shape-with-text/kinds'
 import type { LayerAnimation, SlideSettings } from './slides/types'
+import type { Scene3d, Transform3d, TransformOrigin } from './transform3d/types'
 
 export interface SceneGraphEvents {
   'node:created': (node: SceneNode) => void
@@ -900,6 +901,12 @@ export interface SceneNode {
    * Both axes keep their length, as in Figma, which holds a skew in a layer's transform matrix.
    */
   skew: number
+  /** How the layer turns out of the plane, or null while it lies in it. */
+  transform3d: Transform3d | null
+  /** The point `transform3d` turns the layer about, or null for its centre. */
+  transformOrigin: TransformOrigin | null
+  /** The space a frame, component, or instance gives the layers in it, or null for none. */
+  scene3d: Scene3d | null
   source: SourceMetadata
   /** Materialized layout hint imported or generated outside the live layout pass. */
   derivedLayout: Partial<Rect> | null

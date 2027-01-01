@@ -18,6 +18,7 @@ import { assertNodeEditable } from '#core/editor/capabilities'
 import { installBasicNodeProxyAccessors } from './accessors/basic'
 import { installComponentNodeAccessors } from './accessors/component'
 import { installConnectorNodeProxyAccessors } from './accessors/connector'
+import { installDepthAccessors } from './accessors/depth'
 import { installGridAccessors, placeNewGridChild } from './accessors/grid'
 import { installGuideAccessors } from './accessors/guides'
 import { installLayoutNodeProxyAccessors } from './accessors/layout'
@@ -148,6 +149,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     const internals = { id: INTERNAL_ID, api: INTERNAL_API }
     if (type === 'VECTOR') installVectorNodeProxyAccessors(this, internals, MIXED)
     if (type) installShapeNodeProxyAccessors(this, internals, type)
+    if (type) installDepthAccessors(this, internals, type)
     if (type) installComponentNodeAccessors(this, internals, type)
     if (type) installGuideAccessors(this, internals, type)
     if (type) installGridAccessors(this, internals, type)

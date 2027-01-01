@@ -106,6 +106,7 @@ import { numericVariableAssignmentScales, sourceVariableBindingScales } from './
 export { VARIABLE_BINDING_FIELDS, VARIABLE_BINDING_FIELDS_INVERSE } from './variable/bindings'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
+import { readScene3d, readTransform3d, readTransformOrigin } from './transform3d'
 import type { FigVariableModeMap } from './variable/maps'
 
 export function extractVariableModes(nc: NodeChange): VariableModeMap {
@@ -757,6 +758,9 @@ function convertVectorAndStrokeProps(nc: NodeChange, blobs: Uint8Array[]) {
     fillGeometry,
     strokeGeometry: resolveGeometryPaths(nc.strokeGeometry, blobs),
     arcData: mapArcData(nc.arcData as Partial<ArcData> | undefined),
+    transform3d: readTransform3d(nc.transform3d),
+    transformOrigin: readTransformOrigin(nc.transformOrigin),
+    scene3d: readScene3d(nc.scene3d),
     strokeCap,
     strokeJoin,
     dashPattern: nc.dashPattern ?? [],

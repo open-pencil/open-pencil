@@ -5,6 +5,7 @@ import { scaledShapeTracks } from '../motion/shape'
 import type { Vector } from '../primitives'
 import { pixelLength, scaledTextLength } from '../text/lengths'
 import { followsPath } from '../text/path'
+import { scaledScene3d, scaledTransform3d, scaledTransformOrigin } from '../transform3d'
 import {
   type ConnectorEndpoint,
   type Effect,
@@ -300,6 +301,9 @@ const FIELD_SCALERS: FieldScalers = {
   fillGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale),
   strokeGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale),
   shapeUserHeight: times,
+  transform3d: scaledTransform3d,
+  transformOrigin: scaledTransformOrigin,
+  scene3d: scaledScene3d,
   connectorStart: scaledEnd,
   connectorEnd: scaledEnd,
   connectorControlPoints: (points, scale) =>

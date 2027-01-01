@@ -1,5 +1,5 @@
 import type { SceneNode } from '../types'
-import { SIZE_FIELDS, TRANSFORM_FIELDS } from './geometry'
+import { DEPTH_FIELDS, SIZE_FIELDS, TRANSFORM_FIELDS } from './geometry'
 
 /** How a frame lays out its children: auto layout and its grid tracks. */
 export const AUTO_LAYOUT_FIELDS = [
@@ -65,5 +65,6 @@ export const LAYOUT_NEUTRAL_FIELDS: ReadonlySet<string> = new Set([
   'locked',
   'expanded',
   'exportSettings',
-  'pluginData'
+  'pluginData',
+  ...DEPTH_FIELDS
 ] satisfies (keyof SceneNode)[])

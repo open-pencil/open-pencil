@@ -74,6 +74,7 @@ export default defineConfig(
       stretch: './src/stretch.ts',
       strokes: './src/strokes.ts',
       'text/index': './src/text/index.ts',
+      'transform3d/index': './src/transform3d/index.ts',
       'text/direction': './src/text/direction.ts',
       'text/picture': './src/text/picture.ts',
       thumbnail: './src/thumbnail.ts',
