@@ -7,7 +7,8 @@ import { computed, ref } from 'vue'
 import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { usePresenter } from '@/app/editor/present/presenter'
-import { useAppTheme } from '@/app/shell/theme'
+import { activeTheme, useAppTheme } from '@/app/shell/theme'
+import { provideThemeComponents } from '@/app/shell/theme/components'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import presenterTheme from '@/theme/slides/presenter'
 
@@ -23,6 +24,7 @@ const { status, ended, send } = usePresenter(presentationId)
 
 useHead({ title: () => messages.value.presenterView, htmlAttrs: { lang: locale } })
 useAppTheme()
+provideThemeComponents(() => activeTheme.value.components)
 
 const current = computed(() => status.value?.slides[status.value.index] ?? null)
 const next = computed(() => status.value?.slides[status.value.index + 1] ?? null)

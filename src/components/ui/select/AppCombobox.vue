@@ -14,7 +14,6 @@ import {
   ComboboxViewport,
   type AcceptableValue
 } from 'reka-ui'
-import { tv } from 'tailwind-variants'
 import { computed, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -23,8 +22,9 @@ import { fuzzySearch } from '@open-pencil/vue/shared/search'
 
 import type { ComponentUI } from '@/components/ui/types'
 import type { ControlSize } from '@/theme/control'
-import theme from '@/theme/select/combobox'
 import type { AppComboboxTheme } from '@/theme/select/combobox'
+
+import { useComboboxUI } from './ui'
 
 export type AppComboboxOption = {
   value: string
@@ -70,7 +70,25 @@ const modelValue = defineModel<string>({ required: true })
 const open = ref(false)
 const searchTerm = ref('')
 const { portalActive } = useRetainedPopup(open, () => updateOpen(false))
-const styles = tv(theme)()
+const { styles } = useComboboxUI({
+  variants: () => ({ size }),
+  ui: () => ({
+    trigger: ui?.trigger,
+    value: ui?.value,
+    chevron: ui?.chevron,
+    content: ui?.content,
+    search: ui?.search,
+    searchIcon: ui?.searchIcon,
+    input: ui?.input,
+    viewport: ui?.viewport,
+    empty: ui?.empty,
+    groupLabel: ui?.groupLabel,
+    item: ui?.item,
+    indicator: ui?.indicator,
+    description: ui?.description,
+    meta: ui?.meta
+  })
+})
 
 const selectedOption = computed(() => options.find((option) => option.value === modelValue.value))
 const filteredOptions = computed(() => {
@@ -113,35 +131,26 @@ function updateOpen(value: boolean): void {
     @update:open="updateOpen"
   >
     <ComboboxAnchor as-child>
-      <ComboboxTrigger
-        v-bind="$attrs"
-        :aria-label="label"
-        :class="styles.trigger({ size, class: ui?.trigger })"
-      >
+      <ComboboxTrigger v-bind="$attrs" :aria-label="label" :class="styles.trigger">
         <slot name="value" :option="selectedOption">
-          <span :class="styles.value({ size, class: ui?.value })">
+          <span :class="styles.value">
             {{ selectedOption?.label ?? (modelValue || placeholder) }}
           </span>
         </slot>
-        <icon-lucide-chevron-down :class="styles.chevron({ class: ui?.chevron })" />
+        <icon-lucide-chevron-down :class="styles.chevron" />
       </ComboboxTrigger>
     </ComboboxAnchor>
 
     <ComboboxPortal v-if="portalActive">
-      <ComboboxContent
-        position="popper"
-        :align="align"
-        :side-offset="2"
-        :class="styles.content({ class: ui?.content })"
-      >
-        <div :class="styles.search({ class: ui?.search })">
-          <icon-lucide-search :class="styles.searchIcon({ class: ui?.searchIcon })" />
+      <ComboboxContent position="popper" :align="align" :side-offset="2" :class="styles.content">
+        <div :class="styles.search">
+          <icon-lucide-search :class="styles.searchIcon" />
           <ComboboxInput
             v-model="searchTerm"
             :aria-label="searchPlaceholder ?? label"
             :placeholder="searchPlaceholder"
             :display-value="() => ''"
-            :class="styles.input({ class: ui?.input })"
+            :class="styles.input"
             autocomplete="off"
             autocorrect="off"
             autocapitalize="off"
@@ -149,14 +158,14 @@ function updateOpen(value: boolean): void {
           />
         </div>
 
-        <ComboboxViewport :class="styles.viewport({ class: ui?.viewport })">
-          <ComboboxEmpty :class="styles.empty({ class: ui?.empty })">
+        <ComboboxViewport :class="styles.viewport">
+          <ComboboxEmpty :class="styles.empty">
             <slot name="empty" :query="searchTerm">
               {{ emptyLabel ?? common.noResults }}
             </slot>
           </ComboboxEmpty>
           <ComboboxGroup v-for="([group, entries], index) in groupedOptions" :key="group || index">
-            <ComboboxLabel v-if="group" :class="styles.groupLabel({ class: ui?.groupLabel })">
+            <ComboboxLabel v-if="group" :class="styles.groupLabel">
               <slot name="group-label" :group="group">
                 {{ group }}
               </slot>
@@ -166,9 +175,9 @@ function updateOpen(value: boolean): void {
               :key="option.value"
               :value="option.value"
               :disabled="option.disabled"
-              :class="styles.item({ class: ui?.item })"
+              :class="styles.item"
             >
-              <ComboboxItemIndicator :class="styles.indicator({ class: ui?.indicator })">
+              <ComboboxItemIndicator :class="styles.indicator">
                 <icon-lucide-check class="size-3 text-primary" />
               </ComboboxItemIndicator>
               <slot name="option" :option="option">
@@ -176,12 +185,12 @@ function updateOpen(value: boolean): void {
                   <div class="truncate text-surface">{{ option.label }}</div>
                   <div
                     v-if="option.description || option.value !== option.label"
-                    :class="styles.description({ class: ui?.description })"
+                    :class="styles.description"
                   >
                     {{ option.description ?? option.value }}
                   </div>
                 </div>
-                <span v-if="option.meta" :class="styles.meta({ class: ui?.meta })">
+                <span v-if="option.meta" :class="styles.meta">
                   {{ option.meta }}
                 </span>
               </slot>

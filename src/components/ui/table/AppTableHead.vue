@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { normalizeClass, type HTMLAttributes } from 'vue'
 
-import { table } from './ui'
+import { useTableUI } from './ui'
 
 /** A column's header; `labelHidden` keeps it for assistive technology only, as for row actions. */
 const {
@@ -15,16 +15,11 @@ const {
   class?: HTMLAttributes['class']
   ui?: { head?: string }
 }>()
-const cls = table()
+const cls = useTableUI(() => ({ head: [ui?.head, normalizeClass(className)] }))
 </script>
 
 <template>
-  <th
-    data-slot="table-head"
-    scope="col"
-    :colspan="colspan"
-    :class="cls.head({ class: [ui?.head, normalizeClass(className)] })"
-  >
+  <th data-slot="table-head" scope="col" :colspan="colspan" :class="cls.head">
     <span :class="{ 'sr-only': labelHidden }"><slot /></span>
   </th>
 </template>

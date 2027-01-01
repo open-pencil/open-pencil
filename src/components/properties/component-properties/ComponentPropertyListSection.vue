@@ -20,7 +20,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
@@ -40,7 +40,7 @@ const { context, definitions, rows, conflicts, componentSet, nestedInstances, ed
 const panels = useMessages('panels')
 const common = useMessages('common')
 const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 const nestedOpen = ref(false)
 /** Set by the menu item; the popover opens once the menu has closed and returned focus. */
 const nestedRequested = ref(false)
@@ -142,7 +142,7 @@ function valueLabel(type: ComponentPropertyType, value: string) {
                   <DropdownMenuItem
                     v-for="option in NEW_PROPERTIES"
                     :key="option.type"
-                    :class="item"
+                    :class="itemMenu.item"
                     :data-property-type="option.type"
                     @select="addProperty(option.type, option.label())"
                   >
@@ -151,7 +151,7 @@ function valueLabel(type: ComponentPropertyType, value: string) {
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     v-if="componentSet"
-                    :class="item"
+                    :class="itemMenu.item"
                     data-property-type="VARIANT"
                     @select="authoring.addVariantProperty()"
                   >
@@ -161,7 +161,7 @@ function valueLabel(type: ComponentPropertyType, value: string) {
                   <template v-if="nestedInstances.length">
                     <DropdownMenuSeparator :class="menu.separator" />
                     <DropdownMenuItem
-                      :class="item"
+                      :class="itemMenu.item"
                       data-property-type="nested"
                       @select="nestedRequested = true"
                     >

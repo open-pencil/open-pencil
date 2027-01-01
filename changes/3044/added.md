@@ -1,0 +1,2 @@
+- Pick a theme for the light and dark appearance in Settings, from OpenPencil's own, four bundled ones, or your own, with a preview of the editor in it.
+- Make and edit themes in Settings: a background, text color, and accent the other colors derive from, with text kept readable, plus corners, the interface font, and the look of any control, in every variant and state, with Tailwind classes as in Nuxt UI. Themes export to a file to share.

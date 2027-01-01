@@ -1003,6 +1003,17 @@ pt-br:panels/pickers.gradientLinear
 pt-br:panels/pickers.gradientRadial
 pt-br:panels/pickers.gradientAngular
 pt-br:panels/pickers.fontSourceLocal
+de:settings.themeName
+de:settings.themeText
+fr:settings.themeAccent
+de:settings.themeTabTheme
+de:settings.themeSlots
+es:settings.themeSlots
+fr:settings.themeSlots
+pt-br:settings.themeSlots
+de:settings.themeSampleOption
+fr:settings.themeSampleOption
+fr:settings.themeSampleAction
 tr:ai.completions
 tr:ai.modelConfiguration
 tr:ai.notifyTitle

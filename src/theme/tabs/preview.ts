@@ -1,5 +1,5 @@
 import documentEntryTheme from '@/theme/home/document-entry'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingSurface } from '@/theme/overlay/surface'
 
 const entry = documentEntryTheme.slots
 

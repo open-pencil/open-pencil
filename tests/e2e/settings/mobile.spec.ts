@@ -7,7 +7,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`mobile settings navigation and storage actions in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openEditor(page)
-    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
     await themeModule.evaluate(async (themeModule, value) => {
       themeModule.useAppTheme().setTheme(value)
     }, theme)

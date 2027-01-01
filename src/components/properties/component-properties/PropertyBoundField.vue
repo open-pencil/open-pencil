@@ -11,7 +11,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import BoundFieldRow from '@/components/properties/binding/BoundFieldRow.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
@@ -30,7 +30,7 @@ const {
 const binding = usePropertyBinding(field)
 const panels = useMessages('panels')
 const menu = useMenuUI({ content: 'min-w-40' })
-const item = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 const chip =
   'flex h-7 max-w-40 min-w-0 items-center gap-1.5 rounded bg-component/15 px-2 text-xs text-component'
 </script>
@@ -51,12 +51,12 @@ const chip =
     <DropdownMenuPortal>
       <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
         <MenuScrollArea>
-          <DropdownMenuItem :class="item" @select="binding.goToProperty()">
+          <DropdownMenuItem :class="itemMenu.item" @select="binding.goToProperty()">
             <icon-lucide-crosshair :class="menu.icon" />
             {{ panels.goToComponentProperty }}
           </DropdownMenuItem>
           <DropdownMenuItem
-            :class="item"
+            :class="itemMenu.item"
             :disabled="!binding.editable.value"
             @select="binding.bind(null)"
           >

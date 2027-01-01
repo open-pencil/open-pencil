@@ -23,7 +23,7 @@ import { appPreferences } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 /** A split view's header passes its pane, which opening the menu makes active, by pointer or key. */
@@ -45,7 +45,7 @@ const inputRef = ref<HTMLInputElement | null>()
 const inputValue = ref('')
 
 const menuCls = useMenuUI({ content: 'min-w-52' })
-const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
+const itemMenu = useMenuUI({ item: 'relative pl-7' }, { justify: 'start' })
 
 const zoom = computed(
   () => (paneId ? store.getPaneView(paneId)?.zoom : undefined) ?? store.state.zoom
@@ -162,22 +162,22 @@ watch(open, (v) => {
 
           <DropdownMenuSeparator :class="menuCls.separator" />
 
-          <DropdownMenuItem :class="itemCls" @select="zoomIn">
+          <DropdownMenuItem :class="itemMenu.item" @select="zoomIn">
             <span class="flex-1">{{ menuText.zoomIn }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('zoom-in') }}</AppShortcutText>
           </DropdownMenuItem>
-          <DropdownMenuItem :class="itemCls" @select="zoomOut">
+          <DropdownMenuItem :class="itemMenu.item" @select="zoomOut">
             <span class="flex-1">{{ menuText.zoomOut }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('zoom-out') }}</AppShortcutText>
           </DropdownMenuItem>
-          <DropdownMenuItem :class="itemCls" @select="getCommand('view.zoomFit').run()">
+          <DropdownMenuItem :class="itemMenu.item" @select="getCommand('view.zoomFit').run()">
             <span class="flex-1">{{ commands.zoomToFit }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('view.zoomFit') }}</AppShortcutText>
           </DropdownMenuItem>
           <DropdownMenuItem
             v-for="preset in ZOOM_PRESETS"
             :key="preset.level"
-            :class="itemCls"
+            :class="itemMenu.item"
             @select="store.zoomToLevel(preset.level)"
           >
             <icon-lucide-check
@@ -190,7 +190,7 @@ watch(open, (v) => {
 
           <DropdownMenuSeparator :class="menuCls.separator" />
 
-          <DropdownMenuItem :class="itemCls" @select.prevent="togglePixelGrid">
+          <DropdownMenuItem :class="itemMenu.item" @select.prevent="togglePixelGrid">
             <icon-lucide-check
               v-if="store.state.showPixelGrid !== false"
               class="absolute inset-s-2 size-3.5"
@@ -199,7 +199,7 @@ watch(open, (v) => {
             <AppShortcutText>{{ appMenuShortcutLabel('view-pixel-grid') }}</AppShortcutText>
           </DropdownMenuItem>
           <DropdownMenuItem
-            :class="itemCls"
+            :class="itemMenu.item"
             @select.prevent="
               setSnappingPreference('pixelGrid', !store.state.snappingPreferences.pixelGrid)
             "
@@ -211,14 +211,18 @@ watch(open, (v) => {
             <span class="flex-1">{{ menuText.snapToPixelGrid }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('snap-pixel-grid') }}</AppShortcutText>
           </DropdownMenuItem>
-          <DropdownMenuItem v-if="offersRulers" :class="itemCls" @select.prevent="toggleRulers">
+          <DropdownMenuItem
+            v-if="offersRulers"
+            :class="itemMenu.item"
+            @select.prevent="toggleRulers"
+          >
             <icon-lucide-check v-if="store.state.showRulers" class="absolute inset-s-2 size-3.5" />
             <span class="flex-1">{{ panels.rulers }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('view-rulers') }}</AppShortcutText>
           </DropdownMenuItem>
           <DropdownMenuItem
             v-if="offersMinimap"
-            :class="itemCls"
+            :class="itemMenu.item"
             data-test-id="zoom-menu-minimap"
             @select.prevent="setMinimapShown(!appPreferences.navigation.showMinimap)"
           >
@@ -228,7 +232,7 @@ watch(open, (v) => {
             />
             <span class="flex-1">{{ menuText.minimap }}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem :class="itemCls" @select.prevent="toggleRemoteCursors">
+          <DropdownMenuItem :class="itemMenu.item" @select.prevent="toggleRemoteCursors">
             <icon-lucide-check
               v-if="store.state.showRemoteCursors"
               class="absolute inset-s-2 size-3.5"
@@ -239,7 +243,7 @@ watch(open, (v) => {
             }}</AppShortcutText>
           </DropdownMenuItem>
           <DropdownMenuItem
-            :class="itemCls"
+            :class="itemMenu.item"
             @select.prevent="setDesignIssuesOnCanvas(!appPreferences.designCheck.showOnCanvas)"
           >
             <icon-lucide-check
@@ -249,7 +253,7 @@ watch(open, (v) => {
             <span class="flex-1">{{ menuText.designIssues }}</span>
           </DropdownMenuItem>
           <DropdownMenuItem
-            :class="itemCls"
+            :class="itemMenu.item"
             @select.prevent="setCommentsOnCanvas(!appPreferences.comments.showOnCanvas)"
           >
             <icon-lucide-check

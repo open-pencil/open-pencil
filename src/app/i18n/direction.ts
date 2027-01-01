@@ -3,7 +3,8 @@ import { computed } from 'vue'
 
 import { RIGHT_TO_LEFT_LOCALES, type Locale, useLocale } from '@open-pencil/vue/i18n'
 
-import { appPreferences, updateMirrorInterface } from '@/app/settings/preferences/store'
+import { updateMirrorInterface } from '@/app/settings/preferences/appearance'
+import { appPreferences } from '@/app/settings/preferences/store'
 
 /** Whether a right-to-left language mirrors the interface. */
 export const mirrorInterfacePreference = computed({

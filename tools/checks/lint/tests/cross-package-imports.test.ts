@@ -12,6 +12,8 @@ test("no-cross-package-source rejects subpaths a workspace package's exports do 
     'exported.ts': ["import { a } from '@open-pencil/core/vector'", 0],
     'package-root.ts': ["import { a } from '@open-pencil/core'", 0],
     'pattern.ts': ["import font from '@open-pencil/core/assets/Inter.ttf'", 0],
+    'tokens-raw.ts': ["import css from '@open-pencil/theme/tokens.css?raw'", 0],
+    'colors-raw.ts': ["import css from '@open-pencil/theme/colors/dark.ts?raw'", 1],
     'package-alias.ts': ["import { a } from '#core/editor'", 0],
     'third-party.ts': ["import { a } from 'es-toolkit/array'", 0]
   } as const

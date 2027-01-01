@@ -1,24 +1,10 @@
-import { tv } from 'tailwind-variants'
-
 import { buttonTheme } from '@open-pencil/theme'
 
-const appButton = tv(buttonTheme)
+import { defineComponentUI } from '@/components/ui/theming'
 
-export type AppButtonColor = 'neutral' | 'primary' | 'error'
-export type AppButtonVariant = 'solid' | 'outline' | 'soft' | 'subtle' | 'ghost' | 'link'
-export type AppButtonSize = 'xs' | 'sm' | 'md' | 'lg'
-export type AppButtonShape = 'square' | 'rounded' | 'pill'
+export const useButtonUI = defineComponentUI('button', buttonTheme)
 
-export function useAppButtonUI(options?: {
-  color?: AppButtonColor
-  variant?: AppButtonVariant
-  size?: AppButtonSize
-  shape?: AppButtonShape
-  ui?: { base?: string; icon?: string }
-}) {
-  const styles = appButton(options)
-  return {
-    base: styles.base({ class: options?.ui?.base }),
-    icon: styles.icon({ class: options?.ui?.icon })
-  }
-}
+export type AppButtonColor = keyof typeof buttonTheme.variants.color
+export type AppButtonVariant = keyof typeof buttonTheme.variants.variant
+export type AppButtonSize = keyof typeof buttonTheme.variants.size
+export type AppButtonShape = keyof typeof buttonTheme.variants.shape

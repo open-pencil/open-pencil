@@ -9,17 +9,15 @@ export interface PanelToolbarProps {
 </script>
 
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
-
-import theme from '@/theme/panel/toolbar'
+import { usePanelToolbarUI } from './ui'
 
 /** A strip of icon toggles on a field's background, as text formatting's bold and italic. */
 const { label, class: className } = defineProps<PanelToolbarProps>()
-const panelToolbar = tv(theme)
+const { styles } = usePanelToolbarUI({ variants: () => ({}), ui: () => ({ base: className }) })
 </script>
 
 <template>
-  <div role="toolbar" :aria-label="label" :class="panelToolbar({ class: className })">
+  <div role="toolbar" :aria-label="label" :class="styles.base">
     <slot />
   </div>
 </template>

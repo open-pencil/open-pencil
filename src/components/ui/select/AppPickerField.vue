@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
 import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
-import theme from '@/theme/select/app'
+
+import { useAppSelectUI } from './ui'
 
 /** A select-looking field whose choices open in the searchable picker. */
 const { label, items, searchPlaceholder, emptyLabel, closeLabel, placeholder } = defineProps<{
@@ -22,7 +22,7 @@ defineSlots<{
   footer?(props: { close: () => void }): unknown
 }>()
 defineOptions({ inheritAttrs: false })
-const styles = tv(theme)()
+const { styles } = useAppSelectUI({})
 const current = computed(() => items.find((item) => item.value === value.value))
 </script>
 
@@ -44,10 +44,10 @@ const current = computed(() => items.find((item) => item.value === value.value))
         aria-haspopup="listbox"
         v-bind="$attrs"
         :aria-label="label"
-        :class="styles.trigger()"
+        :class="styles.trigger"
       >
-        <span :class="styles.value()">{{ current?.label ?? placeholder ?? value }}</span>
-        <icon-lucide-chevron-down :class="styles.chevron()" />
+        <span :class="styles.value">{{ current?.label ?? placeholder ?? value }}</span>
+        <icon-lucide-chevron-down :class="styles.chevron" />
       </button>
     </template>
     <template v-if="$slots.leading" #leading="{ item }">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, normalizeClass, useId, type HTMLAttributes } from 'vue'
 
-import { formField, type FormFieldUI } from './form-field'
+import { useFormFieldUI, type FormFieldUI } from './form-field'
 
 /**
  * A labelled control with its error, or else its hint, underneath. The control comes in the
@@ -13,7 +13,7 @@ const {
   id: givenId,
   error = null,
   hint,
-  size = 'md',
+  size,
   labelHidden = false,
   labelFor = true,
   class: className,
@@ -34,15 +34,9 @@ const {
 
 const generatedId = useId()
 const id = computed(() => givenId ?? generatedId)
-const cls = computed(() => {
-  const field = formField({ size })
-  return {
-    root: field.root({ class: [ui?.root, normalizeClass(className)] }),
-    labelRow: field.labelRow({ class: ui?.labelRow }),
-    label: field.label({ class: ui?.label }),
-    hint: field.hint({ class: ui?.hint }),
-    error: field.error({ class: ui?.error })
-  }
+const { styles } = useFormFieldUI({
+  variants: () => ({ size }),
+  ui: () => ({ ...ui, root: [ui?.root, normalizeClass(className)] })
 })
 const describedBy = computed(() => {
   if (error) return `${id.value}-error`
@@ -51,14 +45,14 @@ const describedBy = computed(() => {
 </script>
 
 <template>
-  <div :class="cls.root">
-    <div v-if="$slots['label-actions']" :class="cls.labelRow">
+  <div :class="styles.root">
+    <div v-if="$slots['label-actions']" :class="styles.labelRow">
       <component
         :is="labelFor ? 'label' : 'span'"
         :id="`${id}-label`"
         :for="labelFor ? id : undefined"
         :data-hidden="labelHidden"
-        :class="cls.label"
+        :class="styles.label"
         >{{ label }}</component
       >
       <slot name="label-actions" />
@@ -69,11 +63,11 @@ const describedBy = computed(() => {
       :id="`${id}-label`"
       :for="labelFor ? id : undefined"
       :data-hidden="labelHidden"
-      :class="cls.label"
+      :class="styles.label"
       >{{ label }}</component
     >
     <slot :id="id" :labelId="`${id}-label`" :invalid="Boolean(error)" :describedBy="describedBy" />
-    <p v-if="error" :id="`${id}-error`" :class="cls.error">{{ error }}</p>
-    <p v-else-if="hint" :id="`${id}-hint`" :class="cls.hint">{{ hint }}</p>
+    <p v-if="error" :id="`${id}-error`" :class="styles.error">{{ error }}</p>
+    <p v-else-if="hint" :id="`${id}-hint`" :class="styles.hint">{{ hint }}</p>
   </div>
 </template>

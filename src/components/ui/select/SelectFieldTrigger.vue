@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { SelectTrigger } from 'reka-ui'
-import { computed } from 'vue'
 
 import { useSelectFieldTriggerUI } from '@/components/ui/select/field-trigger'
 import type { SelectFieldTriggerUI } from '@/components/ui/select/field-trigger'
@@ -16,7 +15,10 @@ const { label, text, ui } = defineProps<{
   text?: string
   ui?: SelectFieldTriggerUI
 }>()
-const styles = computed(() => useSelectFieldTriggerUI({ labelled: Boolean(text) }, ui))
+const styles = useSelectFieldTriggerUI(
+  () => ({ labelled: Boolean(text) }),
+  () => ui
+)
 </script>
 
 <template>

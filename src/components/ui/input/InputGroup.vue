@@ -1,51 +1,33 @@
 <script setup lang="ts">
-import { tv, type VariantProps } from 'tailwind-variants'
-import { computed } from 'vue'
+import { useInputGroupUI, type InputGroupProps } from './group'
 
-import type { ComponentUI } from '@/components/ui/types'
-import theme from '@/theme/input/group'
+const { size, disabled = false, ui } = defineProps<InputGroupProps>()
 
-const inputGroup = tv(theme)
-type InputGroupVariants = VariantProps<typeof inputGroup>
-
-type InputGroupUI = ComponentUI<typeof theme>
-
-const {
-  size = 'sm',
-  disabled = false,
-  ui
-} = defineProps<{
-  size?: NonNullable<InputGroupVariants['size']>
-  disabled?: boolean
-  ui?: InputGroupUI
-}>()
-
-const cls = computed(() => inputGroup({ size, disabled }))
+const { styles, variants } = useInputGroupUI({
+  variants: () => ({ size, disabled }),
+  ui: () => ui
+})
 </script>
 
 <template>
   <div
     data-slot="input-group"
-    :data-size="size"
+    :data-size="variants.size"
     :data-disabled="disabled || undefined"
-    :class="cls.root({ class: ui?.root })"
+    :class="styles.root"
   >
-    <div
-      v-if="$slots.attachment"
-      data-slot="input-group-attachment"
-      :class="cls.attachment({ class: ui?.attachment })"
-    >
+    <div v-if="$slots.attachment" data-slot="input-group-attachment" :class="styles.attachment">
       <slot name="attachment" />
     </div>
-    <div data-slot="input-group-control" :class="cls.control({ class: ui?.control })">
+    <div data-slot="input-group-control" :class="styles.control">
       <slot />
     </div>
-    <div data-slot="input-group-toolbar" :class="cls.toolbar({ class: ui?.toolbar })">
+    <div data-slot="input-group-toolbar" :class="styles.toolbar">
       <slot name="leading" />
-      <div data-slot="input-group-model" :class="cls.model({ class: ui?.model })">
+      <div data-slot="input-group-model" :class="styles.model">
         <slot name="model" />
       </div>
-      <div data-slot="input-group-actions" :class="cls.actions({ class: ui?.actions })">
+      <div data-slot="input-group-actions" :class="styles.actions">
         <slot name="actions" />
       </div>
     </div>

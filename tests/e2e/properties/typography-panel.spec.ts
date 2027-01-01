@@ -7,7 +7,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`typography groups remain directly editable in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1200 })
     await openEditor(page)
-    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
     const id = await themeModule.evaluate(async (module, mode) => {
       module.useAppTheme().setTheme(mode)
       const editor = window.openPencil?.getStore?.()

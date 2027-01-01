@@ -20,32 +20,31 @@ export interface PanelFieldSlots {
 </script>
 
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
-
-import theme from '@/theme/panel/field/shell'
+import { usePanelFieldUI } from './ui'
 
 /** The frame of a panel field whose value is not a number field: see `theme/panel/field/shell`. */
 const { class: className, ui } = defineProps<PanelFieldProps>()
 const slots = defineSlots<PanelFieldSlots>()
-const styles = computed(() =>
-  tv(theme)({ leading: Boolean(slots.leading), trailing: Boolean(slots.trailing) })
-)
+const { styles } = usePanelFieldUI({
+  variants: () => ({ leading: Boolean(slots.leading), trailing: Boolean(slots.trailing) }),
+  ui: () => ({
+    root: [ui?.root, className],
+    leading: ui?.leading,
+    value: ui?.value,
+    trailing: ui?.trailing
+  })
+})
 </script>
 
 <template>
-  <div data-slot="root" :class="styles.root({ class: [ui?.root, className] })">
-    <span v-if="slots.leading" data-slot="leading" :class="styles.leading({ class: ui?.leading })">
+  <div data-slot="root" :class="styles.root">
+    <span v-if="slots.leading" data-slot="leading" :class="styles.leading">
       <slot name="leading" />
     </span>
-    <span data-slot="value" :class="styles.value({ class: ui?.value })">
+    <span data-slot="value" :class="styles.value">
       <slot />
     </span>
-    <span
-      v-if="slots.trailing"
-      data-slot="trailing"
-      :class="styles.trailing({ class: ui?.trailing })"
-    >
+    <span v-if="slots.trailing" data-slot="trailing" :class="styles.trailing">
       <slot name="trailing" />
     </span>
   </div>

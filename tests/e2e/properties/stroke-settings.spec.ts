@@ -6,7 +6,7 @@ import { pageModule } from '#tests/helpers/runner/browser/handle'
 for (const theme of ['light', 'dark'] as const) {
   test(`stroke settings editing and dismissal in ${theme}`, async ({ page }) => {
     await openEditor(page)
-    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
     const ids = await themeModule.evaluate(async (module, mode) => {
       module.useAppTheme().setTheme(mode)
       const editor = window.openPencil?.getStore?.()

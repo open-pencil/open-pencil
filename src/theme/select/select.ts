@@ -1,7 +1,7 @@
 import { panelFieldBase } from '@open-pencil/theme'
 
 import { motionStyles } from '../motion/styles'
-import { floatingSurface } from '../overlay'
+import { floatingSurface } from '../overlay/surface'
 
 /**
  * Every select list shares one row anatomy: a fixed check gutter, so labels never shift between

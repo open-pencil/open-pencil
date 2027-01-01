@@ -15,7 +15,7 @@ import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import { useInlineSide } from '@/components/ui/direction/inline-side'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
@@ -40,7 +40,7 @@ const emit = defineEmits<{
 const messages = useMessages('design-check')
 const styles = designCheck()
 const menuCls = useMenuUI({ content: 'min-w-40' })
-const itemCls = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 const menuOpen = ref(false)
 
 const hiddenCount = computed(() => group.count - group.rows.length)
@@ -84,7 +84,7 @@ const hiddenCount = computed(() => group.count - group.rows.length)
         <DropdownMenuPortal>
           <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuCls.content">
             <MenuScrollArea>
-              <DropdownMenuItem :class="itemCls" @select="emit('turnOff')">
+              <DropdownMenuItem :class="itemMenu.item" @select="emit('turnOff')">
                 <icon-lucide-eye-off class="size-3.5 text-muted" aria-hidden="true" />
                 {{ messages.turnOffRule }}
               </DropdownMenuItem>

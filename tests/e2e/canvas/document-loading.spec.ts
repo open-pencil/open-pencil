@@ -31,7 +31,10 @@ test('shows staged and determinate document loading progress in the existing can
   await expect(loader).toContainText('7 of 12')
   await expect(loader.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '58')
   for (const appearance of ['light', 'dark'] as const) {
-    const themeModule = await pageModule<typeof ThemeModule>(editor.page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(
+      editor.page,
+      '/src/app/shell/theme/index.ts'
+    )
     await themeModule.evaluate(async (module, appearance) => {
       module.useAppTheme().setTheme(appearance)
     }, appearance)

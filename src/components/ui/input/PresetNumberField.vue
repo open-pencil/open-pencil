@@ -37,7 +37,7 @@ import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { presetNumberSizes } from '@/theme/input/preset-number'
 
-import { presetNumber } from './preset-number'
+import { usePresetNumberUI } from './preset-number'
 
 const {
   presets,
@@ -57,7 +57,9 @@ defineOptions({ inheritAttrs: false })
 const errorID = `${useId()}-range`
 
 const value = defineModel<number>('number', { required: true })
-const styles = computed(() => presetNumber())
+const { styles } = usePresetNumberUI({
+  ui: () => ({ root: [ui?.root, normalizeClass(className)], row: ui?.row, error: ui?.error })
+})
 const custom = ref(!presets.includes(value.value))
 const draft = ref(String(value.value))
 const invalid = ref(false)
@@ -107,12 +109,8 @@ function commitDraft(): void {
 </script>
 
 <template>
-  <div
-    v-bind="$attrs"
-    :class="styles.root({ class: [ui?.root, normalizeClass(className)] })"
-    data-slot="root"
-  >
-    <div :class="styles.row({ class: ui?.row })">
+  <div v-bind="$attrs" :class="styles.root" data-slot="root">
+    <div :class="styles.row">
       <AppSelect
         v-model="selection"
         :options="options"
@@ -139,7 +137,7 @@ function commitDraft(): void {
         @blur="commitDraft"
       />
     </div>
-    <p v-if="invalid" :id="errorID" :class="styles.error({ class: ui?.error })" role="alert">
+    <p v-if="invalid" :id="errorID" :class="styles.error" role="alert">
       {{ rangeMessage }}
     </p>
   </div>
