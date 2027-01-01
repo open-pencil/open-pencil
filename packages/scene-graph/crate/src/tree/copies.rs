@@ -2,7 +2,6 @@
 //! `packages/fig/src/instance-overrides/source-children.ts`).
 
 use open_pencil_fig::expand::{OccurrenceFlags, OccurrenceId};
-use open_pencil_fig::index::RecordId;
 
 use super::{Error, LayerId, Place, Tree};
 
@@ -64,7 +63,7 @@ impl<'t, 'd> Matcher<'t, 'd> {
     }
 
     fn visit(&mut self, target: OccurrenceId) -> Result<(), Error> {
-        if self.tree.occurrence(self.at(target)).main != RecordId::NONE {
+        if self.tree.occurrence(self.at(target)).shows_component() {
             return self.expand(target);
         }
         for child in self.tree.children(self.at(target)) {
@@ -90,7 +89,7 @@ impl<'t, 'd> Matcher<'t, 'd> {
             let layer = self.tree.layer_at(counterpart).ok_or(Error::Unmatched)?;
             self.copies.set(child.occurrence, Copied { layer, scope });
             let placed = self.tree.occurrence(child);
-            if placed.main != RecordId::NONE {
+            if placed.shows_component() {
                 self.expand(child.occurrence)?;
                 self.slot_content(child.occurrence, counterpart, scope)?;
             } else if placed.flags.contains(OccurrenceFlags::SLOT) {
@@ -113,10 +112,8 @@ impl<'t, 'd> Matcher<'t, 'd> {
         source: Place,
         scope: OccurrenceId,
     ) -> Result<(), Error> {
-        for (child, counterpart) in self.tree.pairs(self.at(target), source) {
-            let Some(counterpart) = counterpart else {
-                continue;
-            };
+        let pairs = self.tree.pairs(self.at(target), source).into_iter();
+        for (child, counterpart) in pairs.filter_map(|(child, found)| Some((child, found?))) {
             if !self
                 .tree
                 .occurrence(child)
@@ -141,7 +138,7 @@ impl<'t, 'd> Matcher<'t, 'd> {
             .all(|(child, counterpart)| {
                 counterpart.is_some_and(|counterpart| {
                     self.tree.layer_at(counterpart).is_some()
-                        && (self.tree.occurrence(child).main != RecordId::NONE
+                        && (self.tree.occurrence(child).shows_component()
                             || self.is_built(child, counterpart))
                 })
             })

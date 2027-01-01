@@ -5,7 +5,13 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 
+import type { SceneNode } from '@open-pencil/scene-graph'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
+
+import { letterSpacingRoomCSS, letterSpacingToCSS } from '../css'
+import { hugs, withoutFill } from '../size'
+import { uniformLetterSpacing } from '../text'
+import { turnShift } from '../turn'
 
 /** Where a standalone page's layers sit on the canvas: the stage that fits them all. */
 export interface StageBounds {
@@ -15,38 +21,47 @@ export interface StageBounds {
   height: number
 }
 
-/** The displays that place their children by layout, as auto layout and grids export. */
-const LAID_OUT = new Set(['flex', 'inline-flex', 'grid', 'inline-grid'])
-
-function stagedStyle(
-  node: DesignElement,
-  parent: DesignElement | undefined,
-  stage: StageBounds
-): DesignStyleDeclaration | undefined {
-  const source = node.sourceSceneNode
-  if (!source) return node.inlineStyle
-  // A layer in its parent's auto layout stays in the flow that places it, and sizes its parent
-  // when that hugs it; only a layer placed on its own is pinned where the canvas has it.
-  if (
-    parent &&
-    LAID_OUT.has(parent.inlineStyle?.display ?? '') &&
-    node.inlineStyle?.position !== 'absolute'
-  )
-    return node.inlineStyle
-  return {
-    ...node.inlineStyle,
-    position: 'absolute',
-    left: `${source.x - (parent ? 0 : stage.minX)}px`,
-    top: `${source.y - (parent ? 0 : stage.minY)}px`
-  }
+/** A layer's laid-out size, with the room a spaced text's lines need for the spacing that ends them. */
+function laidOutSize(source: SceneNode, axis: 'width' | 'height'): string {
+  const size = `${source[axis]}px`
+  const spacing = axis === 'width' && source.type === 'TEXT' && uniformLetterSpacing(source)
+  if (!spacing || spacing.value === 0) return size
+  return letterSpacingRoomCSS(spacing, letterSpacingToCSS(spacing), { width: size }).width
 }
 
-function stagedNode(node: DesignNode, stage: StageBounds, parent?: DesignElement): DesignNode {
-  if (node.type === 'text') return node
+/**
+ * A layer's own style without what its place in its parent gave it: margins that make room in the
+ * parent's flow, a minimum of the parent's whole width, and a size the parent sets, which is written
+ * as it was laid out.
+ */
+function outOfParent(node: DesignElement, source: SceneNode): DesignStyleDeclaration {
+  const style = Object.fromEntries(
+    Object.entries(node.inlineStyle ?? {}).filter(([property]) => !property.startsWith('margin'))
+  )
+  const minWidth = withoutFill(style['min-width'])
+  if (minWidth === undefined) delete style['min-width']
+  else style['min-width'] = minWidth
+  for (const axis of ['width', 'height'] as const) {
+    const size = Object.hasOwn(style, axis) ? style[axis] : undefined
+    const setByParent = size === undefined ? !hugs(source, axis) : size.includes('%')
+    if (setByParent && source[axis] > 0) style[axis] = laidOutSize(source, axis)
+  }
+  return style
+}
+
+/** A top-level layer pinned where the canvas has it; the layers in it are placed by their parents. */
+function stagedNode(node: DesignNode, stage: StageBounds): DesignNode {
+  if (node.type === 'text' || !node.sourceSceneNode) return node
+  const source = node.sourceSceneNode
+  const shift = turnShift(source)
   return {
     ...node,
-    inlineStyle: stagedStyle(node, parent, stage),
-    children: node.children.map((child) => stagedNode(child, stage, node))
+    inlineStyle: {
+      ...outOfParent(node, source),
+      position: 'absolute',
+      left: `${source.x + shift.x - stage.minX}px`,
+      top: `${source.y + shift.y - stage.minY}px`
+    }
   }
 }
 

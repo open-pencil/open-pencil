@@ -6,14 +6,9 @@ import { minOf } from '@open-pencil/std/arrays'
 import { toError } from '@open-pencil/std/errors'
 
 import { IS_BROWSER } from '#core/constants'
-import {
-  ARABIC_CHARACTER,
-  HAN_CHARACTER,
-  HANGUL_CHARACTER,
-  KANA_CHARACTER
-} from '#core/text/fallbacks'
 import { standardFace, type FamilyFace } from '#core/text/font/faces'
 import type { WebFontStore } from '#core/text/font/sources'
+import { isWebFontProviderURL } from '#core/text/web-font/hosts'
 import {
   createProviderUnifont,
   isRemoteFontSource,
@@ -23,6 +18,7 @@ import {
   type WebUnifont
 } from '#core/text/web-font/providers'
 import { storedFontFile, storedProviders } from '#core/text/web-font/store'
+import { DEFAULT_WEB_FONT_SUBSETS, webFontSubsetsForText } from '#core/text/web-font/subsets'
 
 export const WEB_FONT_PROVIDER_IDS = ['google', 'fontsource', 'bunny', 'fontshare'] as const
 export type WebFontProviderId = (typeof WEB_FONT_PROVIDER_IDS)[number]
@@ -43,50 +39,8 @@ export const DEFAULT_WEB_FONT_PROVIDER_SETTINGS: Record<WebFontProviderId, boole
 
 export type WebFontFetch = (url: string, init?: RequestInit) => Promise<Response>
 
-/**
- * Hosts the font providers' metadata and stylesheet requests go to. Only these are proxied while
- * a provider resolves; the app's other requests in that window keep their own fetch.
- */
-const WEB_FONT_PROVIDER_HOSTS = new Set([
-  'api.fontshare.com',
-  'api.fontsource.org',
-  'cdn.jsdelivr.net',
-  'fonts.bunny.net',
-  'fonts.google.com',
-  'fonts.googleapis.com'
-])
-
-function isWebFontProviderURL(value: string): boolean {
-  if (!URL.canParse(value)) return false
-  const url = new URL(value)
-  return url.protocol === 'https:' && WEB_FONT_PROVIDER_HOSTS.has(url.hostname)
-}
-
-const DEFAULT_WEB_FONT_SUBSETS = [
-  'latin',
-  'latin-ext',
-  'vietnamese',
-  'cyrillic',
-  'cyrillic-ext',
-  'greek',
-  'greek-ext'
-]
-
 export function normalizedCoverageText(text: string): string {
   return uniq(Array.from(text)).sort().join('')
-}
-
-export function webFontSubsetsForText(text: string): string[] {
-  const subsets = new Set(DEFAULT_WEB_FONT_SUBSETS)
-  if (ARABIC_CHARACTER.test(text)) subsets.add('arabic')
-  if (HANGUL_CHARACTER.test(text)) subsets.add('korean')
-  if (KANA_CHARACTER.test(text)) subsets.add('japanese')
-  if (HAN_CHARACTER.test(text)) {
-    subsets.add('chinese-simplified')
-    subsets.add('chinese-traditional')
-    subsets.add('japanese')
-  }
-  return [...subsets]
 }
 
 function preferredRemoteSource(face: FontFaceData): RemoteFontSource | undefined {

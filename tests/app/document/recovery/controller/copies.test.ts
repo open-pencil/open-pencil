@@ -11,7 +11,11 @@ import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import type { RecoveryStore } from '@/app/document/recovery/types'
 
 import { settle } from '#tests/helpers/async'
-import { deferredRemoveStore, deferredWriteStore } from '#tests/helpers/recovery/controller'
+import {
+  copiedBytes,
+  deferredRemoveStore,
+  deferredWriteStore
+} from '#tests/helpers/recovery/controller'
 
 /** Snapshots built by default hold the version they were built at, to show which one was kept. */
 function setup(
@@ -50,7 +54,7 @@ describe('document recovery controller', () => {
 
     version.value = 1
     await recovery.persistNow()
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
     recovery.disposeRecovery()
   })
 
@@ -84,7 +88,7 @@ describe('document recovery controller', () => {
 
     version.value = 3
     await recovery.persistNow()
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(3)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(3)
     recovery.disposeRecovery()
   })
 
@@ -99,11 +103,11 @@ describe('document recovery controller', () => {
     version.value = 2
     const nextWrite = recovery.persistNow()
     await settle()
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
 
     deferred.release()
     await nextWrite
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(2)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(2)
     recovery.disposeRecovery()
   })
 
@@ -156,7 +160,7 @@ describe('document recovery controller', () => {
     await pending
 
     expect(calls).toBe(2)
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(101)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(101)
     recovery.disposeRecovery()
   })
 
@@ -184,7 +188,7 @@ describe('document recovery controller', () => {
     await expect(recovery.persistNow()).rejects.toThrow('recovery storage unavailable')
     await recovery.persistNow()
     expect(writeAttempts).toBe(2)
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
     recovery.disposeRecovery()
   })
 
@@ -212,7 +216,7 @@ describe('document recovery controller', () => {
       try {
         version.value = 1
         await recovery.persistNow()
-        expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+        expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
 
         version.value = 2
         const write = recovery.persistNow()
@@ -311,6 +315,58 @@ describe('document recovery controller', () => {
     recovery.disposeRecovery()
   })
 
+  test('an older save leaves newer edits scheduled for a recovery copy', async () => {
+    jest.useFakeTimers()
+    const version = ref(0)
+    const store = createMemoryRecoveryStore()
+    const waiting = createDeferred<Uint8Array>()
+    let now = 0
+    let interrupted = false
+    const advance = async (ms: number) => {
+      now += ms
+      jest.advanceTimersByTime(ms)
+      await settle()
+    }
+    const recovery = createDocumentRecovery({
+      state: { documentName: 'Edited during save' },
+      version: () => version.value,
+      recoveryId: 'save-overlap',
+      store,
+      autosaves: () => false,
+      timing: { quietMs: 3_000, maxWaitMs: 10_000, costSpacing: 0 },
+      now: () => now,
+      buildFigFile() {
+        if (version.value === 2 && !interrupted) {
+          interrupted = true
+          return waiting.promise
+        }
+        return Uint8Array.of(version.value)
+      }
+    })
+
+    try {
+      version.value = 1
+      await recovery.persistNow()
+      expect((await copiedBytes(store, 'save-overlap'))?.[0]).toBe(1)
+
+      version.value = 2
+      await settle()
+      await advance(3_000)
+      expect(interrupted).toBe(true)
+
+      const save = recovery.markProtectedVersion(1)
+      waiting.resolve(Uint8Array.of(2))
+      await save
+      await advance(10_000)
+
+      expect((await copiedBytes(store, 'save-overlap'))?.[0]).toBe(2)
+    } finally {
+      waiting.resolve(Uint8Array.of(2))
+      recovery.disposeRecovery()
+      jest.useRealTimers()
+    }
+  })
+
   test('preserves a snapshot newer than the saved version', async () => {
     const { version, store, recovery } = setup()
     version.value = 2
@@ -318,7 +374,7 @@ describe('document recovery controller', () => {
 
     await recovery.markProtectedVersion(1)
 
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(2)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(2)
     recovery.disposeRecovery()
   })
 
@@ -341,7 +397,7 @@ describe('document recovery controller', () => {
 
       editor.createShape('RECTANGLE', 0, 0, 100, 100)
       await recovery.persistNow()
-      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(changes.capture())
+      expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(changes.capture())
     } finally {
       recovery.disposeRecovery()
       changes.dispose()
@@ -353,12 +409,12 @@ describe('document recovery controller', () => {
     jest.useFakeTimers()
     const version = ref(0)
     const memory = createMemoryRecoveryStore()
-    const written: number[] = []
+    const written: (number | undefined)[] = []
     const store: RecoveryStore = {
       ...memory,
       async write(input) {
         const meta = await memory.write(input)
-        written.push(input.figBytes[0])
+        written.push((await copiedBytes(memory, input.id))?.[0])
         return meta
       }
     }

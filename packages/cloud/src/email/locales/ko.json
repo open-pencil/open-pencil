@@ -143,5 +143,13 @@
   "commentSomeone": "다른 사용자",
   "openComment": "댓글 열기",
   "commentSettings": "이 이메일은 알림 설정에 따라 발송됩니다. {link}에서 변경할 수 있습니다.",
-  "commentSettingsLink": "계정 설정"
+  "commentSettingsLink": "계정 설정",
+  "webhookPausedSubject": "{workspace}의 Webhook이 일시 중지되었습니다",
+  "webhookPausedHeading": "Webhook 일시 중지됨",
+  "webhookPausedPreview": "OpenPencil이 {url}(으)로 이벤트 전송을 중단했습니다.",
+  "webhookPaused": "OpenPencil이 “{workspace}” 워크스페이스에서 {url}(으)로 이벤트를 보내는 Webhook을 일시 중지했습니다.",
+  "webhookPausedFailing": "이 Webhook으로의 전송이 3일 동안 계속 실패했습니다.",
+  "webhookPausedGone": "이 주소가 더 이상 존재하지 않으니 요청을 보내지 말라고 응답했습니다.",
+  "webhookPausedResume": "관리자가 OpenPencil의 워크스페이스 Webhook 설정에서 다시 켤 때까지 아무것도 전송되지 않습니다.",
+  "webhookPausedAction": "OpenPencil 열기"
 }

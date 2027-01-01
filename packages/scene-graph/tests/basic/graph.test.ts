@@ -36,6 +36,21 @@ describe('SceneGraph', () => {
     expect(graph.getNode(created.id)?.name).toBe('Fresh node')
   })
 
+  test('refuses an id in use, leaving the node that has it where it is', () => {
+    const graph = new SceneGraph()
+    const page = pageId(graph)
+    const frame = graph.createNode('FRAME', page, { name: 'Frame' })
+    const node = rect(graph, 'Kept')
+    const create = () => graph.createNodeWithId(node, 'RECTANGLE', frame.id, { name: 'Second' })
+
+    expect(create).toThrow(`Node id ${node} is in use`)
+    expect(graph.getNode(node)).toMatchObject({ name: 'Kept', parentId: page })
+    expect(graph.getChildren(frame.id)).toEqual([])
+
+    graph.deleteNode(node)
+    expect(create()).toMatchObject({ id: node, parentId: frame.id })
+  })
+
   test('create and delete', () => {
     const graph = new SceneGraph()
     const id = rect(graph, 'R')

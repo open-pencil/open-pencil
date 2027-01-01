@@ -8,8 +8,10 @@ import {
   instanceLayerId,
   instanceScope,
   parseInstanceLayerId,
-  pathStartsWith
+  pathStartsWith,
+  publishedReferences
 } from '@open-pencil/scene-graph/instances'
+import { mapInteractionReferences } from '@open-pencil/scene-graph/interactions'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import {
@@ -167,6 +169,7 @@ export function extractLibrarySnapshot(
       ...libraryLayerProps(node),
       // A behaviour or other plugin content belongs to the asset; where it came from does not.
       pluginData: contentPluginData(node.pluginData),
+      componentPropertyReferences: publishedReferences(source, node),
       libraryLayerId: identify(node)
     })
   )
@@ -204,11 +207,23 @@ export function extractLibrarySnapshot(
   }
 }
 
+/**
+ * Interactions compared by the layers they go to as every revision names them, since a layer's own
+ * ID changes between revisions. None is left out, as in revisions from before layers had any.
+ */
+function libraryInteractions(graph: SceneGraph, { interactions }: SceneNode): unknown {
+  if (interactions.length === 0) return undefined
+  return mapInteractionReferences(interactions, {
+    target: (id) => graph.getNode(id)?.libraryLayerId ?? id
+  })
+}
+
 /** A field as an asset's content compares it. */
-function libraryField(node: SceneNode, key: string, value: unknown): unknown {
+function libraryField(graph: SceneGraph, node: SceneNode, key: string, value: unknown): unknown {
   // Plugin content such as a behaviour is part of the asset; its bookkeeping is not.
   if (key === 'pluginData') return contentPluginData(node.pluginData)
   if (key === 'fontStyle') return libraryStyleName(node)
+  if (key === 'interactions') return libraryInteractions(graph, node)
   return normalizedLibraryField(key, value)
 }
 
@@ -278,7 +293,7 @@ export function canonicalLibraryNode(
           key !== 'name' &&
           key !== 'symbolDescription'
       )
-      .map(([key, value]) => [key, libraryField(node, key, value)])
+      .map(([key, value]) => [key, libraryField(graph, node, key, value)])
   )
   const component = node.componentId ? graph.getNode(node.componentId) : undefined
   const dependencyKey =

@@ -1,11 +1,19 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
-import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
+
+import { cropsPicture, pictureFill } from './picture'
 
 const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
 const IMAGE_SOURCE_URL_KEY = 'image-source-url'
 
+/**
+ * The address of an imported picture that could not be read, until fills painted on the layer since
+ * take its place.
+ */
 function imageSourceURL(node: SceneNode): string | undefined {
+  const repainted = node.source.editedFields.includes('fills')
+  if (repainted && node.fills.some((fill) => fill.visible && fill.type === 'IMAGE'))
+    return undefined
   return node.pluginData.find(
     (entry) => entry.pluginId === DOM_CSS_PLUGIN_ID && entry.key === IMAGE_SOURCE_URL_KEY
   )?.value
@@ -21,8 +29,9 @@ export function attrsForNode(
     : {}
   const sourceURL = imageSourceURL(node)
   if (sourceURL) attrs.src = sourceURL
-  const fill = node.fills.at(0)
-  if (fill?.type !== 'IMAGE' || !fill.imageHash || shaderOfPaint(node, fill)) return attrs
+  const fill = pictureFill(node)
+  // A layer with children draws its picture as its background, and a crop as an element inside.
+  if (!fill?.imageHash || node.childIds.length > 0 || cropsPicture(node)) return attrs
   const bytes = graph.images.get(fill.imageHash)
   if (!bytes) return attrs
   return { ...attrs, src: imageDataURL(bytes) }
@@ -30,8 +39,7 @@ export function attrsForNode(
 
 export function tagNameForNode(node: SceneNode): string {
   if (node.type === 'SECTION') return 'section'
-  const fill = node.fills.at(0)
-  const image = fill?.type === 'IMAGE' && !shaderOfPaint(node, fill)
-  if ((image || imageSourceURL(node)) && node.childIds.length === 0) return 'img'
+  if (cropsPicture(node)) return 'div'
+  if ((pictureFill(node) || imageSourceURL(node)) && node.childIds.length === 0) return 'img'
   return 'div'
 }

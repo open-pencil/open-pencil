@@ -16,7 +16,7 @@ import { withCanvasOutlines } from '#core/io/formats/svg/canvas-outlines'
 import type { ExportAsset, HTMLExportOptions } from '#core/io/types'
 import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
 
-import { vectorElementWith } from './vectors'
+import { drawingServices } from './vectors'
 
 /**
  * The layers as one document, which keeps the tokens they reference for its stylesheet. A deck's
@@ -29,7 +29,7 @@ function designDocument(
   lottieFile: LottieFileSource | undefined,
   standalone: boolean
 ): DesignDocument {
-  const services = { vectorElement: vectorElementWith(booleanOutlines), lottieFile }
+  const services = { ...drawingServices(booleanOutlines), lottieFile }
   const pageId = nodeIds[0]
     ? graph.closest(nodeIds[0], (node) => node.type === 'CANVAS')?.id
     : undefined

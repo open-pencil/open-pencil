@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::{maps, records};
 use crate::index::{Index, RecordId};
-use crate::model::{AssetRef, GUID, NodeChange, NodeValue, VariableData};
+use crate::model::{AssetRef, GUID, NodeChange, NodeValue, PrototypeAction, VariableData};
 
 /// How deeply a variable expression may nest (`MAX_EXPRESSION_DEPTH`).
 const MAX_EXPRESSION_DEPTH: u32 = 64;
@@ -28,6 +28,12 @@ struct Version {
     first: RecordId,
     /// The last record with it, as styles are looked up.
     last: RecordId,
+}
+
+/// Whether a reference names a version; an empty one is none.
+fn is_versioned(asset: &AssetRef) -> bool {
+    let version = asset.version.as_deref();
+    version.is_some_and(|version| !version.is_empty())
 }
 
 /// The records a file publishes under a library key.
@@ -80,12 +86,8 @@ impl Assets {
     /// the one without a version, else the only version.
     pub fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
         let (published, exact) = self.find(asset)?;
-        let versioned = asset
-            .version
-            .as_deref()
-            .is_some_and(|version| !version.is_empty());
         let only = match published.versions.as_slice() {
-            [version] if !versioned => Some(version),
+            [version] if !is_versioned(asset) => Some(version),
             _ => None,
         };
         exact.or(only).map(|version| version.first)
@@ -95,11 +97,7 @@ impl Assets {
     /// last record with its key.
     pub fn style(&self, asset: &AssetRef) -> Option<RecordId> {
         let (published, exact) = self.find(asset)?;
-        let versioned = asset
-            .version
-            .as_deref()
-            .is_some_and(|version| !version.is_empty());
-        let exact = exact.filter(|_| versioned);
+        let exact = exact.filter(|_| is_versioned(asset));
         Some(exact.map_or(published.last, |version| version.last))
     }
 }
@@ -152,6 +150,31 @@ impl Resolver<'_> {
         }
     }
 
+    /// What an action's times follow, the variable it sets, and those its value and conditions
+    /// read, inside conditions too (`partAliases`).
+    fn action(&self, action: &mut PrototypeAction) {
+        self.alias(action.transition_duration_var.as_deref_mut());
+        self.alias(action.easing_var.as_deref_mut());
+        if let Some(target) = action
+            .target_variable
+            .as_deref_mut()
+            .and_then(|target| target.id.as_deref_mut())
+        {
+            self.give(&mut target.guid, target.asset_ref.as_deref());
+        }
+        if let Some(data) = action.target_variable_data.as_deref_mut() {
+            self.aliases(data, 0);
+        }
+        for block in action.conditional_actions.iter_mut().flatten() {
+            if let Some(condition) = block.condition.as_deref_mut() {
+                self.aliases(condition, 0);
+            }
+            for action in block.actions.iter_mut().flatten() {
+                self.action(action);
+            }
+        }
+    }
+
     /// Gives every library reference a record holds, in its own fields and in its text's ranges,
     /// its vector's regions, and its overrides, the GUID of the record it names, where the file
     /// has it (`createRecordNormalizer`).
@@ -187,7 +210,7 @@ impl Resolver<'_> {
                         self.alias(effect.y_var.as_deref_mut());
                     }
                 }
-                // Transitions' and layer animations' timing (`motionVariableAliases`).
+                // Interactions and layer animations (`motionVariableAliases`).
                 NodeValue::PrototypeInteractions(interactions)
                 | NodeValue::ObjectAnimations(interactions) => {
                     for interaction in Arc::make_mut(interactions) {
@@ -195,8 +218,7 @@ impl Resolver<'_> {
                             self.alias(event.transition_timeout_var.as_deref_mut());
                         }
                         for action in interaction.actions.iter_mut().flatten() {
-                            self.alias(action.transition_duration_var.as_deref_mut());
-                            self.alias(action.easing_var.as_deref_mut());
+                            self.action(action);
                         }
                     }
                 }

@@ -216,7 +216,7 @@ describe('Cloud version history', () => {
       // What the relay saved of the live room, which the restore replaces.
       const rooms = createCollaborationStateStore(context.runtime.database, context.objects.store)
       const room = { documentId: context.documentId, roomEpoch: before.collaborationEpoch }
-      await rooms.compact(room, 0, Uint8Array.from([1]))
+      await rooms.compact(room, 0, { format: 'v1', update: Uint8Array.from([1]) })
       await rooms.append(room, 1, Uint8Array.from([2]))
 
       const restored = await context.api.versions.restore({

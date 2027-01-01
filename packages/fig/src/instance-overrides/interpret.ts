@@ -156,7 +156,6 @@ function discoverChoices(
   return choices
 }
 
-/** The record whose layer or default chose a component, and its rank in the read. */
 /** Where the swapped layers an occurrence's subtree queued begin, and whether it fits them. */
 interface FitsBelow {
   fitsFrom: number
@@ -423,7 +422,8 @@ function interpretRoot(
       } else if (record.slotContent) {
         subtree = expandSlotContent(record.slotContent, root.descendant, rank, modes)
       } else {
-        subtree = expandChildren(id, source, bindings, root.groups, root.descendant, rank, modes)
+        const scoped = childBindings(source, bindings, root.groups, chosenAt)
+        subtree = expandIndexedChildren(id, scoped, root.descendant, rank, modes)
       }
       const expanded = expandedComponentOf(subtree.base, root.effective)
       const placed = placedRootRecord(sources, raw, source, expanded, record.claims)
@@ -513,25 +513,18 @@ function interpretRoot(
   }
 
   /** A component definition starts a binding scope; ordinary containers pass theirs through. */
-  const expandChildren = (
-    id: string,
+  const childBindings = (
     source: NodeChange,
     bindings: readonly PropertyBinding[],
     groups: readonly AssignmentGroup[],
-    descendant: readonly StructuralLayer[],
-    rank: number,
-    modes: ModeScope
-  ): Subtree => {
-    const scoped =
-      source.type === 'SYMBOL'
-        ? groups.reduce(
-            (result, group) =>
-              instanceBindings(result, group.assignments, group.rank, group.ownerId),
-            componentBindings(source)
-          )
-        : bindings
-    return expandIndexedChildren(id, scoped, descendant, rank, modes)
-  }
+    chosenAt: number | undefined
+  ): readonly PropertyBinding[] =>
+    source.type === 'SYMBOL'
+      ? groups.reduce(
+          (result, group) => instanceBindings(result, group.assignments, group.rank, group.ownerId),
+          componentBindings(source, chosenAt === undefined ? 'main' : 'instance')
+        )
+      : bindings
 
   /**
    * Slot content is the instance's own layers, saved under a content frame. Component

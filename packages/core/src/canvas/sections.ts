@@ -6,6 +6,7 @@ import { drawIndividualSideStrokes } from '#core/canvas/strokes/sides'
 
 import type { SkiaRenderer } from './renderer/skia'
 import { drawVisibleFills } from './scene'
+import { makeRRect } from './shapes'
 import { drawFigmaDashes } from './strokes/dispatch'
 import {
   configureStrokePaint,
@@ -14,11 +15,6 @@ import {
   drawStyledRRectStroke,
   forVisibleStrokes
 } from './strokes/draw'
-
-function makeNodeRRect(r: SkiaRenderer, node: SceneNode, radius: number): Float32Array {
-  const rect = r.ck.LTRBRect(0, 0, node.width, node.height)
-  return r.ck.RRectXY(rect, radius, radius)
-}
 
 /**
  * Fill a section's or set's rounded bounds, then hand `drawStroke` each visible stroke with its
@@ -31,7 +27,7 @@ function paintRoundedBounds(
   graph: SceneGraph,
   drawStroke: (stroke: Stroke, color: Color, rrect: Float32Array) => void
 ): void {
-  const rrect = makeNodeRRect(r, node, node.cornerRadius)
+  const rrect = makeRRect(node)
   drawVisibleFills(r, node, graph, () => canvas.drawRRect(rrect, r.fillPaint))
   forVisibleStrokes(r, node, graph, (stroke, color) => {
     configureStrokePaint(r, node, stroke, color)
@@ -64,16 +60,7 @@ export function renderComponentSet(
     if (drawFigmaDashes(r, canvas, node, stroke)) return
     const dashPhase = stroke.dashPattern?.[1] ?? 0
     if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-      drawDashedRRectWithSolidCorners(
-        r,
-        canvas,
-        node,
-        stroke,
-        color,
-        // Skia fits a rounded rect's radii to its bounds; the dashed outline must match the fill.
-        Math.min(node.cornerRadius, node.width / 2, node.height / 2),
-        dashPhase
-      )
+      drawDashedRRectWithSolidCorners(r, canvas, node, stroke, color, dashPhase)
     } else {
       drawStyledRRectStroke(r, canvas, rrect, node, stroke, color, dashPhase)
     }

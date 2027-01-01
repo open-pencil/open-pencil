@@ -6,6 +6,7 @@ import { readFigDocument } from '@/app/document/io/fig'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import {
   activeStorageProviderID,
   createStorageAdapter,
@@ -266,7 +267,7 @@ export async function openStorageDocumentInNewTab(
       toast.error(
         notificationMessages.get().openFileFailed({
           name: document.name,
-          error: errorMessage(error)
+          error: openFailureMessage(error)
         }),
         viewDiagnosticsAction()
       )

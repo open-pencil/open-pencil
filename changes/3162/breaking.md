@@ -1,0 +1,2 @@
+- `headlessHTMLReader` moves from `@open-pencil/core/io/formats/html/import` to `@open-pencil/core/io/formats/html/reader`.
+- The values of `COMMANDS` from `@open-pencil/cli/commands` are functions that load the command: write `await COMMANDS.info()` for `COMMANDS.info`.

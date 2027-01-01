@@ -173,6 +173,7 @@ export function projectVariant(
   variant: SceneNode,
   {
     vectorElement,
+    maskImage,
     lottieFile,
     ownStackingContexts,
     plainShadowLayers
@@ -182,6 +183,7 @@ export function projectVariant(
   const document = sceneNodeToDesignDocument(graph, variant.id, {
     includeSourceIds: false,
     vectorElement,
+    maskImage,
     lottieFile,
     ownStackingContexts,
     plainShadowLayers,

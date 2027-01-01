@@ -35,8 +35,10 @@ export {
   type FigRangeReader,
   type ZipEntry
 } from './zip/directory'
+export { assertReadableArchiveSize } from './zip/limits'
 export { bytesStream, readStreamBytes, zipStream, type ZipStreamEntry } from './zip/stream'
 export {
+  assertOpenableRecords,
   figArchiveComponentUsePages,
   figArchiveRecordInfo,
   figArchiveRecordPages,

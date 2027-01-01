@@ -124,6 +124,8 @@ export function createEditorStoreModules(
     saveFigFileToStorage: documentIO.saveFigFileToStorage,
     startWatchingCurrentFile: documentIO.startWatchingCurrentFile,
     reloadFromDisk: documentIO.reloadFromDisk,
+    reloadDiscardingChanges: documentIO.reloadDiscardingChanges,
+    askAboutChange: documentIO.askAboutChange,
     designCheck,
     find,
     dispose: () => {

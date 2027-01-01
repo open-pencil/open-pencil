@@ -48,7 +48,7 @@ export async function openRoomLog(
   let sequence = saved.sequence
   let loggedCount = saved.updates.length
   let loggedBytes = saved.updates.reduce((total, update) => total + update.byteLength, 0)
-  let snapshotBytes = saved.snapshot?.byteLength ?? 0
+  let snapshotBytes = saved.snapshot?.update.byteLength ?? 0
   /** Set by a failed save, after which only a snapshot is sure to hold the room. */
   let compactNext = false
   /** The save in flight; the next one waits for it, so two never claim one sequence. */
@@ -73,7 +73,7 @@ export async function openRoomLog(
     if (compact) {
       const snapshot = savedState(state)
       await store.compact(room, sequence, snapshot)
-      snapshotBytes = snapshot.byteLength
+      snapshotBytes = snapshot.update.byteLength
       loggedCount = 0
       loggedBytes = 0
     } else if (update) {

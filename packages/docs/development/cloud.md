@@ -780,6 +780,14 @@ and a worker claims bounded batches with retries. The Node runtime sends through
 Nodemailer. On Cloudflare, Email Service sends what a request queued once the request finishes, and
 a Cron Trigger retries the rest; `email.transport = "none"` disables delivery.
 
+## Webhooks
+
+A workspace's admins name endpoints that hear about its documents, versions, statuses, comments, and members (`packages/cloud/src/contract/webhooks.ts`). A domain records an event through the `WebhookRecorder` in the transaction that made the change, so one that rolls back sends nothing: the recorder writes one `webhook_delivery` row for each endpoint that subscribes, its body encrypted with a key derived from the server's secret and the endpoint. `document.changed` coalesces: the first save of a burst waits five minutes as a pending row, and later saves only replace its body, through a unique index on pending rows' coalesce key.
+
+Delivery mirrors the email outbox: a batch is claimed with `FOR UPDATE SKIP LOCKED`, each send first renews its claim and checks that the endpoint is still on and its plan still includes webhooks, each request is signed as Standard Webhooks describe (`v1` HMAC-SHA256, with every secret rotated out in the last day beside the new one), and failures back off from a minute to four hours over twelve attempts. A `410` pauses the endpoint, as do three days without a success, and its admins get an email. Runtimes own the transport: unless the server allows private addresses, both refuse any that is not public: Node resolves the host once and pins the connection to the checked addresses; a Worker resolves and checks the host, then fetches by name, since it cannot pin. Neither follows redirects or uses a response body: Node discards it as it arrives, and a Worker cancels it.
+
+Layer statuses live inside the document, which the server never decodes, so each save from the editor lists its layers with a status, and the server keeps the list with the revision and compares it with the previous revision's to tell `status.changed` (`packages/cloud/src/server/webhooks/revisions.ts`). An empty list says no layer has a status, so the ones the previous revision had are told as removed. A save that leaves `statuses` out, as an older editor's does, or one whose document has an unloaded page or more layers with a status than the contract takes (`src/app/cloud/documents/layer-statuses.ts`), says nothing about them, so neither it nor the save after it is told as changing any. Restoring a version carries its list over and is told like a save. The server takes the editor's word for the list: an event says what the person who saved reported, as anyone who may edit could have set those statuses.
+
 ## Tests
 
 | Level       | Location                                                      | Needs                   |

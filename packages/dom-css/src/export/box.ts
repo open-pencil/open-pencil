@@ -2,17 +2,19 @@ import { compact, uniq } from 'es-toolkit'
 import { round } from 'es-toolkit/math'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { keepsOwnAxes } from '@open-pencil/scene-graph/layout'
 import { smoothedCorners, type SmoothCornerKey } from '@open-pencil/scene-graph/paths'
 
 import { cssCorner } from '../corner-shape'
 import { whenSupported } from '../supports'
 import type { DesignStyleDeclaration } from '../types'
 import { alignToCSS } from './flex'
-import { addGridPlacement } from './grid'
+import { addCellAlignment, addGridPlacement } from './grid'
 import type { FieldCSS } from './paint-style'
-import { addPositioning, cappedStretch } from './position'
-import { addSize, addSizeConstraints } from './size'
+import { addPositioning, cappedStretch, placement } from './position'
+import { addSize, addSizeConstraints, stretches } from './size'
 import { addOverlapMargin } from './spacing'
+import { addTurnedRoom, turnCSS, unturnedTransform } from './turn'
 
 const px = (value: number) => `${value}px`
 
@@ -112,17 +114,6 @@ function keepsSize(node: SceneNode, parent: SceneNode): boolean {
   return parent.layoutMode === 'VERTICAL' && heightIsLimited(parent)
 }
 
-function rotateCSS(node: SceneNode): string {
-  return node.rotation === 0 ? '' : `rotate(${node.rotation}deg)`
-}
-
-/** A layer's skew, shortened down its y axis since CSS lengthens the axis it leans. */
-export function skewCSS(node: SceneNode): string {
-  if (node.skew === 0) return ''
-  const shortened = round(Math.cos((node.skew * Math.PI) / 180), 6)
-  return `skewX(${node.skew}deg) scaleY(${shortened})`
-}
-
 /** Styles a node takes from its parent's layout, where it aligns in it, and its own rotation. */
 export function addLayoutChild(
   style: DesignStyleDeclaration,
@@ -132,14 +123,22 @@ export function addLayoutChild(
 ): void {
   // A text layer stretches across its flow as a frame does.
   const capped = cappedStretch(node, parent)
-  const alignSelf = alignToCSS(node.layoutAlignSelf)
+  const inFlow = parent && placement(node, parent) === null
+  // A layer turned off its parent's axes keeps the size layout gave it, which CSS cannot fill.
+  const fills = !inFlow || keepsOwnAxes(node)
+  const alignSelf =
+    fills || node.layoutAlignSelf !== 'STRETCH' ? alignToCSS(node.layoutAlignSelf) : undefined
   if (capped) style[capped] = '100%'
   else if (alignSelf) style['align-self'] = alignSelf
-  if (parent?.layoutMode === 'GRID') addGridPlacement(style, node)
-  else if (parent && parent.layoutMode !== 'NONE' && node.layoutGrow > 0) style['flex-grow'] = '1'
+  if (parent?.layoutMode === 'GRID') {
+    addGridPlacement(style, node)
+    if (inFlow) addCellAlignment(style, node, (axis) => stretches(node, parent, axis))
+  } else if (parent && parent.layoutMode !== 'NONE' && node.layoutGrow > 0 && fills)
+    style['flex-grow'] = '1'
   addOverlapMargin(style, graph, node, parent)
-  if (parent && keepsSize(node, parent)) style['flex-shrink'] = '0'
-  const transform = compact([rotateCSS(node), skewCSS(node)]).join(' ')
+  if (inFlow) addTurnedRoom(style, node)
+  if (parent && (keepsSize(node, parent) || (inFlow && !fills))) style['flex-shrink'] = '0'
+  const transform = compact([turnCSS(node), unturnedTransform(node)]).join(' ')
   if (transform) style.transform = transform
 }
 
@@ -170,6 +169,6 @@ export function layerBox(
   const style: DesignStyleDeclaration = {}
   addSize(style, graph, node, parent, css, preview)
   addPositioning(style, graph, node, parent, preview, css)
-  addSizeConstraints(style, node, css)
+  addSizeConstraints(style, graph, node, parent, css)
   return style
 }

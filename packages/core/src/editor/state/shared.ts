@@ -16,6 +16,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     gradientEdit: null,
     blurRampEdit: null,
     meshEdit: null,
+    imageCropEdit: null,
     presenceCursors: [],
     documentName: 'Untitled',
     designIssues: null,

@@ -50,6 +50,22 @@ describe('signing in to Cloud with an email and password', () => {
     expect(result).toEqual({ ok: true, value: { status: 'two-step' } })
   })
 
+  test('leaves the window where it is when a second step is due', async () => {
+    const page = { location: { href: 'tauri://localhost/' } }
+    const realWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    Object.defineProperty(globalThis, 'window', { value: page, configurable: true })
+    try {
+      const { fetch } = answering({ twoFactorRedirect: true })
+
+      await signInToCloudWithEmail(discovery, CREDENTIALS, { fetch })
+
+      expect(page.location.href).toBe('tauri://localhost/')
+    } finally {
+      if (realWindow) Object.defineProperty(globalThis, 'window', realWindow)
+      else Reflect.deleteProperty(globalThis, 'window')
+    }
+  })
+
   test('tells an unconfirmed email from a wrong password', async () => {
     const unverified = answering({ code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' }, 403)
     const wrong = answering({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid' }, 401)
