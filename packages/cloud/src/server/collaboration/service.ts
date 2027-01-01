@@ -118,6 +118,9 @@ export type CollaborationTicketServiceOptions = {
   deploymentMode?: 'official' | 'self-hosted'
 }
 
+/** A document's room as a ticket request found it. */
+type TicketRoom = { id: string; collaborationEpoch: number; collaborationFormat: number }
+
 export function createCollaborationTicketService({
   database,
   sharing,
@@ -126,6 +129,31 @@ export function createCollaborationTicketService({
   policy,
   deploymentMode = 'self-hosted'
 }: CollaborationTicketServiceOptions) {
+  /**
+   * The document's room, read before the access that admits someone to it. Removing access moves
+   * the document to its next room, so a ticket decided from access that is gone, or for a document
+   * restored meanwhile, names the room before, and the relay turns it away.
+   */
+  async function currentRoom(documentId: string): Promise<TicketRoom | undefined> {
+    return database
+      .selectFrom('document')
+      .select(['id', 'collaborationEpoch', 'collaborationFormat'])
+      .where('id', '=', documentId)
+      .where('deletedAt', 'is', null)
+      .where('disabledAt', 'is', null)
+      .executeTakeFirst()
+  }
+
+  /** The room of the document a link shares (`currentRoom`). */
+  async function sharedRoom(shareId: string): Promise<TicketRoom | undefined> {
+    const share = await database
+      .selectFrom('documentShare')
+      .select('documentId')
+      .where('id', '=', shareId)
+      .executeTakeFirst()
+    return share && (await currentRoom(share.documentId))
+  }
+
   /**
    * The permission a ticket carries: an owner at their storage limit leaves their documents
    * read-only, so whoever could edit them views them instead, and the ticket says why.
@@ -150,9 +178,12 @@ export function createCollaborationTicketService({
    *
    * An editor that said its format and is behind the room's is told so (`editor-outdated`), so it
    * can offer to update; one that said none is a build that reads no such reason and is not told.
+   *
+   * The room is read again, as deciding who may enter took a while. Once the document has moved
+   * to its next room the ticket is for the one before, and that next room keeps its own format.
    */
   async function formatPermission(
-    document: { id: string; collaborationFormat: number },
+    document: TicketRoom,
     request: CollaborationTicketRequest | undefined,
     permission: DocumentPermission
   ): Promise<{
@@ -162,28 +193,27 @@ export function createCollaborationTicketService({
   }> {
     const format = request?.treeFormat ?? 0
     const view = { permission: 'view' as const, treeFormat: format }
-    if (permission !== 'edit') return view
-    if (format < document.collaborationFormat) {
+    const room = await currentRoom(document.id)
+    if (!room) throw new DocumentNotFoundError()
+    if (permission !== 'edit' || format > TREE_FORMAT) return view
+    if (room.collaborationEpoch !== document.collaborationEpoch) {
+      return { permission, treeFormat: format }
+    }
+    if (format < room.collaborationFormat) {
       return request?.treeFormat === undefined ? view : { ...view, readOnly: 'editor-outdated' }
     }
-    if (format > TREE_FORMAT) return view
-    if (format > document.collaborationFormat) {
+    if (format > room.collaborationFormat) {
       const raised = await database
         .updateTable('document')
         .set({ collaborationFormat: format })
-        .where('id', '=', document.id)
+        .where('id', '=', room.id)
+        .where('collaborationEpoch', '=', room.collaborationEpoch)
         .where('collaborationFormat', '<', format)
+        .where('deletedAt', 'is', null)
+        .where('disabledAt', 'is', null)
         .executeTakeFirst()
-      if (raised.numUpdatedRows === 0n) {
-        // Another ticket raised it since it was read, perhaps past this build.
-        const current = await database
-          .selectFrom('document')
-          .select(['id', 'collaborationFormat'])
-          .where('id', '=', document.id)
-          .executeTakeFirst()
-        if (!current) throw new DocumentNotFoundError()
-        return formatPermission(current, request, permission)
-      }
+      // The room changed since it was read: another ticket raised it, perhaps past this build.
+      if (raised.numUpdatedRows === 0n) return formatPermission(document, request, permission)
     }
     return { permission, treeFormat: format }
   }
@@ -194,7 +224,7 @@ export function createCollaborationTicketService({
    * when both would leave it to view.
    */
   async function formattedPermission(
-    document: { id: string; collaborationFormat: number },
+    document: TicketRoom,
     request: CollaborationTicketRequest | undefined,
     permission: DocumentPermission
   ) {
@@ -210,6 +240,7 @@ export function createCollaborationTicketService({
       documentId: string,
       request?: CollaborationTicketRequest
     ): Promise<CollaborationTicket> {
+      const document = await currentRoom(documentId)
       const access = await resolveDocumentAccess(database, actor.userId, documentId)
       if (!access) throw new DocumentNotFoundError()
       if (policy) {
@@ -222,13 +253,6 @@ export function createCollaborationTicketService({
           throw new DocumentNotFoundError()
         }
       }
-      const document = await database
-        .selectFrom('document')
-        .select(['id', 'collaborationEpoch', 'collaborationFormat'])
-        .where('id', '=', documentId)
-        .where('deletedAt', 'is', null)
-        .where('disabledAt', 'is', null)
-        .executeTakeFirst()
       if (!document) throw new DocumentNotFoundError()
       return signCollaborationTicket({
         authSecret,
@@ -250,6 +274,7 @@ export function createCollaborationTicketService({
       input: ResolveDocumentShareInput & CollaborationTicketRequest,
       actor?: CloudActor
     ): Promise<CollaborationTicket> {
+      const document = await sharedRoom(shareId)
       const resolved = await sharing.resolveShare(shareId, input, actor)
       if (policy) {
         const context = await workspacePolicyContext(
@@ -264,13 +289,6 @@ export function createCollaborationTicketService({
           throw new DocumentNotFoundError()
         }
       }
-      const document = await database
-        .selectFrom('document')
-        .select(['id', 'collaborationEpoch', 'collaborationFormat'])
-        .where('id', '=', resolved.documentId)
-        .where('deletedAt', 'is', null)
-        .where('disabledAt', 'is', null)
-        .executeTakeFirst()
       if (!document) throw new DocumentNotFoundError()
       return signCollaborationTicket({
         authSecret,

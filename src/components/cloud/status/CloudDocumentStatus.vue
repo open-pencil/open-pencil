@@ -187,6 +187,7 @@ const summary = computed(() => {
             size="sm"
             color="primary"
             variant="solid"
+            :class="ui.leadAction()"
             @click="act('resolve')"
           >
             {{ t.statusChooseVersion }}
@@ -196,6 +197,7 @@ const summary = computed(() => {
             size="sm"
             color="primary"
             variant="solid"
+            :class="ui.leadAction()"
             @click="act('managePlan')"
           >
             {{ t.statusManagePlan }}
@@ -205,6 +207,7 @@ const summary = computed(() => {
             size="sm"
             color="primary"
             variant="solid"
+            :class="ui.leadAction()"
             @click="act('update')"
           >
             {{ updateRoute === 'updater' ? t.updateOpenPencil : updates.reload }}
@@ -214,6 +217,7 @@ const summary = computed(() => {
             size="sm"
             color="primary"
             variant="solid"
+            :class="ui.leadAction()"
             @click="act('rejoin')"
           >
             {{ t.statusRejoin }}
@@ -222,6 +226,7 @@ const summary = computed(() => {
             v-else-if="(state === 'error' || state === 'trashed') && !viewOnly"
             size="sm"
             variant="outline"
+            :class="ui.leadAction()"
             @click="act('retry')"
           >
             {{ t.tryAgain }}

@@ -25,6 +25,7 @@ import {
 } from '@open-pencil/scene-graph/primitives'
 
 import { glyphOutlines, readGlyphs, writeGlyphs } from './glyphs'
+import { readDecorationLengths } from './lengths'
 import { OVERRIDES_FIELD, readOverrides, writeOverrides } from './overrides'
 import { SPEC_SOURCE_FIELD, withoutSpecSource, withSpecSource, writeSpecSource } from './text'
 
@@ -142,7 +143,7 @@ export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
       continue
     }
     // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
-    props[key] = cloneDeep(value)
+    props[key] = readDecorationLengths(key, cloneDeep(value))
   }
   // A layer without overrides holds none in the room.
   props.instanceOverrides = readOverrides(overrides)

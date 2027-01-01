@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
+import { composedOverride } from '../interactions/claims'
 import type { SceneNode } from '../types'
 import {
   instanceLayerId,
@@ -15,6 +16,7 @@ import {
   hasInstanceOverride,
   instanceOverridesAt,
   setInstanceOverride,
+  swappedInMissingComponent,
   type InstanceOverrideField,
   type OverridePath
 } from './overrides'
@@ -136,10 +138,12 @@ export function overrideKeysOf(owner: SceneNode, nodes: readonly SceneNode[]): S
 
 /**
  * Whether the nested instance at `path` shows another component than its component layer: its
- * owner records the component it shows there, as `shownComponentId` reads it.
+ * owner records the component it shows there, as `shownComponentId` reads it, or one the
+ * document lacks.
  */
 export function isSwappedAt(owner: SceneNode, path: OverridePath): boolean {
-  return typeof getInstanceOverride(owner.instanceOverrides, path, 'componentId') === 'string'
+  const recorded = getInstanceOverride(owner.instanceOverrides, path, 'componentId')
+  return typeof recorded === 'string' || swappedInMissingComponent(recorded) !== undefined
 }
 
 /** Whether a copy of an instance is swapped, so its contents come from its own component. */
@@ -206,4 +210,25 @@ export function instanceLayerLineage(graph: SceneGraph, node: SceneNode): SceneN
     source = instanceLayerSource(graph, source)
   }
   return lineage
+}
+
+/**
+ * What the layers a copy derives from override, nearest first: a tab's label its Tabs instance
+ * sets inside a Dialog component, say. A copy shows those values through the layers it copies.
+ */
+export function lineageOverrides(
+  graph: SceneGraph,
+  copy: SceneNode
+): Map<InstanceOverrideField, unknown> {
+  const fields = new Map<InstanceOverrideField, unknown>()
+  for (const source of instanceLayerLineage(graph, copy)) {
+    const target = overrideTarget(graph, source)
+    if (!target) continue
+    for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))
+      fields.set(
+        field,
+        fields.has(field) ? composedOverride(field, value, fields.get(field)) : value
+      )
+  }
+  return fields
 }

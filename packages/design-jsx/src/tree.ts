@@ -311,8 +311,8 @@ export type SpanProps = Pick<
   textDecoration?: 'none' | 'underline' | 'strikethrough'
   textDecorationStyle?: 'solid' | 'dotted' | 'wavy'
   textDecorationColor?: string | Color | Fill
-  textDecorationThickness?: number | 'auto'
-  textUnderlineOffset?: number | 'auto'
+  textDecorationThickness?: number | `${number}%` | 'auto'
+  textUnderlineOffset?: number | `${number}%` | 'auto'
   textDecorationSkipInk?: boolean
   children?: unknown
 }

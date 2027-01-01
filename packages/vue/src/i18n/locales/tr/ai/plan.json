@@ -1,0 +1,11 @@
+{
+  "mode": "Mod",
+  "modeBuild": "Oluştur",
+  "modeBuildHint": "İstediğiniz değişiklikleri uygular",
+  "modePlan": "Plan",
+  "modePlanHint": "Tuvalde belirtim olarak bir plan oluşturur ve başka hiçbir şeyi değiştirmez",
+  "cardTitle": "Plan",
+  "build": "Oluştur",
+  "buildRequest": "{plan} içindeki planı uygula.",
+  "specMissing": "Planın belirtimi silindi."
+}

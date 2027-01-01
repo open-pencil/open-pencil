@@ -12,6 +12,7 @@ import { variableCommandArgs, variableFilters } from './variables'
 
 export default defineCommand({
   meta: {
+    name: 'tokens',
     description:
       'Print design variables as a stylesheet of CSS custom properties, a Tailwind v4 theme, or a DESIGN.md, or write them as W3C design token files'
   },

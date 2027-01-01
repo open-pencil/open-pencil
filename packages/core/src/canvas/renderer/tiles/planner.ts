@@ -1,4 +1,4 @@
-import type { CachedTile, TileImageCache } from './cache'
+import { tileInView, type CachedTile, type TileImageCache, type TileView } from './cache'
 import {
   MIN_TILE_LEVEL,
   TILE_DEVICE_SIZE,
@@ -37,6 +37,11 @@ export interface TilePlanOptions {
    * visible tiles, so any hole inside the page has a stand-in however far a zoom out reaches.
    */
   pageBackdrop?: { level: number; bounds: TileWorldBounds }
+  /**
+   * Whether the page backdrop is planned along with the visible tiles rather than after them, as
+   * once edits that leave a frame or so between them have held it back too long.
+   */
+  pageBackdropLate?: boolean
   /**
    * Coarser copies of the visible level, each tile downsampled from the four cached tiles twice
    * as fine, built once the visible level and its overscan are complete and up to `levels` deep,
@@ -142,20 +147,24 @@ function planPyramid(
  * Whether another cached level stands in for a visible tile. Idle frames always make progress, so
  * the controller lets every hole wait; moving frames skip a tile dearer than their budget, so it
  * asks per tile, and one with no stand-in is mandatory rather than blank until the view stops.
+ * The `unedited` view asks for one that misses no edit, though an image in it may still get sharper.
  */
 export function standInLookup(
   cache: TileImageCache,
   pageId: string,
   level: number,
-  content: TileWorldBounds | null
+  content: TileWorldBounds | null,
+  view: TileView = 'latest'
 ): (key: TileKey) => boolean {
   let levels: number[] | undefined
   return (key) => {
+    const own = cache.getIfPresent(key)
+    if (own && tileInView(own, view)) return true
     levels ??= cache.fallbackLevels(pageId, level)
     // A picture from before a change stands in too: every image that decodes changes the page, and
     // drawing each tile under one at once would stop the view again and again. One that covers
     // the tile only in part does not, or the rest of it would show as a hole.
-    return cache.fallbackCoverage(key, levels, content)?.complete === true
+    return cache.fallbackCoverage(key, levels, content, view)?.complete === true
   }
 }
 
@@ -218,6 +227,12 @@ function planAreaJobs(
   return jobs
 }
 
+/** The page backdrop's missing and outdated tiles, none when the plan includes no backdrop. */
+export function planPageBackdropJobs(cache: TileImageCache, options: TilePlanOptions): TileJob[] {
+  const { pageBackdrop } = options
+  return pageBackdrop ? planAreaJobs(cache, options, pageBackdrop.level, pageBackdrop.bounds) : []
+}
+
 function planRingJobs(
   cache: TileImageCache,
   options: TilePlanOptions,
@@ -262,8 +277,8 @@ export function planTiles(
   const visibleKeys = tileKeysForWorldBounds(options.pageId, options.level, options.viewport)
   const visible = visibleKeys.map((key) => ({ key, tile: cache.get(key) }))
   let jobs = planVisibleJobs(options, visible)
-  if (jobs.length === 0 && options.pageBackdrop) {
-    jobs = planAreaJobs(cache, options, options.pageBackdrop.level, options.pageBackdrop.bounds)
+  if (jobs.length === 0 || options.pageBackdropLate) {
+    jobs = jobs.concat(planPageBackdropJobs(cache, options))
   }
   if (jobs.length === 0) {
     const visibleIds = new Set(visibleKeys.map(tileKeyString))

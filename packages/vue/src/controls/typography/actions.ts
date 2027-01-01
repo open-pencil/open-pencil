@@ -465,29 +465,28 @@ export function createTypographyActions({
     }
   }
 
-  function commitProp(key: keyof SceneNode, _value: PropValue, previous: PropValue) {
-    const targets = nodes.value
-    if (targets.length === 0) return
-    const snapshots = previewKey === key ? beforePreview : new Map<string, Preview>()
-    editor.undo.runBatch(`Change ${String(key)}`, () => {
-      for (const target of targets) {
-        const snapshot = snapshots.get(target.id)
-        // While text is edited, the editor records the selected characters' ranges itself.
-        const ranges =
-          snapshot && editor.state.editingTextId !== target.id
-            ? { styleRuns: snapshot.styleRuns }
-            : {}
-        editor.commitNodeUpdate(
-          target.id,
-          {
-            [key]: snapshot ? snapshot.value : previous,
-            ...(snapshot ? { textStyleId: snapshot.textStyleId } : {}),
-            ...ranges
-          },
-          `Change ${String(key)}`
-        )
-      }
-    })
+  /**
+   * Records what `updateProp` previewed as one undo step. A field committed at the value it had,
+   * such as `2.50` typed over `2.5`, previewed nothing, so there is nothing to undo.
+   */
+  function commitProp(key: keyof SceneNode, _value: PropValue, _previous: PropValue) {
+    const targets = previewKey === key ? nodes.value.filter(({ id }) => beforePreview.has(id)) : []
+    if (targets.length > 0) {
+      editor.undo.runBatch(`Change ${String(key)}`, () => {
+        for (const target of targets) {
+          const snapshot = beforePreview.get(target.id)
+          if (!snapshot) continue
+          // While text is edited, the editor records the selected characters' ranges itself.
+          const ranges =
+            editor.state.editingTextId === target.id ? {} : { styleRuns: snapshot.styleRuns }
+          editor.commitNodeUpdate(
+            target.id,
+            { [key]: snapshot.value, textStyleId: snapshot.textStyleId, ...ranges },
+            `Change ${String(key)}`
+          )
+        }
+      })
+    }
     previewKey = undefined
     beforePreview.clear()
     batch.flush()

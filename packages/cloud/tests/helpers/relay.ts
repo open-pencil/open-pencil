@@ -14,6 +14,7 @@ import {
   type CollaborationRelayOptions,
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
+  type RoomSnapshot,
   type PairingSocket,
   type RelayConnection,
   type RelayPeerState,
@@ -140,7 +141,7 @@ export function memoryStateStore() {
   /** Each room's snapshot, through which sequence it holds, and its logged updates by sequence. */
   const states = new Map<
     string,
-    { snapshot: Uint8Array | null; through: number; updates: Map<number, Uint8Array> }
+    { snapshot: RoomSnapshot | null; through: number; updates: Map<number, Uint8Array> }
   >()
   const key = (room: CollaborationRoomIdentity) => `${room.documentId}:${room.roomEpoch}`
   const saved = (room: CollaborationRoomIdentity) => {
@@ -165,9 +166,9 @@ export function memoryStateStore() {
       if (entry.updates.has(sequence)) throw new Error(`Sequence ${sequence} is taken`)
       entry.updates.set(sequence, update)
     },
-    async compact(room, sequence, state) {
+    async compact(room, sequence, snapshot) {
       const entry = saved(room)
-      entry.snapshot = state
+      entry.snapshot = snapshot
       entry.through = sequence
       for (const logged of entry.updates.keys()) {
         if (logged <= sequence) entry.updates.delete(logged)

@@ -372,4 +372,25 @@ describe('parsePenFile — independent theme axes (#1829)', () => {
     const modes = [...graph.variableCollections.values()].flatMap((collection) => collection.modes)
     expect(modes).toHaveLength(36)
   })
+
+  /** A document whose one variable joins `count` two-value axes into one collection. */
+  const joined = (count: number) => {
+    const themes = Object.fromEntries(
+      Array.from({ length: count }, (_, axis) => [`axis${axis}`, ['a', 'b']])
+    )
+    const theme = Object.fromEntries(Object.keys(themes).map((axis) => [axis, 'a']))
+    const variables = { join: { type: 'color' as const, value: [{ value: '#000000', theme }] } }
+    return JSON.stringify({ version: '2.21', themes, variables, children: [] })
+  }
+
+  test('makes a mode for each theme of joined axes up to the limit', () => {
+    const graph = parsePenFile(joined(8))
+    const modes = [...graph.variableCollections.values()].flatMap((collection) => collection.modes)
+    expect(modes).toHaveLength(256)
+  })
+
+  test('refuses joined axes past the limit instead of a mode for each of their themes', () => {
+    expect(() => parsePenFile(joined(9))).toThrow('combine into 512 themes, more than 256')
+    expect(() => parsePenFile(joined(22))).toThrow('combine into 4194304 themes')
+  })
 })

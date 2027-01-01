@@ -1,3 +1,4 @@
+use open_pencil_fig::constraints::locked_ratio;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{
     NodeChange, StackAlign, StackCounterAlign, StackMode, StackPositioning, StackSize,
@@ -7,6 +8,7 @@ use open_pencil_fig::model::{
 use super::context::Context;
 use super::fields::{Field, Target};
 use super::layers::is_text;
+use crate::records::UNSIZED_LAYER_SIDE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Axis {
@@ -27,15 +29,10 @@ fn sizes_to_content(record: &NodeChange) -> bool {
 }
 
 fn enforced_ratio(record: &NodeChange) -> Option<f64> {
-    let target = record.target_aspect_ratio()?.value.as_ref()?;
-    let valid = |side: f64| side.is_finite() && side > 0.0;
-    if !valid(target.x) || !valid(target.y) {
-        return None;
-    }
     if is_text(record) && sizes_to_content(record) {
         return None;
     }
-    Some(target.x / target.y)
+    locked_ratio(record.target_aspect_ratio()?.value.as_ref()?)
 }
 
 fn counter_axis_stretches(parent: &NodeChange) -> bool {
@@ -104,9 +101,7 @@ fn is_fixed(parent: Option<&NodeChange>, record: &NodeChange, axis: Axis) -> boo
     !(hugs(record, axis) && in_auto_layout)
 }
 
-pub(super) const UNSIZED_LAYER_SIDE: f64 = 100.0;
-
-fn saved_side(record: &NodeChange, field: Field) -> f64 {
+pub(super) fn saved_side(record: &NodeChange, field: Field) -> f64 {
     let Some(size) = record.size() else {
         return UNSIZED_LAYER_SIDE;
     };
@@ -137,9 +132,6 @@ impl Context<'_> {
         let layer = self.layer(occurrence);
         let record = &layer.record;
         let ratio = enforced_ratio(record)?;
-        if saved_side(record, field) == value {
-            return None;
-        }
         let follower_bound = layer
             .bindings
             .iter()
@@ -147,8 +139,8 @@ impl Context<'_> {
         if follower_bound {
             return None;
         }
-        let parent =
-            (layer.parent != OccurrenceId::NONE).then(|| &*self.layer(layer.parent).record);
+        let parent = layer.parent.some();
+        let parent = parent.map(|parent| &*self.layer(parent).record);
         if !is_fixed(parent, record, follower_axis) {
             return None;
         }

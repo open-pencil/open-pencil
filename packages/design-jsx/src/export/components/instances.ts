@@ -108,7 +108,9 @@ function layerOverrides(
       layer.componentPropertyReferences.flatMap((reference) => ASSIGNED_FIELDS[reference.field])
     )
     for (const field of layerFields) {
-      if (assigned.has(field)) continue
+      if (assigned.has(field) || swapsMissingComponents(layer, source, field)) {
+        continue
+      }
       // A swap is written as the component the nested instance shows, before the keys that name
       // the layers it brings.
       if (layer.type === 'INSTANCE' && field === 'componentId') {
@@ -127,6 +129,15 @@ function layerOverrides(
     }
   }
   return Object.fromEntries([...swaps, ...fields, ...renames])
+}
+
+/** Whether a recorded swap is from one missing component to another, neither of which has a name. */
+function swapsMissingComponents(
+  layer: SceneNode,
+  source: SceneNode | undefined,
+  field: string
+): boolean {
+  return field === 'componentId' && layer.componentId === null && source?.componentId === null
 }
 
 /**

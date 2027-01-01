@@ -10,7 +10,7 @@ import {
 import { minOf } from '@open-pencil/std/arrays'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
-import { normalizeDashPattern } from '#core/canvas/strokes/draw'
+import { dashCycle } from '#core/canvas/strokes/draw'
 
 /** Arc points per wedge: a chord across at most this many degrees stays clear of the ring. */
 const WEDGE_STEP = 30
@@ -116,7 +116,7 @@ export function drawIndividualSideStrokes(
   node: SceneNode,
   stroke: Stroke
 ): void {
-  const pattern = normalizeDashPattern(stroke.dashPattern)
+  const pattern = dashCycle(stroke.dashPattern)
   if (pattern.length > 0 && hasFlatDashes(node, stroke)) {
     drawDashedRectStroke(r, canvas, node, stroke, strokeSideWeights(node, stroke), pattern)
     return
@@ -136,21 +136,23 @@ export function drawIndividualSideStrokes(
 }
 
 /**
- * A dash pattern stretched to `length` as Figma 126 lays dashes along a side or a line: the length
- * holds a whole number of periods, rounded to the nearest, with half a dash at each end. `offset`
- * is how far before the start the stretched pattern begins.
+ * A dash cycle, from `dashCycle`, stretched to `length` as Figma 126 lays dashes along a side or a
+ * line: the length holds a whole number of cycles, rounded to the nearest, starting with half a
+ * dash. An odd cycle counts once, its dashes and gaps trading places each round, so the line can
+ * end in a gap. `offset` is how far before the start the stretched pattern begins.
  */
 export function fittedDashPattern(
   length: number,
-  pattern: readonly number[]
+  cycle: readonly number[]
 ): { intervals: number[]; offset: number } | null {
-  const period = pattern.reduce((sum, size) => sum + size, 0)
+  const period = cycle.reduce((sum, size) => sum + size, 0)
   if (!(period > 0) || !(length > 0)) return null
   const repeats = Math.max(1, Math.round(length / period))
   const scale = length / (repeats * period)
   // Dashes too fine to count, or a period too small to scale, draw as a solid line.
   if (repeats > MAX_DASH_REPEATS || !(scale > 0) || !Number.isFinite(scale)) return null
-  return { intervals: pattern.map((size) => size * scale), offset: (pattern[0] * scale) / 2 }
+  const pattern = cycle.length % 2 === 0 ? cycle : [...cycle, ...cycle]
+  return { intervals: pattern.map((size) => size * scale), offset: (cycle[0] * scale) / 2 }
 }
 
 /** Where one side's dashes fall along its length, laid out by `fittedDashPattern`. */

@@ -9,6 +9,7 @@ import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -84,7 +85,7 @@ describe('derived text underlines', () => {
       fontFamily: '__MissingFont__',
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'WAVY',
-      textDecorationThickness: 2,
+      textDecorationThickness: pixelLength(2),
       textDecorationFills: [
         {
           type: 'SOLID',
@@ -99,7 +100,7 @@ describe('derived text underlines', () => {
           length: 4,
           style: {
             textDecorationStyle: 'DOTTED',
-            textDecorationThickness: 3,
+            textDecorationThickness: pixelLength(3),
             textDecorationFills: [
               {
                 type: 'SOLID',

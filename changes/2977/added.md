@@ -1,0 +1,3 @@
+- Vue and React components can be placed on the canvas as code components: dropping or placing a `.vue`, `.tsx`, or `.jsx` file draws what the component renders as layers, and Detach instance turns it into a plain frame.
+- A code component's props are edited in the Design panel, each by the type the component declares, and every change renders it again as one undo step.
+- Design JSX has a `<CodeComponent>` element that holds a component's file name, source, and props.

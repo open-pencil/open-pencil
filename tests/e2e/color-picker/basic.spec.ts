@@ -175,6 +175,25 @@ test('gradient stops support keyboard nudging and removal', async () => {
   await expect(stops).toHaveCount(2)
 })
 
+test('in-place gradient and mesh conversion activates canvas editing immediately', async () => {
+  await page.keyboard.press('Escape')
+  await canvas.clearCanvas()
+  await canvas.drawRect(100, 100, 160, 120)
+  await canvas.waitForRender()
+  await openFillPicker()
+
+  await page.getByTestId('fill-picker-tab-gradient').click()
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.gradientEdit))
+    .toMatchObject({ paint: 'fills', index: 0, stop: 0 })
+
+  await page.getByTestId('fill-picker-tab-mesh').click()
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.meshEdit))
+    .toMatchObject({ paint: 'fills', index: 0, point: 0 })
+  expect(await page.evaluate(() => window.openPencil?.getStore?.().state.gradientEdit)).toBeNull()
+})
+
 test('okhcl channels preserve intent metadata while updating the fill', async () => {
   await openFillPicker()
   await page.getByTestId('fill-picker-tab-solid').click()
@@ -263,7 +282,8 @@ test('a gradient stop’s colour opens a picker beside this one, and one undo pu
 
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  await canvas.undo()
+  await page.keyboard.press('ControlOrMeta+z')
+  await canvas.waitForRender()
   await expect.poll(stops).toEqual(before)
 })
 

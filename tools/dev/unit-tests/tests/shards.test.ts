@@ -85,6 +85,18 @@ test('quick and explicit heavy tests partition the full unit suite', async () =>
   expect([...quick, ...heavy].sort()).toEqual(all)
 })
 
+test('every test marked heavy runs with the heavy tests', async () => {
+  const marked: string[] = []
+  for (const file of await listUnitTests('all', { includeHeavy: true })) {
+    const source = await Bun.file(`${REPO_ROOT}/${file}`).text()
+    // By use, so it does not matter how a file imports the marks.
+    if (/\brunsHeavyTests\b|\bheavy(?:(?:\.\w+)*\(| as )/.test(source)) marked.push(file)
+  }
+  expect(marked.length).toBeGreaterThan(0)
+  // A quick run skips a marked test, so one missing from the heavy list would never run in CI.
+  expect(marked.filter((file) => !isHeavyUnitTest(file))).toEqual([])
+})
+
 test('unit test groups cover all declared shards', () => {
   expect(unitTestGroupNames()).toContain('all')
   expect(pathsForUnitTestGroup('dom')).toContain('packages/dom-css/tests')

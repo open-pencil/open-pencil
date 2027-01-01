@@ -102,6 +102,8 @@ export function createStrokeGeometryActions(
         for (const vertex of network.vertices) delete vertex.strokeCap
         changes.vectorNetwork = network
       }
+      // Outlines saved with the layer hold the old caps.
+      if (node.strokeGeometry.length) changes.strokeGeometry = []
       editor.updateNodeWithUndo(node.id, changes, 'Change stroke cap')
     })
   }

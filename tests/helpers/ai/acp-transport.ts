@@ -46,8 +46,9 @@ export interface FakeAgentOptions {
   /**
    * How the agent's turn ends: `refused` fails before the agent takes the prompt, `cut-off` fails
    * after it started answering. Either way it first sends updates that are not part of a turn.
+   * `running` never ends, as with a tool still at work when the person presses Stop.
    */
-  turn?: 'answered' | 'refused' | 'cut-off'
+  turn?: 'answered' | 'refused' | 'cut-off' | 'running'
   /** True for a command lookup that waits until `finishLookup`, as a slow PATH search does. */
   lookupWaits?: boolean
   /**
@@ -149,6 +150,7 @@ export function fakeAgents({
         await report({ sessionUpdate: 'available_commands_update', availableCommands: [] })
         if (turn === 'refused') throw new Error('The prompt never reached the model')
         for (const { session, update } of updates) await report(update, session)
+        if (turn === 'running') await createDeferred<never>().promise
         if (turn === 'cut-off') {
           await report({
             sessionUpdate: 'agent_message_chunk',

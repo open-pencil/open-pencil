@@ -1,41 +1,17 @@
-import * as v from 'valibot'
-
 import type { FigUnreadVariable } from '@open-pencil/fig'
 import {
   claimNewGuid,
   collectionPluginDataNodeChange,
-  easingToKiwi,
-  figmaFormulaFunction,
   parseGuidOrNull,
-  mapUnsupportedExpressionReferences,
-  unsupportedExpressionData,
-  variableAlias,
   variableMetadataNodeChange,
-  safeColor
+  variableValueToKiwi
 } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
-import type { NodeChange, VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
-import type {
-  SceneGraph,
-  SceneNode,
-  VariableFormulaNode,
-  VariableCollectionMode,
-  VariableValue
-} from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, VariableCollectionMode } from '@open-pencil/scene-graph'
 import { fractionalPosition, orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
-import {
-  everyVariableIdOf,
-  modesDefaultFirst,
-  isUnsupportedVariableValue,
-  foldFormula,
-  formulaTypeOf,
-  isEasing,
-  formulaValueType,
-  inferFormulaType,
-  variableFormulaSchema,
-  variableColorExpressionSchema
-} from '@open-pencil/scene-graph/variables'
+import { everyVariableIdOf, modesDefaultFirst } from '@open-pencil/scene-graph/variables'
 
 /**
  * Identity allocation shared by the two writers. The document exporter and the clipboard
@@ -55,6 +31,16 @@ export function assignVariableGuid(
     return own
   }
   return claimNewGuid(0, localIdCounter, assignedGuidValues)
+}
+
+export function variableResourceIds(graph: SceneGraph): string[] {
+  return [
+    ...graph.variables.keys(),
+    ...[...graph.variableCollections].flatMap(([collectionId, { modes }]) => [
+      collectionId,
+      ...modes.map(({ modeId }) => modeId)
+    ])
+  ]
 }
 
 export function assignVariableGuids(
@@ -141,100 +127,6 @@ export function assignSharedStyleGuids(
   }
 }
 
-function variableValueToKiwi(
-  graph: SceneGraph,
-  value: VariableValue,
-  type: string,
-  ids: Map<string, GUID>,
-  modes?: ReadonlyMap<string, GUID>
-): VariableDataEntry {
-  if (isUnsupportedVariableValue(value)) {
-    const data = unsupportedExpressionData(value.value)
-    mapUnsupportedExpressionReferences(
-      data,
-      (_, index) => {
-        const id = value.references[index]
-        return id && graph.variables.has(id) ? variableAlias(graph, id, ids) : undefined
-      },
-      (guid, index) => modes?.get(value.modes[index] ?? '') ?? guid
-    )
-    return data
-  }
-  if (typeof value === 'object' && 'expression' in value && value.expression === 'FORMULA') {
-    const formula = v.parse(variableFormulaSchema, value)
-    if (formula.type !== type) throw new Error('Formula type does not match variable type')
-    return formulaToKiwi(graph, formula.value, ids)
-  }
-  if (typeof value === 'object' && 'expression' in value) {
-    const expression = v.parse(variableColorExpressionSchema, value)
-    if (type !== 'COLOR') throw new Error('Color expression requires a color variable')
-    return {
-      dataType: 'EXPRESSION',
-      resolvedDataType: 'COLOR',
-      value: {
-        expressionValue: {
-          expressionFunction: expression.expression,
-          expressionArguments: [
-            variableValueToKiwi(graph, expression.color, 'COLOR', ids),
-            variableValueToKiwi(graph, expression.opacity, 'FLOAT', ids)
-          ]
-        }
-      }
-    }
-  }
-  if (typeof value === 'object' && 'aliasId' in value)
-    return {
-      value: { alias: variableAlias(graph, value.aliasId, ids) },
-      dataType: 'ALIAS',
-      resolvedDataType: type
-    }
-  if (type === 'COLOR' && typeof value === 'object' && 'r' in value)
-    return { value: { colorValue: safeColor(value) }, dataType: type, resolvedDataType: type }
-  if (type === 'BOOLEAN')
-    return { value: { boolValue: !!value }, dataType: type, resolvedDataType: type }
-  if (type === 'STRING')
-    return {
-      value: { textValue: typeof value === 'string' ? value : JSON.stringify(value) },
-      dataType: type,
-      resolvedDataType: type
-    }
-  if (type === 'EASING' && isEasing(value))
-    return { value: { easingValue: easingToKiwi(value) }, dataType: type, resolvedDataType: type }
-  // A timing is a number of seconds, written as one, as Figma writes it.
-  return {
-    value: { floatValue: Number(value) },
-    dataType: 'FLOAT',
-    resolvedDataType: type === 'TIMING' ? type : 'FLOAT'
-  }
-}
-
-function formulaToKiwi(
-  graph: SceneGraph,
-  node: VariableFormulaNode,
-  ids: Map<string, GUID>
-): VariableDataEntry {
-  const typeOf = (id: string) => graph.variables.get(id)?.type
-  const formulaTypeOfId = (id: string) => formulaTypeOf(typeOf(id))
-  const known = <T>(type: T | undefined) => {
-    if (!type) throw new Error('Formula references a missing variable')
-    return type
-  }
-  return foldFormula<VariableDataEntry>(node, {
-    literal: (value) => variableValueToKiwi(graph, value, formulaValueType(value), ids),
-    reference: (id) => variableValueToKiwi(graph, { aliasId: id }, known(typeOf(id)), ids),
-    operation: (operation, operands) => ({
-      dataType: 'EXPRESSION',
-      resolvedDataType: known(inferFormulaType(operation, formulaTypeOfId)),
-      value: {
-        expressionValue: {
-          expressionFunction: figmaFormulaFunction(operation.operator),
-          expressionArguments: operands
-        }
-      }
-    })
-  })
-}
-
 /**
  * Order keys for one parent, in call order. Collections, variables, shared styles and the
  * canvas's own layers all append to the internal canvas, so they share one sequence rather
@@ -279,6 +171,7 @@ export function appendVariableNodeChanges(
       pluginData: collectionPluginDataNodeChange(collection, modeKey),
       key: collection.key,
       version: collection.version,
+      isPublishable: collection.hiddenFromPublishing ? false : undefined,
       ...(collection.deleted ? { isSoftDeleted: true } : {})
     })
     const variables = everyVariableIdOf(graph, collection.id).flatMap(

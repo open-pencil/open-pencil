@@ -6,9 +6,15 @@ import {
   documentRecords,
   LOCKED_RATIO_DOCUMENTS,
   MODES,
-  nestedInstanceRecords
+  nestedInstanceRecords,
+  PAGE
 } from '#fig-tests/helpers/bindings/locked-ratio'
 import { scaledInstanceBindingItsPadding } from '#fig-tests/helpers/bindings/scaled-instance'
+import {
+  INSTANCE_SCALE,
+  scaledCards,
+  withShaderEffectFirst
+} from '#fig-tests/helpers/bindings/scaled-shadow'
 import { TEXT_PATH_DOCUMENTS } from '#fig-tests/helpers/bindings/text-path'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { boundNestedScaledText } from '#fig-tests/helpers/instance-overrides/nested-scale'
@@ -79,6 +85,37 @@ test.each(Object.entries(ALIAS_MODE_DOCUMENTS))(
   }
 )
 
+test.each([
+  ['a constant times a variable', 2],
+  ['a variable alone in the effects a scaled instance writes', 1 / INSTANCE_SCALE]
+])('the scene graph crate scales a shadow bound to %s as the reader does', async (_, factor) => {
+  await expectCrateBindsAsReader(scaledCards({ factor, instanceWritesEffects: true }))
+})
+
+// The reader rejects a file with such a scale, so the crate is compared with itself.
+test.each([0, -INSTANCE_SCALE, Number.NaN, Number.POSITIVE_INFINITY])(
+  'the scene graph crate reads an instance scale of %p as no scale',
+  async (uniformScaleFactor) => {
+    const bindingsAt = async (scale: number) => {
+      const records = scaledCards({ factor: 2, instanceWritesEffects: true }).map((record) =>
+        record.symbolData
+          ? { ...record, symbolData: { ...record.symbolData, uniformScaleFactor: scale } }
+          : record
+      )
+      return readBindingsWithCrate(new Uint8Array(await figArchiveOf(records)))
+    }
+    const unscaled = await bindingsAt(1)
+    expect(JSON.stringify(unscaled)).toContain('effects/0/radius')
+    expect(await bindingsAt(uniformScaleFactor)).toEqual(unscaled)
+  }
+)
+
+test('the scene graph crate counts a shader effect before a bound shadow, as the reader does', async () => {
+  await expectCrateBindsAsReader(
+    withShaderEffectFirst(scaledCards({ factor: 1, instanceWritesEffects: false }))
+  )
+})
+
 const SHOWN_IN_SECOND_MODE: NodeChange = {
   guid: guid(7),
   type: 'VARIABLE',
@@ -114,6 +151,34 @@ test('the scene graph crate keeps a layer an outer instance hides hidden, as the
       },
       { visible: false }
     )
+  ]
+  await expectCrateBindsAsReader(records)
+})
+
+test('the scene graph crate binds a layer to the first of two variables sharing its library key', async () => {
+  const published = { key: 'width', version: '1' }
+  const records = [
+    ...documentRecords({ 7: [30, 40], 8: [50, 60] }).map((record) =>
+      record.type === 'VARIABLE' ? { ...record, ...published } : record
+    ),
+    {
+      guid: guid(20),
+      type: 'RECTANGLE' as const,
+      parentIndex: { guid: PAGE, position: '!' },
+      size: { x: 10, y: 10 },
+      variableConsumptionMap: {
+        entries: [
+          {
+            variableField: 'WIDTH' as const,
+            variableData: {
+              dataType: 'ALIAS' as const,
+              resolvedDataType: 'FLOAT' as const,
+              value: { alias: { assetRef: published } }
+            }
+          }
+        ]
+      }
+    }
   ]
   await expectCrateBindsAsReader(records)
 })

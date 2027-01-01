@@ -14,6 +14,12 @@ use crate::kiwi::{Reader, Result, Schema, Span};
 /// No entry.
 pub const NONE: u32 = u32::MAX;
 
+/// Whether a saved `uniformScaleFactor` is a scale: finite and above zero. An instance with any
+/// other is placed at its component's size.
+pub fn is_scale(factor: f64) -> bool {
+    factor.is_finite() && factor > 0.0
+}
+
 /// A record's position in the index's records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(transparent)]
@@ -22,6 +28,11 @@ pub struct RecordId(pub u32);
 impl RecordId {
     /// No record.
     pub const NONE: Self = Self(u32::MAX);
+
+    /// The record, where it is one.
+    pub fn some(self) -> Option<Self> {
+        (self != Self::NONE).then_some(self)
+    }
 }
 
 impl From<usize> for RecordId {
@@ -123,7 +134,8 @@ pub struct Record {
     /// Its `NodeType` value.
     pub ty: u32,
     pub flags: RecordFlags,
-    /// The uniform scale an instance is placed at (`symbolData.uniformScaleFactor`), else 1.
+    /// The uniform scale an instance is placed at (`symbolData.uniformScaleFactor`), else 1, as
+    /// for one that is no scale ([`is_scale`]).
     pub scale: f32,
     /// The library key and version a variable, collection, or style is published under, which
     /// references from other files name it by.
@@ -447,7 +459,7 @@ pub struct Index {
     pub derived: Vec<Derived>,
     /// Pages, in their saved order.
     pub pages: Vec<RecordId>,
-    /// Records left out because an earlier record has their GUID.
+    /// Records left out because a later record has their GUID.
     pub duplicates: u32,
 }
 
@@ -830,7 +842,10 @@ impl<'a> Walk<'a> {
                     if field == ids.sd_symbol {
                         out.component = reader.guid()?;
                     } else if field == ids.sd_scale {
-                        out.scale = reader.float()?;
+                        let scale = reader.float()?;
+                        if is_scale(f64::from(scale)) {
+                            out.scale = scale;
+                        }
                     } else if field == ids.sd_overrides {
                         let mut entries = Vec::new();
                         reader.array(|reader| {
@@ -897,6 +912,59 @@ fn has_parent_cycle(records: &TiVec<RecordId, Record>, by_guid: &GuidMap<u64, Re
     false
 }
 
+/// A record's place among its siblings, as the text it is saved as.
+fn position<'m>(record: &Record, message: &'m [u8]) -> &'m [u8] {
+    &message[record.position.range()]
+}
+
+/// Leaves the last of the records that share a GUID, as the TypeScript reader does: a component
+/// OpenPencil once saved twice has its misplaced record first.
+fn keep_last(records: &mut TiVec<RecordId, Record>, by_guid: &mut GuidMap<u64, RecordId>) {
+    *records = std::mem::take(records)
+        .into_iter_enumerated()
+        .filter(|(id, record)| by_guid.get(&record.guid) == Some(id))
+        .map(|(_, record)| record)
+        .collect();
+    for (id, record) in records.iter_enumerated() {
+        by_guid.insert(record.guid, id);
+    }
+}
+
+/// Gives each record the range of its children in the list returned, in saved order: positions
+/// compared as text, ties in record order. Variables and their collections are resources, not
+/// layers.
+fn link_children(
+    records: &mut TiVec<RecordId, Record>,
+    by_guid: &GuidMap<u64, RecordId>,
+    ids: &Ids,
+    message: &[u8],
+) -> Vec<RecordId> {
+    let mut links: Vec<(RecordId, RecordId)> = Vec::with_capacity(records.len());
+    for (index, record) in records.iter_enumerated() {
+        if record.ty == ids.variable || record.ty == ids.variable_set {
+            continue;
+        }
+        if let Some(&parent) = by_guid.get(&record.parent) {
+            links.push((parent, index));
+        }
+    }
+    links.sort_by(|a, b| {
+        let positions = [a.1, b.1].map(|child| position(&records[child], message));
+        a.0.cmp(&b.0)
+            .then_with(|| positions[0].cmp(positions[1]))
+            .then(a.1.cmp(&b.1))
+    });
+    let mut at = 0;
+    while at < links.len() {
+        let start = at;
+        while at < links.len() && links[at].0 == links[start].0 {
+            at += 1;
+        }
+        records[links[start].0].children = Run::between(start, at);
+    }
+    links.iter().map(|link| link.1).collect()
+}
+
 impl Index {
     pub fn build(schema: &Schema, message: &[u8]) -> crate::Result<Self> {
         // Spans and record positions are `u32`s.
@@ -927,12 +995,9 @@ impl Index {
                         walk.pools.truncate(pooled);
                         return Ok(());
                     }
-                    if by_guid.contains_key(&parsed.guid) {
-                        walk.pools.truncate(pooled);
+                    if by_guid.insert(parsed.guid, records.next_key()).is_some() {
                         duplicates += 1;
-                        return Ok(());
                     }
-                    by_guid.insert(parsed.guid, records.next_key());
                     records.push(Record {
                         guid: parsed.guid,
                         parent: parsed.parent,
@@ -961,35 +1026,10 @@ impl Index {
             })
             .map_err(|_| crate::Error::Message)?;
         let pools = walk.pools;
-        let position = |records: &TiVec<RecordId, Record>, record: RecordId| {
-            &message[records[record].position.range()]
-        };
-
-        // Children in saved order: positions compared as text, ties in record order. Variables
-        // and their collections are resources, not layers.
-        let mut links: Vec<(RecordId, RecordId)> = Vec::with_capacity(records.len());
-        for (index, record) in records.iter_enumerated() {
-            if record.ty == ids.variable || record.ty == ids.variable_set {
-                continue;
-            }
-            if let Some(&parent) = by_guid.get(&record.parent) {
-                links.push((parent, index));
-            }
+        if duplicates > 0 {
+            keep_last(&mut records, &mut by_guid);
         }
-        links.sort_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then_with(|| position(&records, a.1).cmp(position(&records, b.1)))
-                .then(a.1.cmp(&b.1))
-        });
-        let child_list: Vec<RecordId> = links.iter().map(|link| link.1).collect();
-        let mut at = 0;
-        while at < links.len() {
-            let start = at;
-            while at < links.len() && links[at].0 == links[start].0 {
-                at += 1;
-            }
-            records[links[start].0].children = Run::between(start, at);
-        }
+        let child_list = link_children(&mut records, &by_guid, &ids, message);
         if has_parent_cycle(&records, &by_guid) {
             return Err(crate::Error::ParentCycle);
         }
@@ -1000,8 +1040,8 @@ impl Index {
             .map(|(id, _)| id)
             .collect();
         pages.sort_by(|&a, &b| {
-            position(&records, a)
-                .cmp(position(&records, b))
+            position(&records[a], message)
+                .cmp(position(&records[b], message))
                 .then(a.cmp(&b))
         });
 
@@ -1026,21 +1066,14 @@ impl Index {
     /// A definition that copies an ancestor's takes that one's value where it has none.
     fn inherit_definition_values(&mut self) {
         let mut inherited: Vec<(usize, Value)> = Vec::new();
-        for record in &self.records {
+        for (id, record) in self.records.iter_enumerated() {
             for at in record.definitions.range() {
                 let definition = &self.definitions[at];
                 if definition.initial.is_some() || definition.parent == NO_GUID {
                     continue;
                 }
                 let mut wanted = definition.parent;
-                let mut ancestor = self.find(record.parent);
-                // Ancestry can loop in a damaged file; no real document nests this deep.
-                let mut steps = 0;
-                while let Some(holder) = ancestor {
-                    steps += 1;
-                    if steps > 10_000 {
-                        break;
-                    }
+                for holder in self.ancestors(id).skip(1) {
                     let holder = &self.records[holder];
                     let found = self.definitions[holder.definitions.range()]
                         .iter()
@@ -1055,13 +1088,35 @@ impl Index {
                         }
                         wanted = found.parent;
                     }
-                    ancestor = self.find(holder.parent);
                 }
             }
         }
         for (at, value) in inherited {
             self.definitions[at].initial = Some(value);
         }
+    }
+
+    /// The record holding a record, where the document has it.
+    pub fn parent(&self, record: RecordId) -> Option<RecordId> {
+        self.find(self.records[record].parent)
+    }
+
+    /// The record and each one holding it, nearest first. It ends, since `build` refuses a
+    /// document whose records hold each other.
+    pub fn ancestors(&self, record: RecordId) -> impl Iterator<Item = RecordId> {
+        core::iter::successors(Some(record), |&at| self.parent(at))
+    }
+
+    pub fn is_component(&self, record: RecordId) -> bool {
+        self.records[record].ty == self.ids.symbol
+    }
+
+    pub fn is_instance(&self, record: RecordId) -> bool {
+        self.records[record].ty == self.ids.instance
+    }
+
+    pub fn is_page(&self, record: RecordId) -> bool {
+        self.records[record].ty == self.ids.canvas
     }
 
     pub fn children(&self, record: RecordId) -> &[RecordId] {

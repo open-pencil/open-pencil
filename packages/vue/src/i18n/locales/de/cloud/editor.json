@@ -143,6 +143,7 @@
   "conflictYourCopyName": "{name} (deine Kopie)",
   "conflictYouOnThisDevice": "Du, auf diesem Gerät",
   "conflictResolveFailed": "Der Konflikt konnte nicht gelöst werden. Deine Änderungen sind weiterhin auf diesem Gerät.",
+  "conflictCopyKept": "Eine Kopie deiner Version wurde als „{name}“ gespeichert.",
   "statusViewOnlyDetail": "Du kannst dich umsehen und anderen folgen; deine Änderungen erreichen niemanden.",
   "statusStorageFull": "Speicher voll",
   "statusStorageFullDetail": "Der Besitzer dieser Datei hat seinen gesamten Speicher belegt. Daher ist sie nur ansehbar, bis Platz frei wird oder sein Tarif wächst. Sie kann weiterhin geöffnet, heruntergeladen und gelöscht werden.",
@@ -205,6 +206,7 @@
   "settingsShowOnHome": "Auf der Startseite anzeigen",
   "settingsDisconnectServer": "Server trennen",
   "settingsSignOutFailed": "Abmelden fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.",
+  "settingsDisconnectSessionLeft": "Server getrennt, aber die Abmeldung dort ist fehlgeschlagen. Deine Sitzung auf dem Server ist möglicherweise noch aktiv.",
   "settingsDisconnectHeading": "{host} trennen?",
   "settingsDisconnectDescription": "Du wirst abgemeldet, und seine Arbeitsbereiche verschwinden auf diesem Gerät von der Startseite. Deine Dokumente bleiben auf dem Server, und du kannst dich jederzeit wieder verbinden.",
   "settingsDisconnectUnsavedDescription": {

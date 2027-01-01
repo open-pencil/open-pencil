@@ -15,7 +15,7 @@ export type { TiledSceneFrameResult } from './frame'
 export { planTiles, standInLookup } from './planner'
 export type { TilePlan, TilePlanOptions } from './planner'
 export { TileImageCache } from './cache'
-export type { CachedTile } from './cache'
+export type { CachedTile, InvalidationReason } from './cache'
 export { TileScheduler } from './scheduler'
 export type {
   TileJob,

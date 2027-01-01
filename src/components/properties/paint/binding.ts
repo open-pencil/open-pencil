@@ -1,5 +1,8 @@
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import type { BindingTarget } from '@open-pencil/vue/controls/binding-provider'
+import type {
+  BindingMutationSource,
+  BindingTarget
+} from '@open-pencil/vue/controls/binding-provider'
 import type { BindableValueActions } from '@open-pencil/vue/primitives/BindableValue'
 
 export type PaintBindingKind = 'fills' | 'strokes'
@@ -15,10 +18,11 @@ export function paintBindingTargets(
 export function applyPaintMutation(
   actions: BindableValueActions<Color>,
   flush: () => void,
-  update: () => void
+  update: () => void,
+  source: BindingMutationSource = 'edit'
 ): boolean {
   flush()
-  if (!actions.beginMutation('edit')) return false
+  if (!actions.beginMutation(source)) return false
   update()
   return true
 }

@@ -10,7 +10,7 @@ import {
   scaledAtFloat32,
   scaledThroughFloat32
 } from '@open-pencil/scene-graph/scaling'
-import { pixelLength, sharedParagraphSpacing } from '@open-pencil/scene-graph/text'
+import { percentLength, pixelLength, sharedParagraphSpacing } from '@open-pencil/scene-graph/text'
 
 const pattern: Fill = {
   type: 'PATTERN',
@@ -204,12 +204,28 @@ describe('scaling a text at float32', () => {
     )
   })
 
+  test('leaves decoration lengths in percent to follow the scaled font size', () => {
+    const graph = new SceneGraph()
+    const lengths = {
+      textDecorationThickness: percentLength(6.25),
+      textUnderlineOffset: percentLength(25)
+    }
+    const text = graph.createNode('TEXT', graph.getPages()[0].id, {
+      text: 'abc',
+      ...lengths,
+      styleRuns: [{ start: 0, length: 1, style: lengths }]
+    })
+    const changes = scaleNodeChanges(text, 2, false)
+    expect(changes).toMatchObject(lengths)
+    expect(changes.styleRuns?.[0].style).toEqual(lengths)
+  })
+
   test('leaves a range to follow the decoration lengths it does not set', () => {
     const graph = new SceneGraph()
     const text = graph.createNode('TEXT', graph.getPages()[0].id, {
       text: 'abc',
-      textDecorationThickness: 2,
-      textUnderlineOffset: 3,
+      textDecorationThickness: pixelLength(2),
+      textUnderlineOffset: pixelLength(3),
       styleRuns: [
         { start: 0, length: 1, style: { fontWeight: 700 } },
         // Null is Auto, set over the text's own length.
@@ -218,14 +234,18 @@ describe('scaling a text at float32', () => {
           length: 1,
           style: { textDecorationThickness: null, textUnderlineOffset: null }
         },
-        { start: 2, length: 1, style: { textDecorationThickness: 1, textUnderlineOffset: 4 } }
+        {
+          start: 2,
+          length: 1,
+          style: { textDecorationThickness: pixelLength(1), textUnderlineOffset: pixelLength(4) }
+        }
       ]
     })
     const styles = scaleNodeChanges(text, 2, false).styleRuns?.map((run) => run.style)
     expect(styles).toStrictEqual([
       { fontWeight: 700 },
       { textDecorationThickness: null, textUnderlineOffset: null },
-      { textDecorationThickness: 2, textUnderlineOffset: 8 }
+      { textDecorationThickness: pixelLength(2), textUnderlineOffset: pixelLength(8) }
     ])
   })
 })

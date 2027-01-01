@@ -25,7 +25,7 @@ export function becomeContainingBlock(style: DesignStyleDeclaration): void {
 }
 
 const length = (value: number) => `${Number(value.toFixed(3))}px`
-const percent = (value: number) => `${Number((value * 100).toFixed(4))}%`
+export const percent = (value: number) => `${Number((value * 100).toFixed(4))}%`
 
 function relativeAlong(node: SceneNode, axis: 'width' | 'height'): boolean {
   return (axis === 'width' ? node.relativeWidth : node.relativeHeight) !== null

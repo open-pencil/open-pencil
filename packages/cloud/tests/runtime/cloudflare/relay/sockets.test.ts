@@ -114,7 +114,7 @@ describe('Cloudflare relay sockets', () => {
     await until(async () => (await memory.store.load(room)).updates.length === 0)
     const saved = await memory.store.load(room)
     const document = new Y.Doc()
-    Y.applyUpdate(document, saved.snapshot ?? new Uint8Array())
+    Y.applyUpdate(document, saved.snapshot?.update ?? new Uint8Array())
     expect(document.getText('t').toString()).toContain('edit 0')
   })
 

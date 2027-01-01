@@ -10,6 +10,7 @@ import { AUTH_BASE_PATH } from '#cloud/server/auth'
 import { createCommunityThumbnailRoutes } from '#cloud/server/community'
 import { cloudDiscoveryFromConfig } from '#cloud/server/config'
 import { cloudErrorHandler, reportCloudError } from '#cloud/server/errors'
+import { createFontRoutes } from '#cloud/server/fonts'
 import { cloudRequestId } from '#cloud/server/logging'
 import { createMCPRoutes } from '#cloud/server/mcp'
 import { signViewTicket } from '#cloud/server/oauth'
@@ -130,6 +131,8 @@ export function createCloudApp(services: CloudServices) {
     .route('/', routers.accessTokens)
     .route('/', mcp)
     .route('/', createPictureRoutes(app.pictures))
+    .use('/api/fonts/*', limiters.fontListLimiter)
+    .route('/', createFontRoutes())
     .use('/api/shares/:shareId/collaboration-ticket', limiters.publicCollaborationLimiter)
     .use('/api/public/*', limiters.publicRateLimiter)
     .use('/api/shares/*', limiters.publicRateLimiter)

@@ -1,6 +1,10 @@
 import type { LibraryAssetSource, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
-import { copyLayerTrees, isInstanceLayerId } from '@open-pencil/scene-graph/instances'
+import {
+  copyLayerTrees,
+  isInstanceLayerId,
+  rememberPublishedContent
+} from '@open-pencil/scene-graph/instances'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 
 import { isLibraryComponentAsset } from './asset-keys'
@@ -116,6 +120,7 @@ function markDefinitions(
   mappedIds: Map<string, string>
 ): void {
   remapCopiedReferences(graph, mappedIds, { followTextLinks: true })
+  rememberPublishedContent(graph, mappedIds.values())
   for (const [sourceId, targetId] of mappedIds) {
     const target = graph.getNode(targetId)
     if (!target) continue

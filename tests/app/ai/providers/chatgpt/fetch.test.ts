@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+
+import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import type { ChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import {
@@ -269,5 +271,36 @@ describe('Codex fetch', () => {
       fetch: async () => new Response('', { status: 503 })
     })
     await expect(streamingRequest(fetch)).rejects.toBeInstanceOf(ChatGPTTokenError)
+  })
+  test('gives up on a token endpoint that never answers, and refreshes again next time', async () => {
+    const deadline = new AbortController()
+    const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    try {
+      const server = backend(ok)
+      const asked = Promise.withResolvers<AbortSignal | null | undefined>()
+      let stalled = true
+      const fetch = createCodexFetch({
+        credential: credential({ expires: 0, refresh: 'refresh-stalled' }),
+        fetch: (input, init) => {
+          if (!stalled) return server.fetchImpl(input, init)
+          asked.resolve(init?.signal)
+          return Promise.withResolvers<Response>().promise
+        }
+      })
+      const request = streamingRequest(fetch)
+      const signal = await asked.promise
+      expect(timeout).toHaveBeenCalledWith(DEADLINE_MS.slowRequest)
+
+      deadline.abort(new DOMException('The operation timed out', 'TimeoutError'))
+      await expect(request).rejects.toMatchObject({ name: 'TimeoutError' })
+      expect(signal?.aborted).toBe(true)
+
+      stalled = false
+      timeout.mockReturnValue(new AbortController().signal)
+      expect((await streamingRequest(fetch)).status).toBe(200)
+      expect(server.refreshes).toEqual(['refresh-stalled'])
+    } finally {
+      timeout.mockRestore()
+    }
   })
 })

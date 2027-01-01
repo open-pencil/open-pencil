@@ -16,6 +16,7 @@ import { personPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/per
 import { planPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/plan'
 import { requestPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/requests'
 import { accessTokenPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/tokens'
+import { cloudWebhookMessageDefaults } from '#vue/i18n/messages/cloud/webhooks'
 import { cloudWidgetMessageDefaults } from '#vue/i18n/messages/cloud/widget'
 import { codeMessageDefaults } from '#vue/i18n/messages/code'
 import { collaborationMessageDefaults } from '#vue/i18n/messages/collaboration'
@@ -37,8 +38,10 @@ import { panelMessageDefaults } from '#vue/i18n/messages/panels'
 import { behaviourPanelMessageDefaults } from '#vue/i18n/messages/panels/behaviours'
 import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries'
 import { libraryBrowserMessageDefaults } from '#vue/i18n/messages/panels/libraries/browser'
+import { projectComponentsMessageDefaults } from '#vue/i18n/messages/panels/libraries/project-components'
 import { motionPanelMessageDefaults } from '#vue/i18n/messages/panels/motion'
 import { pickerPanelMessageDefaults } from '#vue/i18n/messages/panels/pickers'
+import { strokePanelMessageDefaults } from '#vue/i18n/messages/panels/stroke'
 import { typographyPanelMessageDefaults } from '#vue/i18n/messages/panels/typography'
 import { permissionMessageDefaults } from '#vue/i18n/messages/permission'
 import { recoveryMessageDefaults } from '#vue/i18n/messages/recovery'
@@ -73,6 +76,7 @@ export const messageDefaults = {
   'cloud/portal/plan': planPortalMessageDefaults,
   'cloud/portal/requests': requestPortalMessageDefaults,
   'cloud/portal/tokens': accessTokenPortalMessageDefaults,
+  'cloud/webhooks': cloudWebhookMessageDefaults,
   'cloud/widget': cloudWidgetMessageDefaults,
   code: codeMessageDefaults,
   collaboration: collaborationMessageDefaults,
@@ -95,7 +99,9 @@ export const messageDefaults = {
   'panels/motion': motionPanelMessageDefaults,
   'panels/libraries': libraryPanelMessageDefaults,
   'panels/libraries/browser': libraryBrowserMessageDefaults,
+  'panels/libraries/project-components': projectComponentsMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
+  'panels/stroke': strokePanelMessageDefaults,
   'panels/typography': typographyPanelMessageDefaults,
   permission: permissionMessageDefaults,
   recovery: recoveryMessageDefaults,

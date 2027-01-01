@@ -2,6 +2,10 @@ import type { Editor, MovePlace } from '@open-pencil/core'
 
 import type { DragMove } from '#vue/shared/input/types'
 
+function subtreeIds(id: string, editor: Editor): string[] {
+  return [id, ...editor.graph.flattenTree(id).map(({ node }) => node.id)]
+}
+
 export function duplicateAndDrag(
   cx: number,
   cy: number,
@@ -42,7 +46,8 @@ export function duplicateAndDrag(
       dragStarted: true,
       originals: newOriginals,
       duplicated: true,
-      duplicatedPreviousSelection: previousSelection
+      duplicatedPreviousSelection: previousSelection,
+      duplicatedIds: new Set(newIds.flatMap((id) => subtreeIds(id, editor)))
     }
   }
 }

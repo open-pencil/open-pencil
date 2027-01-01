@@ -143,6 +143,7 @@
   "conflictYourCopyName": "{name} (la tua copia)",
   "conflictYouOnThisDevice": "Tu, su questo dispositivo",
   "conflictResolveFailed": "Impossibile risolvere il conflitto. Le tue modifiche sono ancora su questo dispositivo.",
+  "conflictCopyKept": "Una copia della tua versione è stata salvata come «{name}».",
   "statusViewOnlyDetail": "Puoi esplorare e seguire gli altri; le tue modifiche non arriveranno a nessuno.",
   "statusStorageFull": "Spazio esaurito",
   "statusStorageFullDetail": "Il proprietario di questo file ha usato tutto il suo spazio di archiviazione, quindi è di sola lettura finché non si libera spazio o il suo piano cresce. Si può ancora aprire, scaricare ed eliminare.",
@@ -205,6 +206,7 @@
   "settingsShowOnHome": "Mostra in Home",
   "settingsDisconnectServer": "Disconnetti server",
   "settingsSignOutFailed": "Impossibile uscire. Controlla la connessione e riprova.",
+  "settingsDisconnectSessionLeft": "Server disconnesso, ma non è stato possibile uscire dall’account. La tua sessione sul server potrebbe essere ancora attiva.",
   "settingsDisconnectHeading": "Disconnettere {host}?",
   "settingsDisconnectDescription": "Esci dall’account e le sue aree di lavoro spariscono dalla Home su questo dispositivo. I tuoi documenti restano sul server e puoi riconnetterti quando vuoi.",
   "settingsDisconnectUnsavedDescription": {

@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit/array'
+
 import type { PenDocument, PenNode, PenOverride, PenPaint, PenPaints } from './schema'
 import { possibleValues } from './variables'
 
@@ -120,16 +122,22 @@ export function rebaseImages(doc: PenDocument, rebase: (url: string) => string):
   return { ...doc, children: doc.children.map((node) => rebaseNode(node, rebase)) }
 }
 
+/** What an override, or a `ref` to an icon, sets on the icon it names. */
+interface IconOverride {
+  /** The pen.dev ID of the icon, or of a `ref` to it. */
+  target: string | undefined
+  fields: PenOverride
+}
+
 interface Found {
   doc: PenDocument
   /** Requests by their name and options, so each is listed once. */
   icons: Map<string, PenIconRequest>
   images: Set<string>
-  libraries: Set<string>
-  /** Icons an override names without its library, which comes from the layer it overrides. */
-  bareIcons: Set<string>
-  /** The weights icons are drawn at, for icons whose library an override leaves out. */
-  weights: Set<number | undefined>
+  /** Every node by its pen.dev ID. */
+  nodes: Map<string, PenOverride>
+  iconNodes: PenOverride[]
+  iconOverrides: IconOverride[]
 }
 
 /**
@@ -146,12 +154,37 @@ function possibleWeights(weight: PenOverride['weight'], doc: PenDocument): (numb
   return values.length > 0 ? values : [undefined]
 }
 
-function addIcons(
-  libraries: readonly string[],
-  icons: readonly string[],
-  weights: readonly (number | undefined)[],
-  found: Found
-) {
+/** Every value a name can take, through the variables it names. */
+function possibleNames(name: string | undefined, doc: PenDocument): string[] {
+  return name ? possibleValues(name, doc) : []
+}
+
+/** Every icon, library, and weight that some nodes set. */
+interface IconParts {
+  icons: string[]
+  libraries: string[]
+  weights: (number | undefined)[]
+}
+
+function iconParts(nodes: readonly PenOverride[], doc: PenDocument): IconParts {
+  return {
+    icons: uniq(nodes.flatMap((node) => possibleNames(node.icon, doc))),
+    libraries: uniq(nodes.flatMap((node) => possibleNames(node.library, doc))),
+    // An icon that sets no weight has its library's; an override that sets none leaves it alone.
+    weights: uniq(
+      nodes
+        .filter((node) => node.type === 'icon' || node.weight !== undefined)
+        .flatMap((node) => possibleWeights(node.weight, doc))
+    )
+  }
+}
+
+/** Lists an icon as `fields` set it, with every value `rest` holds for each part they leave out. */
+function addIcon(fields: PenOverride, rest: IconParts, found: Found) {
+  const { doc } = found
+  const icons = fields.icon ? possibleNames(fields.icon, doc) : rest.icons
+  const libraries = fields.library ? possibleNames(fields.library, doc) : rest.libraries
+  const weights = fields.weight === undefined ? rest.weights : possibleWeights(fields.weight, doc)
   for (const library of libraries) {
     for (const icon of icons) {
       // A variable without a name in some theme draws no icon there.
@@ -165,25 +198,58 @@ function addIcons(
   }
 }
 
-function collect(node: PenOverride, assets: Found) {
-  if (node.icon && (node.type === 'icon' || node.type === undefined)) {
-    const icons = possibleValues(node.icon, assets.doc)
-    const weights = possibleWeights(node.weight, assets.doc)
-    for (const weight of weights) assets.weights.add(weight)
-    if (node.library) {
-      const libraries = possibleValues(node.library, assets.doc)
-      for (const library of libraries) assets.libraries.add(library)
-      addIcons(libraries, icons, weights, assets)
-    } else {
-      for (const icon of icons) assets.bareIcons.add(icon)
+/** The node `id` names, through the refs to it. */
+function referencedNode(id: string | undefined, nodes: Found['nodes']): PenOverride | undefined {
+  const seen = new Set<string>()
+  let node = id === undefined ? undefined : nodes.get(id)
+  while (node?.type === 'ref' && node.ref && !seen.has(node.ref)) {
+    seen.add(node.ref)
+    node = nodes.get(node.ref)
+  }
+  return node
+}
+
+/**
+ * Lists the icons overrides draw. An override sets only some of an icon's name, library, and
+ * weight, so each it leaves out may be any the icon's own node or another override of it sets. One
+ * naming a layer that is no icon of its own, such as a variant set or a layer another override
+ * replaces with an icon, may be of any icon in the document.
+ */
+function addOverriddenIcons(found: Found) {
+  const byIcon = new Map<PenOverride | undefined, PenOverride[]>()
+  for (const { target, fields } of found.iconOverrides) {
+    const node = referencedNode(target, found.nodes)
+    const icon = node?.type === 'icon' ? node : undefined
+    const overrides = byIcon.get(icon)
+    if (overrides) overrides.push(fields)
+    else byIcon.set(icon, [fields])
+  }
+  for (const [icon, overrides] of byIcon) {
+    const rest = iconParts([...(icon ? [icon] : found.iconNodes), ...overrides], found.doc)
+    for (const fields of overrides) {
+      if (icon || fields.icon) addIcon(fields, rest, found)
     }
   }
-  paintImages(node.fill, assets.images)
-  if (!(typeof node.stroke === 'object' && 'thickness' in node.stroke)) {
-    paintImages(node.stroke, assets.images)
+}
+
+function collect(node: PenOverride, found: Found, path?: string) {
+  if (node.id) found.nodes.set(node.id, node)
+  if (node.type === 'icon') {
+    found.iconNodes.push(node)
+    addIcon(node, iconParts([node], found.doc), found)
+  } else if (node.type === undefined || node.type === 'ref') {
+    if (node.icon || node.library || node.weight !== undefined) {
+      // An override can swap the `ref` it changes for another.
+      const target = node.ref ?? path?.split('/').at(-1)
+      found.iconOverrides.push({ target, fields: node })
+    }
   }
-  for (const child of node.children ?? []) collect(child, assets)
-  for (const override of Object.values(node.descendants ?? {})) collect(override, assets)
+  paintImages(node.fill, found.images)
+  if (!(typeof node.stroke === 'object' && 'thickness' in node.stroke)) {
+    paintImages(node.stroke, found.images)
+  }
+  for (const child of node.children ?? []) collect(child, found)
+  for (const [at, override] of Object.entries(node.descendants ?? {})) collect(override, found, at)
 }
 
 /**
@@ -191,15 +257,15 @@ function collect(node: PenOverride, assets: Found) {
  * icon, library, or weight bound to a variable counts every value the variable has.
  */
 export function penAssets(doc: PenDocument): PenAssets {
-  const assets: Found = {
+  const found: Found = {
     doc,
     icons: new Map(),
     images: new Set(),
-    libraries: new Set(),
-    bareIcons: new Set(),
-    weights: new Set()
+    nodes: new Map(),
+    iconNodes: [],
+    iconOverrides: []
   }
-  for (const node of doc.children) collect(node satisfies PenNode, assets)
-  addIcons([...assets.libraries], [...assets.bareIcons], [...assets.weights], assets)
-  return { icons: [...assets.icons.values()], images: [...assets.images] }
+  for (const node of doc.children) collect(node satisfies PenNode, found)
+  addOverriddenIcons(found)
+  return { icons: [...found.icons.values()], images: [...found.images] }
 }

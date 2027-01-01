@@ -14,7 +14,8 @@ export const CLOUD_ERROR_SOURCES = [
   'email',
   'relay',
   'scheduled',
-  'setup'
+  'setup',
+  'webhooks'
 ] as const
 export type CloudErrorSource = (typeof CLOUD_ERROR_SOURCES)[number]
 

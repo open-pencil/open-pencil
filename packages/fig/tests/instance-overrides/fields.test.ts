@@ -19,6 +19,7 @@ import {
   isOverridableField,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
@@ -316,13 +317,13 @@ const CASES: Record<string, ClaimCase> = {
   'a decoration thickness': {
     claim: { textDecorationThickness: { value: 3, units: 'PIXELS' } },
     target: LABEL,
-    shows: { textDecorationThickness: 3 },
+    shows: { textDecorationThickness: pixelLength(3) },
     scene: ['textDecorationThickness']
   },
   'an underline offset': {
     claim: { textUnderlineOffset: { value: 4, units: 'PIXELS' } },
     target: LABEL,
-    shows: { textUnderlineOffset: 4 },
+    shows: { textUnderlineOffset: pixelLength(4) },
     scene: ['textUnderlineOffset']
   },
   'a decoration colour': {

@@ -7,8 +7,8 @@ import {
   TILE_DEVICE_SIZE,
   tileKeysForWorldBounds,
   tileKeyString,
+  tileTouches,
   tileWorldBounds,
-  tileWorldSize,
   type TileKey,
   type TileWorldBounds
 } from './geometry'
@@ -27,6 +27,11 @@ export interface CachedTile {
    */
   outdated?: boolean
   /**
+   * Whether an outdated tile lacks only a sharper copy of an image it already shows, so that it
+   * can stand in for its replacement however long that takes. An edit clears it.
+   */
+  refining?: boolean
+  /**
    * What the tile showed before the change it was drawn again for, held while the change is
    * still being drawn elsewhere in the view, so the view shows the change whole or not at all.
    * `missing` when there was no tile here before the change.
@@ -43,13 +48,18 @@ export interface CachedTile {
 /**
  * Which tiles a lookup draws from: `current` only those drawn since the last change under them;
  * `previous` the page as it was before the changes still being drawn, a redrawn tile's held
- * image and an outdated tile as it is; `latest` the newest image of every tile.
+ * image and an outdated tile as it is; `latest` the newest image of every tile; `unedited` those
+ * of `current` and those that lack only a sharper image.
  */
-export type TileView = 'current' | 'previous' | 'latest'
+export type TileView = 'current' | 'previous' | 'latest' | 'unedited'
+
+/** Why tiles are drawn again: what they show changed, or an image they show got sharper. */
+export type InvalidationReason = 'change' | 'refinement'
 
 /** The tile as `view` draws it, or null when the view has no image of it. */
 export function tileInView(tile: CachedTile, view: TileView): CachedTile | null {
   if (view === 'current') return tile.outdated ? null : tile
+  if (view === 'unedited') return tile.outdated && !tile.refining ? null : tile
   if (view === 'previous' && tile.previous) {
     return tile.previous.missing ? null : { ...tile, image: tile.previous.image }
   }
@@ -125,6 +135,12 @@ const MAX_FINER_FALLBACK_RATIO = 8
 /** How many partial levels a hole may layer over the nearest level that covers all of it. */
 const MAX_PARTIAL_FALLBACK_LAYERS = 2
 
+/** Tiles evicted at the levels being watched: all of them, and those the running frame used. */
+export interface TileEvictions {
+  watched: number
+  inUse: number
+}
+
 export class TileImageCache {
   private readonly entries: ResourceCache<string, CachedTile>
   /** The tiles of each page by level, so fallback lookups and the pyramid walk only what exists. */
@@ -134,7 +150,7 @@ export class TileImageCache {
   private frameStart = 0
   /** Levels whose evictions the controller counts: those its current plan still needs. */
   private watchedLevels: ReadonlySet<number> = new Set()
-  private watchedEvictions = 0
+  private watchedEvictions: TileEvictions = { watched: 0, inUse: 0 }
   /** The tiles holding the image they showed before a change that is still being drawn. */
   private readonly held = new Set<string>()
   /** Where each page changed since the view last showed every change whole. */
@@ -151,7 +167,10 @@ export class TileImageCache {
       // An empty tile weighs one byte: the cache refuses weightless entries.
       weight: (entry) => Math.max(1, entry.bytes),
       dispose: (entry, _id, reason) => {
-        if (reason === 'evict' && this.watchedLevels.has(entry.key.level)) this.watchedEvictions++
+        if (reason === 'evict' && this.watchedLevels.has(entry.key.level)) {
+          this.watchedEvictions.watched++
+          if (entry.lastUsed > this.frameStart) this.watchedEvictions.inUse++
+        }
         this.forgetLevelEntry(entry)
         entry.image?.delete()
         entry.previous?.image?.delete()
@@ -175,10 +194,10 @@ export class TileImageCache {
   }
 
   /** Evictions of watched levels since the last call. */
-  takeWatchedEvictions(): number {
-    const count = this.watchedEvictions
-    this.watchedEvictions = 0
-    return count
+  takeWatchedEvictions(): TileEvictions {
+    const evictions = this.watchedEvictions
+    this.watchedEvictions = { watched: 0, inUse: 0 }
+    return evictions
   }
 
   /** Starts a frame: the tiles it looks up from now on are its own, which `makeRoom` keeps. */
@@ -457,7 +476,12 @@ export class TileImageCache {
    * dropping it would show the page's background there meanwhile, a flicker where a large layer
    * changes, such as a spec whose text starts or stops being edited.
    */
-  invalidateBounds(pageId: string, bounds: TileWorldBounds, contentGeneration: number): number {
+  invalidateBounds(
+    pageId: string,
+    bounds: TileWorldBounds,
+    contentGeneration: number,
+    reason: InvalidationReason = 'change'
+  ): number {
     if (this.changesShown) {
       this.changesShown = false
       this.releaseHeld()
@@ -478,19 +502,12 @@ export class TileImageCache {
     let invalidated = 0
     for (const entry of this.entries.values()) {
       if (entry.key.pageId !== pageId) continue
-      const size = tileWorldSize(entry.key.level)
-      const minX = entry.key.x * size
-      const minY = entry.key.y * size
-      if (
-        minX >= bounds.maxX ||
-        minY >= bounds.maxY ||
-        minX + size <= bounds.minX ||
-        minY + size <= bounds.minY
-      ) {
+      if (!tileTouches(entry.key, bounds)) {
         if (!entry.outdated) entry.contentGeneration = contentGeneration
         continue
       }
       entry.contentGeneration = contentGeneration - 1
+      entry.refining = reason === 'refinement' && (!entry.outdated || entry.refining === true)
       entry.outdated = true
       invalidated++
     }

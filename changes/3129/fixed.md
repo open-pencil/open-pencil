@@ -1,0 +1,1 @@
+- An edit made just as a file changed by another program is reloaded stays unsaved, so closing the document asks about it instead of losing it.

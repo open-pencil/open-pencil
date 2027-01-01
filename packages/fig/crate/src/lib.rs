@@ -20,6 +20,8 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod blobs;
+pub mod constraints;
 pub mod container;
 pub mod expand;
 pub mod index;
@@ -32,6 +34,7 @@ pub mod properties;
 #[cfg(all(target_arch = "wasm32", feature = "exports"))]
 mod wasm;
 
+pub use blobs::Blobs;
 pub use container::{Canvas, Kind};
 pub use expand::Expansion;
 pub use index::Index;
@@ -92,7 +95,8 @@ impl std::error::Error for Error {}
 
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// An opened document: its schema, its message, and the index over the message.
+/// An opened document: its schema, its message, and the index over the message. The three belong
+/// together, and what the document works out from them once is kept, so none is to be replaced.
 pub struct Document {
     pub kind: Kind,
     pub version: u32,
@@ -101,6 +105,8 @@ pub struct Document {
     pub index: Index,
     /// Instances the document's component loop repair leaves out, found by the first expansion.
     left_out: OnceLock<index::GuidSet>,
+    /// The records published under library keys, found by the first read of layers' values.
+    assets: OnceLock<properties::Assets>,
 }
 
 impl Document {
@@ -121,6 +127,7 @@ impl Document {
             message: canvas.message,
             index,
             left_out: OnceLock::new(),
+            assets: OnceLock::new(),
         })
     }
 
@@ -150,6 +157,12 @@ impl Document {
         Some(Expansion::record(&self.index, self.left_out(), record))
     }
 
+    /// An expansion without layers, whose `Properties` read records on their own
+    /// (`Properties::prepared`).
+    pub fn expand_nothing(&self) -> Expansion<'_> {
+        Expansion::none(&self.index, self.left_out())
+    }
+
     /// A record whole, decoded from the message: every field the file gives it.
     pub fn record(&self, record: index::RecordId) -> Result<model::NodeChange> {
         let span = self.index.records[record].span;
@@ -162,13 +175,54 @@ impl Document {
         .map_err(|_| Error::Message)
     }
 
+    /// The byte blobs the document's records name by index, such as outlines.
+    pub fn blobs(&self) -> Result<Blobs<'_>> {
+        let definition = self
+            .schema
+            .definition("Message")
+            .ok_or(Error::Schema("Message"))?;
+        kiwi::from_message::<blobs::Message<'_>>(&self.schema, &self.message, 0, definition)
+            .map(Blobs::from)
+            .map_err(|_| Error::Message)
+    }
+
     /// The field values of an expanded page's occurrences.
     pub fn properties<'a>(&'a self, expansion: &'a Expansion<'a>) -> Result<Properties<'a>> {
         // Records are found by position, which only this document's expansions share.
         if !core::ptr::eq(expansion.index(), &raw const self.index) {
             return Err(Error::NoOccurrence);
         }
-        Properties::new(expansion, &self.index, &self.schema, &self.message)
+        Properties::new(
+            expansion,
+            &self.index,
+            &self.schema,
+            &self.message,
+            self.assets(),
+        )
+    }
+
+    fn assets(&self) -> &properties::Assets {
+        self.assets
+            .get_or_init(|| properties::Assets::new(&self.index, &self.message))
+    }
+
+    /// The record an asset reference names by library key: its exact version, else the one
+    /// without a version, else the only version. Of records sharing one, the first.
+    pub fn published(&self, asset: &model::AssetRef) -> Option<index::RecordId> {
+        self.assets().resolve(asset)
+    }
+
+    /// The GUID of the record a reference names: its own, else that of the record it names by
+    /// library key.
+    pub fn referenced(
+        &self,
+        guid: Option<&model::GUID>,
+        asset: Option<&model::AssetRef>,
+    ) -> Option<model::GUID> {
+        guid.cloned().or_else(|| {
+            let record = self.published(asset?)?;
+            Some(model::GUID::unpacked(self.index.records[record].guid))
+        })
     }
 }
 
@@ -176,7 +230,10 @@ impl Document {
 mod tests {
     use super::*;
 
-    const FILE: &[u8] = include_bytes!("../../../../tests/fixtures/circle-text.fig");
+    const FILE: &[u8] = include_bytes!(concat!(
+        env!("WORKSPACE_DIR"),
+        "/tests/fixtures/circle-text.fig"
+    ));
 
     #[test]
     fn refuses_occurrences_it_does_not_have() {
@@ -199,6 +256,142 @@ mod tests {
             values.entry(expand::Source::Derived(u32::MAX)).err(),
             Some(Error::NoOccurrence)
         );
+    }
+
+    fn varuint(out: &mut Vec<u8>, mut value: u32) {
+        loop {
+            let byte = (value & 0x7f) as u8;
+            value >>= 7;
+            if value == 0 {
+                out.push(byte);
+                return;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+
+    /// A record of a test document, by its local ID: its parent, its type, and the component an
+    /// instance places.
+    struct Record {
+        local: u32,
+        parent: Option<u32>,
+        ty: &'static str,
+        component: Option<u32>,
+    }
+
+    /// A document of the given records, written with the fixture's schema; record 1 is its page.
+    fn document(records: &[Record]) -> Document {
+        let canvas = container::read_canvas(FILE).unwrap();
+        let schema = Schema::parse(&canvas.schema).unwrap();
+        let id = |definition: &str, name: &str| {
+            let definition = schema.definition(definition).unwrap();
+            schema.definitions[definition].fields[schema.field(Some(definition), name).unwrap()].id
+        };
+        let node_type = schema.definition("NodeType");
+        let guid = |out: &mut Vec<u8>, local: u32| {
+            out.push(1);
+            varuint(out, local);
+        };
+        let mut message = Vec::new();
+        varuint(&mut message, id("Message", "nodeChanges"));
+        varuint(&mut message, u32::try_from(records.len()).unwrap());
+        for record in records {
+            varuint(&mut message, id("NodeChange", "guid"));
+            guid(&mut message, record.local);
+            if let Some(parent) = record.parent {
+                varuint(&mut message, id("NodeChange", "parentIndex"));
+                guid(&mut message, parent);
+                message.extend(b"!\0");
+            }
+            varuint(&mut message, id("NodeChange", "type"));
+            varuint(
+                &mut message,
+                schema.enum_value(node_type, record.ty).unwrap(),
+            );
+            if let Some(component) = record.component {
+                varuint(&mut message, id("NodeChange", "symbolData"));
+                varuint(&mut message, id("SymbolData", "symbolID"));
+                guid(&mut message, component);
+                message.push(0);
+            }
+            message.push(0);
+        }
+        message.push(0);
+        Document::from_canvas(Canvas { message, ..canvas }).unwrap()
+    }
+
+    const PAGE: Record = Record {
+        local: 1,
+        parent: None,
+        ty: "CANVAS",
+        component: None,
+    };
+
+    /// A page holding a chain of `depth` frames, each the parent of the next.
+    fn nested_frames(depth: u32) -> Document {
+        let frames = (2..=depth + 1).map(|local| Record {
+            local,
+            parent: Some(local - 1),
+            ty: "FRAME",
+            component: None,
+        });
+        document(&std::iter::once(PAGE).chain(frames).collect::<Vec<_>>())
+    }
+
+    /// A page holding `count` components, each holding an instance of the next and the last one
+    /// an instance of the first, so the chain closes into a loop.
+    fn component_chain(count: u32) -> Document {
+        let component = |at: u32| 2 * (at % count) + 2;
+        let records = (0..count).flat_map(|at| {
+            [
+                Record {
+                    local: component(at),
+                    parent: Some(1),
+                    ty: "SYMBOL",
+                    component: None,
+                },
+                Record {
+                    local: component(at) + 1,
+                    parent: Some(component(at)),
+                    ty: "INSTANCE",
+                    component: Some(component(at + 1)),
+                },
+            ]
+        });
+        document(&std::iter::once(PAGE).chain(records).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn expands_layers_nested_to_the_depth_limit() {
+        let document = nested_frames(expand::MAX_DEPTH);
+        let expansion = document.expand_page(0).unwrap();
+        assert_eq!(expansion.unresolved.too_deep, 0);
+        assert_eq!(expansion.occurrences.len(), expand::MAX_DEPTH as usize + 1);
+    }
+
+    #[test]
+    fn leaves_out_layers_nested_past_the_depth_limit() {
+        let document = nested_frames(expand::MAX_DEPTH + 1);
+        assert_eq!(document.expand_page(0).unwrap().unresolved.too_deep, 1);
+        // Deep enough to exhaust the stack one call per level.
+        let document = nested_frames(20_000);
+        let expansion = document.expand_page(0).unwrap();
+        assert_eq!(expansion.unresolved.too_deep, 1);
+        assert_eq!(expansion.occurrences.len(), expand::MAX_DEPTH as usize + 1);
+        assert!(document.properties(&expansion).is_ok());
+    }
+
+    #[test]
+    fn leaves_out_components_nested_past_the_depth_limit() {
+        // A short chain closes into a loop the repair breaks.
+        let document = component_chain(3);
+        assert_eq!(document.left_out().len(), 1);
+        assert_eq!(document.expand_page(0).unwrap().unresolved.too_deep, 0);
+        // A long one nests each component's instance past the limit before it closes.
+        let document = component_chain(2_000);
+        let expansion = document.expand_page(0).unwrap();
+        assert!(expansion.unresolved.too_deep > 0);
+        assert!(document.properties(&expansion).is_ok());
     }
 
     #[test]

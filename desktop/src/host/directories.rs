@@ -280,13 +280,18 @@ mod tests {
         }
     }
 
+    /// A folder at `base`, and one inside it.
+    fn work_folders(base: &Path) -> (PathBuf, PathBuf) {
+        let folder = base.canonicalize().unwrap().join("work");
+        let nested = folder.join("private");
+        fs::create_dir_all(&nested).unwrap();
+        (folder, nested)
+    }
+
     #[test]
     fn approves_only_document_tools_in_exclusively_trusted_roots() {
         let temp = tempfile::tempdir().unwrap();
-        let base = temp.path().canonicalize().unwrap();
-        let folder = base.join("work");
-        let nested = folder.join("private");
-        fs::create_dir_all(&nested).unwrap();
+        let (folder, nested) = work_folders(temp.path());
         let file = folder.join("open.fig");
         fs::write(&file, b"design").unwrap();
         let mut roots = [directory(&folder, true), directory(&nested, false)];
@@ -326,7 +331,7 @@ mod tests {
             Consent::Ask
         );
         for path in [
-            base.join("work-extra/new.fig"),
+            folder.with_file_name("work-extra").join("new.fig"),
             folder.join("../outside.fig"),
             folder.clone(),
         ] {
@@ -356,10 +361,7 @@ mod tests {
     #[test]
     fn approves_an_export_only_into_a_file_of_the_format_it_writes() {
         let temp = tempfile::tempdir().unwrap();
-        let base = temp.path().canonicalize().unwrap();
-        let folder = base.join("work");
-        let nested = folder.join("private");
-        fs::create_dir_all(&nested).unwrap();
+        let (folder, nested) = work_folders(temp.path());
         let roots = [directory(&folder, true), directory(&nested, false)];
         let png = Some("image/png");
         let at = |path: &str| folder.join(path);
@@ -405,7 +407,7 @@ mod tests {
             Consent::Ask
         );
         assert_eq!(
-            consent(&roots, png, "export_image", &base.join("a.png")),
+            consent(&roots, png, "export_image", &folder.with_file_name("a.png")),
             Consent::Ask
         );
         assert_eq!(

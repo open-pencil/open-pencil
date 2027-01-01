@@ -2,10 +2,13 @@ import { isEqual } from 'es-toolkit'
 import * as v from 'valibot'
 import { computed, ref, toRaw, watch } from 'vue'
 
+import { isLoopbackHostname } from '@open-pencil/std/hosts'
+
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import { credentialRef } from '@/app/settings/credentials/reference'
 import type { CredentialRef, CredentialStatus } from '@/app/settings/credentials/types'
 
+import { mcpOAuthCredentialRef } from './oauth/grant'
 import { readMCPConnectionSettingsStorage, writeMCPConnectionSettingsStorage } from './storage'
 import type {
   MCPAuthentication,
@@ -19,17 +22,26 @@ export const MCP_CONNECTION_NAME_MAX_LENGTH = 80
 const MAX_URL_LENGTH = 2048
 const MCP_CONNECTION_ID_PATTERN = /^mcp-[a-z0-9._-]{1,60}$/
 
-const bearerSchema = v.object({
-  type: v.literal('bearer'),
+const authenticationSchema = v.object({
+  type: v.picklist(['bearer', 'oauth']),
   credentialRef: v.object({ integrationId: v.string(), profileId: v.string(), field: v.string() })
 })
 
-/** A stored bearer token counts only when it points at this connection's own credential. */
+/** The credential each kind of authentication keeps for a connection. */
+function authenticationCredentialRef(
+  type: Exclude<MCPAuthentication['type'], 'none'>,
+  id: MCPConnectionID
+): CredentialRef {
+  return type === 'bearer' ? mcpConnectionCredentialRef(id) : mcpOAuthCredentialRef(id)
+}
+
+/** Stored authentication counts only when it points at this connection's own credential. */
 function parseAuthentication(value: unknown, id: MCPConnectionID): MCPAuthentication {
-  const bearer = v.safeParse(bearerSchema, value)
-  const expected = mcpConnectionCredentialRef(id)
-  return bearer.success && isEqual(bearer.output.credentialRef, expected)
-    ? { type: 'bearer', credentialRef: expected }
+  const parsed = v.safeParse(authenticationSchema, value)
+  if (!parsed.success) return { type: 'none' }
+  const expected = authenticationCredentialRef(parsed.output.type, id)
+  return isEqual(parsed.output.credentialRef, expected)
+    ? { type: parsed.output.type, credentialRef: expected }
     : { type: 'none' }
 }
 
@@ -99,12 +111,22 @@ export function validateMCPConnectionURL(value: string): URL {
     throw new Error('Enter a valid MCP server URL')
   }
   if (url.username || url.password) throw new Error('MCP server URLs cannot contain credentials')
-  const loopback =
-    url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && isLoopbackHostname(url.hostname))
+  ) {
     throw new Error('MCP servers must use HTTPS, except on loopback addresses')
   }
   return url
+}
+
+/** Whether `draft`, as typed in an editor, names the `saved` URL as the store writes URLs. */
+export function sameMCPConnectionURL(draft: string, saved: string): boolean {
+  try {
+    return validateMCPConnectionURL(draft.trim()).toString() === saved
+  } catch {
+    return false
+  }
 }
 
 export const mcpConnectionSettings = ref<MCPConnectionSettings>(
@@ -149,9 +171,12 @@ export function saveMCPConnectionDraft(draft: MCPConnectionDraft): MCPConnection
   }
   const id = draft.id ?? (`mcp-${crypto.randomUUID()}` as MCPConnectionID)
   const authentication: MCPAuthentication =
-    draft.authenticationType === 'bearer'
-      ? { type: 'bearer', credentialRef: mcpConnectionCredentialRef(id) }
-      : { type: 'none' }
+    draft.authenticationType === 'none'
+      ? { type: 'none' }
+      : {
+          type: draft.authenticationType,
+          credentialRef: authenticationCredentialRef(draft.authenticationType, id)
+        }
   const connection: MCPConnection = {
     id,
     name,
@@ -177,8 +202,21 @@ export function mcpConnectionCredentialStatus(id: MCPConnectionID): Promise<Cred
   return appCredentialServices.manager.status(mcpConnectionCredentialRef(id))
 }
 
+/** Keeps a connection's OAuth sign-in, or removes it when `grant` is null. */
+export function setMCPConnectionGrant(id: MCPConnectionID, grant: string | null): Promise<void> {
+  const reference = mcpOAuthCredentialRef(id)
+  return grant
+    ? appCredentialServices.manager.set(reference, grant)
+    : appCredentialServices.manager.clear(reference)
+}
+
+export function mcpConnectionGrantStatus(id: MCPConnectionID): Promise<CredentialStatus> {
+  return appCredentialServices.manager.status(mcpOAuthCredentialRef(id))
+}
+
 export async function removeMCPConnection(id: MCPConnectionID): Promise<void> {
   await appCredentialServices.manager.clear(mcpConnectionCredentialRef(id))
+  await appCredentialServices.manager.clear(mcpOAuthCredentialRef(id))
   mcpConnectionSettings.value.connections = mcpConnectionSettings.value.connections.filter(
     (connection) => connection.id !== id
   )

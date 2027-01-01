@@ -142,6 +142,7 @@
   "conflictYourCopyName": "{name}（あなたのコピー）",
   "conflictYouOnThisDevice": "このデバイスのあなた",
   "conflictResolveFailed": "競合を解決できませんでした。変更はこのデバイスに残っています。",
+  "conflictCopyKept": "あなたのバージョンのコピーを「{name}」として保存しました。",
   "statusViewOnlyDetail": "閲覧や他の人のフォローはできますが、変更は誰にも届きません。",
   "statusStorageFull": "ストレージが満杯です",
   "statusStorageFullDetail": "このファイルの所有者はストレージをすべて使い切っているため、空きができるかプランが拡張されるまで閲覧のみになります。開く、ダウンロード、削除は引き続き行えます。",
@@ -204,6 +205,7 @@
   "settingsShowOnHome": "ホームに表示",
   "settingsDisconnectServer": "サーバーとの接続を解除",
   "settingsSignOutFailed": "サインアウトできませんでした。接続を確認して、もう一度お試しください。",
+  "settingsDisconnectSessionLeft": "サーバーとの接続は解除されましたが、サインアウトできませんでした。サーバー上のセッションはまだ有効な可能性があります。",
   "settingsDisconnectHeading": "{host} との接続を解除しますか？",
   "settingsDisconnectDescription": "サインアウトされ、このデバイスのホームからワークスペースが消えます。ドキュメントはサーバーに残り、いつでも再接続できます。",
   "settingsDisconnectUnsavedDescription": {

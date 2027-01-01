@@ -1,0 +1,1 @@
+- Saving a file that another program changed on disk asks whether to replace it, reload it, or cancel, instead of overwriting it; a save by an agent is refused. The app also notices a change made right after its own save.

@@ -1,3 +1,5 @@
+import { hasErrorCode } from '@open-pencil/std/errors'
+
 import { runSecretScan, type ScanCommand, type ScanOutcome } from './scan'
 
 function spawn({ command, args }: ScanCommand): ScanOutcome | null {
@@ -6,7 +8,7 @@ function spawn({ command, args }: ScanCommand): ScanOutcome | null {
     // A scan a signal ended has no exit code, and fails.
     return { exitCode: proc.exitCode ?? 1, success: proc.success }
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null
+    if (hasErrorCode(error, 'ENOENT')) return null
     throw error
   }
 }

@@ -70,18 +70,16 @@ export async function coverFromShownTiles(
   pageId: string,
   wait: CoverWait = waitStep
 ): Promise<Uint8Array | null> {
-  for (let step = 0; step < SHOWN_TILES_WAIT_STEPS; step++) {
+  for (let waited = 0; ; waited++) {
     if (!shownPageMayCoverSavedFile(document, renderer, pageId)) {
       return null
     }
-    const covered = document.canvasRenderers.some((canvas) => canvas.tiledSceneCovered)
-    const cover = covered ? homeCardCoverFromTiles(document) : null
-    if (cover) {
+    const cover = homeCardCoverFromTiles(document)
+    if (cover || waited === SHOWN_TILES_WAIT_STEPS) {
       return cover
     }
     await wait()
   }
-  return null
 }
 
 async function cacheOpenedFigCover(

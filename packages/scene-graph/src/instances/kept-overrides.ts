@@ -11,13 +11,16 @@ import { scaleVariableBindingUnits } from '../variables/units'
 import { instanceLayerSource } from './addressing'
 import { propertyDrivenFields } from './assignments'
 import { copyPath } from './build'
+import { shownInteractions } from './interactions'
 import { overridePathKey } from './layer-ids'
 import { instanceMainComponent } from './main-component'
+import { showNoComponent } from './missing-component'
 import {
   bindingOverrideField,
   claimsEveryBinding,
   instanceOverridesAt,
-  overriddenAssignmentId
+  overriddenAssignmentId,
+  swappedInMissingComponent
 } from './overrides'
 import {
   appliedOverrideValue,
@@ -40,7 +43,8 @@ export interface OverrideScope {
 
 /**
  * What the owner records for a layer: each field with the value it holds, as overrides hold
- * them, without the swap, which the new copy gets by being switched again.
+ * them, without a swap to a component the document has, which the new copy gets by being switched
+ * again.
  */
 interface KeptOverrides {
   fields: Map<string, unknown>
@@ -131,8 +135,9 @@ function keptFields(
 ): KeptOverrides | undefined {
   const kept = new Map<string, unknown>()
   for (const [field, value] of fields) {
-    if (field !== SWAP_FIELD)
+    if (field !== SWAP_FIELD || swappedInMissingComponent(value)) {
       kept.set(field, value === undefined ? layerOverrideValue(node, field) : value)
+    }
   }
   const swappedTo = fields.has(SWAP_FIELD) ? swappedComponent(graph, node, fields) : undefined
   if (kept.size === 0 && !swappedTo) return undefined
@@ -194,7 +199,9 @@ export function keepOverrides(scope: OverrideScope, copy: SceneNode): void {
  */
 function switchAsKept(scope: OverrideScope, copy: SceneNode, kept: KeptOverrides) {
   const { swappedTo } = kept
-  if (
+  if (copy.componentId !== null && swappedInMissingComponent(kept.fields.get(SWAP_FIELD))) {
+    showNoComponent(scope.graph, copy)
+  } else if (
     swappedTo &&
     copy.type === 'INSTANCE' &&
     scope.graph.getNode(swappedTo) &&
@@ -240,6 +247,8 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
   )
   const modes = recordedModeChanges(fields, changes.variableModes ?? node.variableModes)
   if (modes) changes.variableModes = modes
+  if (source)
+    changes.interactions = shownInteractions(scope.graph, source, node.componentId, fields)
   // A layer a switch brings back shows the size it was given, which sync and new copies leave to
   // layout, unless a variable it binds gives it one.
   for (const field of SIZE_FIELDS) {

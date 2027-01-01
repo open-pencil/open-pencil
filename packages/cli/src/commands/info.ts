@@ -7,7 +7,7 @@ import { bold, fmtHistogram, fmtSummary, kv } from '#cli/format'
 import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
-  meta: { description: 'Show document info (pages, node counts, fonts)' },
+  meta: { name: 'info', description: 'Show document info (pages, node counts, fonts)' },
   args: documentArgs,
   async run({ args }) {
     const data = await loadToolResult<DocumentInfoResult>(

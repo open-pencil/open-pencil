@@ -70,10 +70,30 @@ export function instanceBindings(
   return result
 }
 
-export function componentBindings(source: NodeChange): PropertyBinding[] {
+export type ComponentReading = 'main' | 'instance'
+
+/**
+ * Figma keeps a component's layers at the defaults of its own properties. A variant's layers can
+ * differ from the set's, whose text and visibility only its instances then show; an instance
+ * keeps its variant's swapped icon with the overrides in it (desktop 126).
+ */
+function readsDefault(
+  { parentPropDefId, initialValue }: ComponentPropDef,
+  reading: ComponentReading
+): boolean {
+  if (!parentPropDefId || initialValue?.slotContentIdValue) {
+    return true
+  }
+  return reading === 'instance' && !initialValue?.guidValue
+}
+
+export function componentBindings(
+  source: NodeChange,
+  reading: ComponentReading
+): PropertyBinding[] {
   const definitions = source.componentPropDefs as ComponentPropDef[] | undefined
   return (definitions ?? []).flatMap((definition) =>
-    definition.id && definition.initialValue
+    definition.id && definition.initialValue && readsDefault(definition, reading)
       ? [
           {
             id: definition.id,

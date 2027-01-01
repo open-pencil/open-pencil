@@ -12,6 +12,7 @@ import {
   type KiwiNodeChange,
   type SceneNodeToKiwiContext
 } from './context'
+import { atLayerScale } from './missing-component'
 
 /**
  * How a field a layer's file saved combines with the one the layer writes from its own state.
@@ -72,6 +73,9 @@ const replayPropertyDefinitions: SavedFieldReplay = (context, node, fields, loca
   )
 }
 
+const replayMissingComponent: SavedFieldReplay = (_context, node, { symbolData }) =>
+  symbolData && atLayerScale(node, symbolData)
+
 /**
  * The dash a record writes: a layer's strokes draw with their own pattern, as they do with their
  * weight and alignment, and a layer without strokes keeps its pattern for the next stroke.
@@ -91,6 +95,8 @@ const SAVED_FIELD_RULES: Readonly<Record<string, SavedFieldRule>> = {
   // differ from the saved ones for library variables; the saved maps are merged into them.
   variableConsumptionMap: LAYER,
   parameterConsumptionMap: LAYER,
+  // Written interaction by interaction over the saved ones.
+  prototypeInteractions: LAYER,
 
   fillPaints: { rule: 'saved', imported: true, replay: replayPaints('fillPaints') },
   strokePaints: { rule: 'saved', imported: true, replay: replayPaints('strokePaints') },
@@ -110,6 +116,7 @@ const SAVED_FIELD_RULES: Readonly<Record<string, SavedFieldRule>> = {
   componentPropDefs: { rule: 'saved', replay: replayPropertyDefinitions },
   componentPropRefs: SAVED,
   componentPropAssignments: SAVED,
+  symbolData: { rule: 'saved', replay: replayMissingComponent },
   variantPropSpecs: SAVED,
   stateGroupPropertyValueOrders: SAVED,
   // FigJam text draws Noto emoji; a file's own set is written again.

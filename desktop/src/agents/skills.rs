@@ -55,7 +55,7 @@ pub struct SkillFolder {
 
 /// A folder agents install skills into: `skills` inside `.agents` or `.claude`.
 fn is_skills_root(root: &Path) -> bool {
-    let mut names = root.components().rev().map(std::path::Component::as_os_str);
+    let mut names = root.components().rev().map(Component::as_os_str);
     names.next().is_some_and(|name| name == "skills")
         && names
             .next()
@@ -97,7 +97,7 @@ fn list_files(skill: &Path, dir: &Path, prefix: &str, depth: usize, files: &mut 
         return;
     };
     let mut entries: Vec<_> = entries.flatten().collect();
-    entries.sort_by_key(std::fs::DirEntry::file_name);
+    entries.sort_by_key(fs::DirEntry::file_name);
     for entry in entries {
         if files.len() >= MAX_LISTED_FILES {
             return;

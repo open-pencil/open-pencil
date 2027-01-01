@@ -9,6 +9,7 @@ import {
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 
 /** Writes `nodes` into a room and returns a peer's copy of it. */
 function share(room: Y.Doc, nodes: readonly SceneNode[]): Y.Doc {
@@ -97,6 +98,30 @@ describe('node codec', () => {
     const ynode = peerLayer(peer, 'rect:1')
     expect(ynode.has('opacity')).toBe(false)
     expect(decodeNodeFromYjs(ynode).opacity).toBe(1)
+  })
+
+  test('reads underline lengths a room saved as plain numbers in pixels', () => {
+    const ynode = new Y.Map<unknown>()
+    new Y.Doc().getMap<Y.Map<unknown>>('nodes').set('text:1', ynode)
+    ynode.set('type', 'TEXT')
+    ynode.set('textDecorationThickness', 2)
+    ynode.set('textUnderlineOffset', percentLength(25))
+    ynode.set('styleRuns', [
+      { start: 0, length: 2, style: { textDecorationThickness: 0, textUnderlineOffset: -3 } },
+      { start: 2, length: 2, style: { textDecorationThickness: null, fontSize: 20 } }
+    ])
+
+    const decoded = decodeNodeFromYjs(ynode)
+    expect(decoded.textDecorationThickness).toEqual(pixelLength(2))
+    expect(decoded.textUnderlineOffset).toEqual(percentLength(25))
+    expect(decoded.styleRuns).toEqual([
+      {
+        start: 0,
+        length: 2,
+        style: { textDecorationThickness: pixelLength(0), textUnderlineOffset: pixelLength(-3) }
+      },
+      { start: 2, length: 2, style: { textDecorationThickness: null, fontSize: 20 } }
+    ])
   })
 
   test('keeps each glyph outline once, however many glyphs draw it', () => {
@@ -190,6 +215,21 @@ describe('instance overrides in a room', () => {
     if (!instanceOverrides) throw new Error('Expected overrides')
     expect([...instanceOverrides.layers.keys()]).toEqual([layer])
     expect(getInstanceOverride(instanceOverrides, [layer], 'opacity')).toBe(0.5)
+  })
+
+  test('read underline lengths saved as plain numbers in pixels', () => {
+    const styleRuns = [{ start: 0, length: 2, style: { textUnderlineOffset: 4 } }]
+    const saved = instanceWith({ '1:2': { textDecorationThickness: 2, styleRuns } })
+    const peer = share(new Y.Doc(), [saved])
+
+    const { instanceOverrides } = decodeNodeFromYjs(peerLayer(peer, 'inst:1'))
+    if (!instanceOverrides) throw new Error('Expected overrides')
+    expect(getInstanceOverride(instanceOverrides, ['1:2'], 'textDecorationThickness')).toEqual(
+      pixelLength(2)
+    )
+    expect(getInstanceOverride(instanceOverrides, ['1:2'], 'styleRuns')).toEqual([
+      { start: 0, length: 2, style: { textUnderlineOffset: pixelLength(4) } }
+    ])
   })
 
   test('read a room that holds an instance’s overrides as one value', () => {
