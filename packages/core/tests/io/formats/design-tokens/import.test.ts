@@ -140,6 +140,35 @@ describe('reading token files', () => {
     expect(bundle.collections[1].modes.map((mode) => mode.name)).toEqual(['Light', 'Dark'])
   })
 
+  test('a standalone $themes.json resolves sets relative to its folder', () => {
+    const bundle = readDesignTokens(
+      files({
+        'brand/$themes.json': [
+          { name: 'Light', group: 'Theme', selectedTokenSets: { day: 'enabled' } },
+          { name: 'Dark', group: 'Theme', selectedTokenSets: { night: 'enabled' } }
+        ],
+        'brand/day.json': { bg: { $type: 'color', $value: '#ffffff' } },
+        'brand/night.json': { bg: { $type: 'color', $value: '#000000' } }
+      })
+    )
+
+    expect(bundle.issues).toEqual([])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Theme'])
+    expect(bundle.collections[0].modes.map((mode) => [mode.name, mode.tokens[0].value])).toEqual([
+      ['Light', '#ffffff'],
+      ['Dark', '#000000']
+    ])
+  })
+
+  test('reports an invalid standalone theme without losing other token files', () => {
+    const bundle = readDesignTokens(
+      files({ '$themes.json': [42], 'ok.json': { gap: { $type: 'number', $value: 4 } } })
+    )
+
+    expect(bundle.issues).toEqual([{ kind: 'invalid-file', file: '$themes.json' }])
+    expect(bundle.collections).toHaveLength(1)
+  })
+
   test('a file that is not JSON is reported and the rest still read', () => {
     const bundle = readDesignTokens(
       files({ 'broken.json': '{', 'ok.tokens.json': { gap: { $type: 'number', $value: 4 } } })

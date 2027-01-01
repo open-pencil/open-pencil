@@ -92,6 +92,12 @@ const themesSchema = v.array(
     selectedTokenSets: v.optional(v.record(v.string(), v.string()), {})
   })
 )
+const themesFileSchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  themesSchema,
+  v.transform(($themes) => ({ $themes }))
+)
 const modeExtensionSchema = v.object({
   collection: v.optional(v.string()),
   mode: v.optional(v.string()),
@@ -355,8 +361,10 @@ export function readDesignTokens(
 ): DesignTokenBundle {
   const reader: Reader = { documents: new Map(), used: new Set(), issues: [] }
   for (const file of files) {
-    const result = v.safeParse(documentSchema, file.text)
-    if (result.success) reader.documents.set(pickedPath(file.path), result.output)
+    const path = pickedPath(file.path)
+    const schema = baseName(path) === '$themes' ? themesFileSchema : documentSchema
+    const result = v.safeParse(schema, file.text)
+    if (result.success) reader.documents.set(path, result.output)
     else reader.issues.push({ kind: 'invalid-file', file: file.path })
   }
   // Documents already read, such as a DESIGN.md's tokens, join the files.
@@ -368,7 +376,7 @@ export function readDesignTokens(
     appendAll(collections, readResolver(reader, path, parsed))
   }
   for (const [path, parsed] of reader.documents) {
-    const themes = v.safeParse(themesSchema, baseName(path) === '$themes' ? parsed : parsed.$themes)
+    const themes = v.safeParse(themesSchema, parsed.$themes)
     if (reader.used.has(path) || !themes.success) continue
     reader.used.add(path)
     const inline = baseName(path) !== '$themes'
