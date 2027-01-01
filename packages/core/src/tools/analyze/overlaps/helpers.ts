@@ -220,7 +220,7 @@ const EMPTY_BOUNDS: VisualBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 }
 
 /**
  * Map a node's 4 local corners through the world matrix to canvas space.
- * Unlike `getAbsolutePosition` + `rotatedBBox` (which only applies the node's
+ * Unlike rotating a box at `getAbsolutePosition` (which only applies the node's
  * own rotation), this correctly accounts for all ancestor transforms
  * including nested rotations.
  */

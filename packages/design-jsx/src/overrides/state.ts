@@ -1,23 +1,15 @@
 import { CONSTRAINT, MASK_TYPE } from '#design-jsx/enums'
 
 import type { ConstraintType, SceneNode } from '@open-pencil/scene-graph'
+import { isRecord } from '@open-pencil/std/records'
 
 function constraintValue(value: unknown): ConstraintType | undefined {
   return CONSTRAINT.parse(value)
 }
 
 /** The `constraints` prop, shaped like Figma's `constraints` object. */
-interface ConstraintsValue {
-  horizontal?: unknown
-  vertical?: unknown
-}
-
-function isConstraintsValue(value: unknown): value is ConstraintsValue {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function applyConstraints(value: unknown, o: Partial<SceneNode>): void {
-  if (!isConstraintsValue(value)) return
+  if (!isRecord(value)) return
   const h = constraintValue(value.horizontal)
   const v = constraintValue(value.vertical)
   if (h) o.horizontalConstraint = h

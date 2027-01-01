@@ -1,14 +1,12 @@
-import { boxOf, settle } from '#guide-images/app'
+import { settle } from '#guide-images/app'
 import { CLOUD_ORIGIN, showServerAs } from '#guide-images/cloud'
-import { PANEL_RADIUS, picture, type Shot } from '#guide-images/shots/shared'
+import { PANEL_RADIUS, floatingPicture, type Shot } from '#guide-images/shots/shared'
 import type { Page } from '@playwright/test'
 
 /** A dialog without its own border, which the card draws. */
 export async function dialogPicture(page: Page, name: string | RegExp) {
   await showServerAs(page)
-  const box = await boxOf(page.getByRole('dialog', { name }))
-  const clip = { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 }
-  return picture(page, clip, PANEL_RADIUS)
+  return floatingPicture(page, page.getByRole('dialog', { name }), PANEL_RADIUS)
 }
 
 /** Opens Settings on its Cloud tab, from Home. */

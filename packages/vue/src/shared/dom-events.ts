@@ -6,10 +6,6 @@ export function inputChecked(e: Event): boolean {
   return e.target instanceof HTMLInputElement ? e.target.checked : false
 }
 
-export function inputNumberValue(e: Event): number {
-  return +inputValue(e)
-}
-
 export function blurTarget(e: Event) {
   if (e.target instanceof HTMLElement) e.target.blur()
 }
