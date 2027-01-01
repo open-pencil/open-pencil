@@ -125,7 +125,7 @@ export async function openRemoteFile(
     }
     case 'document':
       // Opened as a picked file is: its address is no file path a save could write back to.
-      await openFileInNewTab(new File([remote.bytes], remote.name))
+      await openFileInNewTab({ name: remote.name, bytes: remote.bytes })
       return
     case 'svg':
       await openImage(

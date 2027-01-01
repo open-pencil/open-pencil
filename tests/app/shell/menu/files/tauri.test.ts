@@ -50,7 +50,7 @@ describe('Tauri design files', () => {
     )
   })
 
-  test('reads a Tauri design file into a File object, with its time from before the read', async () => {
+  test('reads the bytes of a Tauri design file, with its time from before the read', async () => {
     const calls: string[] = []
     await mockTauriIPC((cmd, args) => {
       calls.push(cmd)
@@ -64,7 +64,7 @@ describe('Tauri design files', () => {
     expect(calls).toEqual(['plugin:fs|stat', 'plugin:fs|read_file'])
     expect(modified).toBe(1_700_000_000_000)
     expect(file.name).toBe('design.pen')
-    await expect(file.text()).resolves.toBe('{"a":1}')
+    expect(new TextDecoder().decode(file.bytes)).toBe('{"a":1}')
   })
 
   test('names a file read from a Windows path by its last segment', async () => {
