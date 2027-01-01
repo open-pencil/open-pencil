@@ -464,6 +464,18 @@ describe('SVG references', () => {
     Array.from({ length: LEVELS }, (_, index) => level(index)).join('')
   const shape = '<rect width="9" height="9" fill="white"/>'
 
+  test.each(['mask', 'clip-path'])('hides what a %s past the limit would cut', (property) => {
+    const uses = nested(
+      (index) => `<g id="n${index}">${index ? `<use href="#n${index - 1}"/>`.repeat(2) : shape}</g>`
+    )
+    const markup = svg(
+      `${uses}<mask id="mask">${shape}</mask><clipPath id="clip-path">${shape}</clipPath>`,
+      `<use href="#n${LEVELS - 1}"/><rect id="last" width="50" height="50" ${property}="url(#${property})"/>`
+    )
+    const last = expectDefined(prepareSVGImport(markup), 'import').paths.at(-1)?.elements.at(-1)
+    expect(last).toMatchObject({ name: 'last', visible: false })
+  })
+
   test.each([
     [
       'masks',

@@ -22,7 +22,7 @@ import {
   presentationFor,
   presentationVisible
 } from './svg/presentation'
-import { canReference, elementLayer, type Scope, type Traversal } from './svg/scope'
+import { elementLayer, isPastReferenceLimit, type Scope, type Traversal } from './svg/scope'
 import { SHAPE_NAMES, shapeToD } from './svg/shapes'
 import { textInfo } from './svg/text'
 import type {
@@ -189,7 +189,7 @@ function collectUsePaths(
     target ? symbolViewBox(element, target, traversal) : ''
   ]
   const transform = compact(placed).join(' ') || null
-  if (target && canReference(target, scope, traversal)) {
+  if (target && !scope.useStack.has(target) && !isPastReferenceLimit(traversal)) {
     collectPaths(
       target,
       { ...scope, transform, useStack: new Set([...scope.useStack, target]), referenced: true },
@@ -204,12 +204,13 @@ function collectClipPath(
   parentTransform: string | null,
   scope: Pick<Scope, 'useStack' | 'viewport'>,
   traversal: Traversal
-): SVGClipPathRegion | null {
+): SVGClipPathRegion | 'hides-all' | null {
   const [id] = parseCSSURLReferences(value ?? undefined)
   const target = id ? traversal.elementsById.get(id) : null
   if (!target || (target.localName || target.tagName) !== 'clipPath') return null
   // A clip that leads back to itself, through its shapes or a mask, clips nothing.
-  if (!canReference(target, scope, traversal)) return null
+  if (scope.useStack.has(target)) return null
+  if (isPastReferenceLimit(traversal)) return 'hides-all'
 
   const units =
     target.getAttribute('clipPathUnits') === 'objectBoundingBox'
@@ -248,7 +249,7 @@ function collectClipPath(
 /**
  * The `<mask>` an element refers to, its content placed under `transform`, the element's own user
  * space; null when it names none, or one that leads back to itself, and `hides-all` for one whose
- * region has no size. The content is read as artwork of its own, with the gradients, groups,
+ * region has no size, or that is past the document's limit of references. The content is read as artwork of its own, with the gradients, groups,
  * clips, and masks it draws with.
  */
 function collectMask(
@@ -258,7 +259,8 @@ function collectMask(
   traversal: Traversal
 ): SVGMaskInfo | 'hides-all' | null {
   const target = maskReference(element, traversal)
-  if (!target || !canReference(target, scope, traversal)) return null
+  if (!target || scope.useStack.has(target)) return null
+  if (isPastReferenceLimit(traversal)) return 'hides-all'
   const region = maskRegion(target, transform, scope.viewport)
   if (region === 'empty') return 'hides-all'
   const contentUnits =
@@ -325,7 +327,7 @@ function elementPlacement(
  * it, its `clip-path`'s, and a nested `<svg>`'s viewport, inside its `clip-path` when it has one.
  * `clip` is the index of the element's own and `innerClip` the viewport's under it; the array is
  * the inherited one where nothing is added, which clip geometry is cached by. `hidden` is set when
- * the mask lets nothing of the element show.
+ * the mask or clip lets nothing of the element show.
  */
 function elementClipping(
   element: Element,
@@ -348,24 +350,25 @@ function elementClipping(
   const nested = isNestedSVG(element, traversal)
   const own = nested ? combinedTransform(inherited.transform, element) : transform
   const clipSpace = compact([own, useOffset(element, inherited.viewport)]).join(' ') || null
-  const clipPath = collectClipPath(
+  const ownClip = collectClipPath(
     element.getAttribute('clip-path'),
     clipSpace,
     inherited,
     traversal
   )
+  const clipPath = ownClip === 'hides-all' ? null : ownClip
   const outerClip = clipPath ?? viewportClip ?? null
   const innerClip = clipPath && viewportClip
   const clipPaths = outerClip
     ? compact([...inherited.clipPaths, outerClip, innerClip])
     : inherited.clipPaths
   const mask = collectMask(element, clipSpace, inherited, traversal)
-  const hidden = mask === 'hides-all'
+  const hidden = mask === 'hides-all' || ownClip === 'hides-all'
   return {
     clipPaths,
     clip: outerClip ? inherited.clipPaths.length : null,
     innerClip,
-    mask: hidden ? null : mask,
+    mask: mask === 'hides-all' ? null : mask,
     hidden
   }
 }

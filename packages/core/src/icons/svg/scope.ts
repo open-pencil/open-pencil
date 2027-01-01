@@ -48,13 +48,9 @@ export interface Scope {
   viewport: Partial<Size>
 }
 
-/** Whether a reference to `target` draws: not from within itself, nor past the document's limit. */
-export function canReference(
-  target: Element,
-  { useStack }: Pick<Scope, 'useStack'>,
-  { referenced }: Traversal
-): boolean {
-  return !useStack.has(target) && referenced.count < MAX_REFERENCED_ELEMENTS
+/** Whether the document has drawn as much through references as it may. */
+export function isPastReferenceLimit({ referenced }: Traversal): boolean {
+  return referenced.count >= MAX_REFERENCED_ELEMENTS
 }
 
 export function elementLayer(
