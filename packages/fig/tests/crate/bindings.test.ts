@@ -92,6 +92,24 @@ test.each([
   await expectCrateBindsAsReader(scaledCards({ factor, instanceWritesEffects: true }))
 })
 
+// The reader rejects a file with such a scale, so the crate is compared with itself.
+test.each([0, -INSTANCE_SCALE, Number.NaN, Number.POSITIVE_INFINITY])(
+  'the scene graph crate reads an instance scale of %p as no scale',
+  async (uniformScaleFactor) => {
+    const bindingsAt = async (scale: number) => {
+      const records = scaledCards({ factor: 2, instanceWritesEffects: true }).map((record) =>
+        record.symbolData
+          ? { ...record, symbolData: { ...record.symbolData, uniformScaleFactor: scale } }
+          : record
+      )
+      return readBindingsWithCrate(new Uint8Array(await figArchiveOf(records)))
+    }
+    const unscaled = await bindingsAt(1)
+    expect(JSON.stringify(unscaled)).toContain('effects/0/radius')
+    expect(await bindingsAt(uniformScaleFactor)).toEqual(unscaled)
+  }
+)
+
 test('the scene graph crate counts a shader effect before a bound shadow, as the reader does', async () => {
   await expectCrateBindsAsReader(
     withShaderEffectFirst(scaledCards({ factor: 1, instanceWritesEffects: false }))

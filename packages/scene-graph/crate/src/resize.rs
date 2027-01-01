@@ -11,28 +11,17 @@ mod relative;
 
 use std::collections::HashMap;
 
+use kurbo::Size;
 use open_pencil_fig::Expansion;
-use open_pencil_fig::constraints::{Axis, constrained, keep_locked_ratio, resized_in_place};
+use open_pencil_fig::constraints::{
+    Axis, constrained, keep_locked_ratio, locked_ratio, resized_in_place,
+};
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::TextAutoResize;
+use typed_index_collections::TiSlice;
 
 use crate::bindings::{BoundSize, Kept, LayerValues, same_size};
 use crate::convert::{Constraint, Kind, Layer, LayoutMode, LayoutPositioning, Placement};
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Size {
-    width: f64,
-    height: f64,
-}
-
-impl From<&Placement> for Size {
-    fn from(placement: &Placement) -> Self {
-        Self {
-            width: placement.width,
-            height: placement.height,
-        }
-    }
-}
 
 /// A layer's box in its parent, and the axes a resize turned it over on.
 #[derive(Debug, Clone, Copy)]
@@ -52,10 +41,7 @@ impl From<&Placement> for Placed {
 
 impl Placed {
     fn size(&self) -> Size {
-        Size {
-            width: self.x.size,
-            height: self.y.size,
-        }
+        Size::new(self.x.size, self.y.size)
     }
 }
 
@@ -74,11 +60,11 @@ fn moves_layers(kind: Kind) -> bool {
 }
 
 /// The ratio of width to height a resize keeps. Text sized by its content does not follow it.
-fn locked_ratio(layer: &Layer) -> Option<f64> {
-    let target = layer.shape.target_aspect_ratio.as_ref()?;
+fn kept_ratio(layer: &Layer) -> Option<f64> {
     let by_content =
         layer.node_type == Kind::Text && layer.text.text_auto_resize != TextAutoResize::None;
-    (target.x > 0.0 && target.y > 0.0 && !by_content).then(|| target.x / target.y)
+    let target = layer.shape.target_aspect_ratio.as_ref()?;
+    locked_ratio(target).filter(|_| !by_content)
 }
 
 /// Where a layer's constraints put it once the frame it is in goes from `before` to `after`.
@@ -90,7 +76,7 @@ fn constrained_box(layer: &Layer, at: Placed, before: Size, after: Size) -> Plac
         constrained(at.y, before.height, after.height, Some(&vertical)),
         Some(&horizontal),
         Some(&vertical),
-        locked_ratio(layer),
+        kept_ratio(layer),
     );
     Placed { x, y }
 }
@@ -121,16 +107,16 @@ fn with_kept_sides(layer: &Layer, placed: Placed, kept: Kept) -> Placed {
     }
 }
 
-/// The layers of an expanded page, by occurrence.
+/// The layers of an expanded page.
 pub(crate) struct Page<'p> {
     pub(crate) expansion: &'p Expansion<'p>,
-    pub(crate) layers: &'p mut [Option<Layer>],
-    pub(crate) bound: &'p [LayerValues],
+    pub(crate) layers: &'p mut TiSlice<OccurrenceId, Option<Layer>>,
+    pub(crate) bound: &'p TiSlice<OccurrenceId, LayerValues>,
 }
 
 impl Page<'_> {
     fn layer(&self, at: OccurrenceId) -> Option<&Layer> {
-        self.layers[usize::from(at)].as_ref()
+        self.layers[at].as_ref()
     }
 
     fn children(&self, at: OccurrenceId) -> Vec<OccurrenceId> {
@@ -141,12 +127,12 @@ impl Page<'_> {
     /// Gives a layer the size a binding does, and moves the layers in it. A layer above it must
     /// have taken its own first.
     pub(crate) fn resize(&mut self, at: OccurrenceId, size: BoundSize) {
-        let Some(layer) = &mut self.layers[usize::from(at)] else {
+        let Some(layer) = &mut self.layers[at] else {
             return;
         };
-        let before = Size::from(&layer.placement);
+        let before = layer.placement.size();
         layer.bind_size(size);
-        let after = Size::from(&layer.placement);
+        let after = layer.placement.size();
         let moves = moves_layers(layer.node_type);
         if !moves || same_size(before.width, after.width) && same_size(before.height, after.height)
         {
@@ -180,14 +166,14 @@ impl Resize<'_, '_> {
 
     /// Gives a layer another place, and nothing it draws another size.
     fn put(&mut self, at: OccurrenceId, placement: Placement) {
-        if let Some(layer) = &mut self.page.layers[usize::from(at)] {
+        if let Some(layer) = &mut self.page.layers[at] {
             self.starts.entry(at).or_insert(layer.placement);
             layer.placement = placement;
         }
     }
 
     fn write(&mut self, at: OccurrenceId, placement: Placement) {
-        if let Some(layer) = &mut self.page.layers[usize::from(at)] {
+        if let Some(layer) = &mut self.page.layers[at] {
             self.starts.entry(at).or_insert(layer.placement);
             layer.take_box(placement);
         }
@@ -202,7 +188,7 @@ impl Resize<'_, '_> {
         let fitted = is_fitted(layer.node_type);
         let stacks = layer.layout.layout_mode != LayoutMode::None;
         for at in self.page.children(parent) {
-            if self.page.bound[usize::from(at)].kept.place {
+            if self.page.bound[at].kept.place {
                 continue;
             }
             let Some(child) = self.page.layer(at) else {
@@ -210,7 +196,7 @@ impl Resize<'_, '_> {
             };
             let start = child.placement;
             if stacks && child.layout.layout_positioning != LayoutPositioning::Absolute {
-                self.place_children(at, Size::from(&start), Size::from(&start));
+                self.place_children(at, start.size(), start.size());
                 continue;
             }
             if fitted {
@@ -241,7 +227,7 @@ impl Resize<'_, '_> {
         let Some(layer) = self.page.layer(at) else {
             return;
         };
-        let placed = with_kept_sides(layer, placed, self.page.bound[usize::from(at)].kept);
+        let placed = with_kept_sides(layer, placed, self.page.bound[at].kept);
         let start = layer.placement;
         let mut position = kurbo::Point::new(placed.x.position, placed.y.position);
         if let Some(to_parent) = to_parent {
@@ -252,7 +238,7 @@ impl Resize<'_, '_> {
         let after = if layer.layout.layout_mode == LayoutMode::None {
             placed.size()
         } else {
-            Size::from(&start)
+            start.size()
         };
         self.write(
             at,
@@ -266,6 +252,6 @@ impl Resize<'_, '_> {
                 ..start
             },
         );
-        self.place_children(at, Size::from(&start), after);
+        self.place_children(at, start.size(), after);
     }
 }

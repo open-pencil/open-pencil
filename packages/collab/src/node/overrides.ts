@@ -4,6 +4,7 @@ import { writeRecord, type YFields } from '#collab/records'
 import * as Y from 'yjs'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { instanceFieldSpec } from '@open-pencil/scene-graph/instances'
 import {
   deserializeInstanceOverrideState,
   serializeInstanceOverrideState,
@@ -50,8 +51,11 @@ export function readOverrides(value: unknown): OverrideState {
     ...state.layers.values(),
     ...(state.legacyCopies?.values() ?? [])
   ])
-    for (const [field, override] of fields)
-      fields.set(field, readDecorationLengths(field, override))
+    for (const [field, override] of fields) {
+      // A field that copies follow, such as a cell, may have been overridable when it was saved.
+      if (instanceFieldSpec(field)?.role === 'followed') fields.delete(field)
+      else fields.set(field, readDecorationLengths(field, override))
+    }
   return state
 }
 

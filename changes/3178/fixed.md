@@ -1,0 +1,1 @@
+- A connector duplicated together with the shapes it joins connects the duplicates.

@@ -1,6 +1,10 @@
+import { deflateRawSync } from 'node:zlib'
+
 import * as Y from 'yjs'
 
-import { EDITED_LAYERS_MAP, encodeSyncReplyFromUpdate } from '@open-pencil/collab'
+import { EDITED_LAYERS_MAP } from '@open-pencil/collab'
+
+import type { RoomSnapshot } from './persistence'
 
 /**
  * A room's document as the relay holds it: encoded V2 updates, never a `Y.Doc`. A document's
@@ -49,9 +53,19 @@ export type RoomState = {
   compactWith(document: Uint8Array): boolean
 }
 
-/** The room's state from its saved V1 snapshot and the V1 updates logged after it. */
-export function roomStateFromSaved(snapshot: Uint8Array | null, updates: Uint8Array[]): RoomState {
-  const [first, ...rest] = snapshot ? [snapshot, ...updates] : updates
+/** The room's state from its saved snapshot and the V1 updates logged after it. */
+export function roomStateFromSaved(
+  snapshot: RoomSnapshot | null,
+  updates: Uint8Array[]
+): RoomState {
+  if (snapshot?.format === 'v2') {
+    // The snapshot is held as it was saved. Converting a room, or merging its log in before
+    // something reads it, takes several times the room's size in memory.
+    const state = createRoomState(snapshot.update)
+    if (updates.length > 0) state.add(Y.convertUpdateFormatV1ToV2(Y.mergeUpdates(updates)))
+    return state
+  }
+  const [first, ...rest] = snapshot ? [snapshot.update, ...updates] : updates
   // A document with nothing in it, made here: a Worker may not make one while its module loads.
   if (!first) return createRoomState(Y.encodeStateAsUpdateV2(new Y.Doc()))
   // One merge first, so the conversion holds one copy of the room beside its result.
@@ -137,7 +151,12 @@ export function createRoomState(initial: Uint8Array): RoomState {
     },
     encode,
     stateVector,
-    syncReply: (stateVector) => encodeSyncReplyFromUpdate(encode(), stateVector),
+    syncReply(stateVector) {
+      const current = encode()
+      // A peer new to the room lacks all of it: telling what it lacks would read the whole room.
+      const isNew = Y.decodeStateVector(stateVector).size === 0
+      return deflateRawSync(isNew ? current : Y.diffUpdateV2(current, stateVector))
+    },
     compactWith(document) {
       const current = encode()
       if (document.byteLength >= current.byteLength) return false
@@ -150,8 +169,14 @@ export function createRoomState(initial: Uint8Array): RoomState {
   }
 }
 
-/** A room's state as its store saves it: one V1 update, the format rooms were always saved in. */
-export const savedState = (state: RoomState) => Y.convertUpdateFormatV2ToV1(state.encode())
+/**
+ * A room's state as its store saves it. Every server reads V1; one released before V2 snapshots
+ * could be read would misread them, so V2 is written only once no deployment rolls back to one.
+ */
+export const savedState = (state: RoomState): RoomSnapshot => ({
+  format: 'v1',
+  update: Y.convertUpdateFormatV2ToV1(state.encode())
+})
 
 /** Updates as the room's log keeps them: one V1 update for each save. */
 export const savedUpdates = (updates: Uint8Array[]) =>

@@ -86,7 +86,7 @@ panic = "abort"
 # requested baselines Blitz needs, plus the layout fixes that wait on upstream (its OPENPENCIL.md), so HTML import and auto layout, which runs on
 # that branch's release in packages/taffy, share one Taffy. Move `rev` with packages/taffy's pin.
 [patch."https://github.com/DioxusLabs/taffy"]
-taffy = { git = "https://github.com/open-pencil/taffy", rev = "15f262bc037c8d91ec6b6cebdb1a736e65d68389" }
+taffy = { git = "https://github.com/open-pencil/taffy", rev = "40ea5542ac3257fabed0e5c1616ca5b7dda85b56" }
 
 # usvg from resvg main until 0.51 ships: main moved to harfrust 0.16 and skrifa 0.50 (resvg#1254), the
 # versions Parley 0.14 uses, so the engine stops carrying a second harfrust and read-fonts. svgtypes

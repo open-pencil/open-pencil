@@ -6,6 +6,7 @@ export {
 export type { NodeEditCapability } from './capabilities'
 export {
   FixedLayersError,
+  InspectedLayerError,
   MoveOnlyLayersError,
   ReadOnlyDocumentError,
   RefusedEditError
@@ -45,7 +46,7 @@ export {
   type ShaderHandle
 } from './handles/shader'
 export type { SelectionSpacing } from './alignment'
-export type { MovePlace } from './undo'
+export { discardDuplicates, type MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
 export {
   replaceSelectionColor,
@@ -95,6 +96,14 @@ export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
 export {
+  DESIGNED_VARIANTS,
+  PlayInteractions,
+  variantStates,
+  variantTransitions,
+  type PendingChange,
+  type PlayVariants
+} from './play/variants'
+export {
   liveFrames,
   liveTimelineTime,
   type FramePlay,
@@ -105,7 +114,12 @@ export {
   type LiveInputs
 } from './play/in-place'
 export { previewMoving, previewSeconds } from './views/preview'
-export { resolvePlayState, type InstanceState } from './play/states'
+export {
+  playStateResolver,
+  resolvePlayState,
+  type InstanceState,
+  type PlayStateResolver
+} from './play/states'
 export {
   canvasRootId,
   EDIT_VIEW,

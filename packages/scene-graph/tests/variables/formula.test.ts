@@ -1,4 +1,4 @@
-import { expect, test, spyOn } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 
@@ -10,8 +10,7 @@ import {
   mapVariableValueReferences,
   variableFormulaSchema,
   collectionsBoundIn,
-  formulaTokens,
-  createBatchVariableResolver
+  formulaTokens
 } from '@open-pencil/scene-graph/variables'
 
 function setup(type: 'FLOAT' | 'BOOLEAN' = 'FLOAT') {
@@ -261,29 +260,6 @@ test('shared formula dependencies resolve once per evaluation and never cache ac
   expect(graph.resolveVariable(previous.id)).toBe(67108864)
 })
 
-test('100 consumers share one calculation per mode during a batch', () => {
-  const { graph, collection, base, derived, mode, set } = setup()
-  set('{base} * 2')
-  graph.addMode(collection.id, 'large', 'Large')
-  base.valuesByMode.large = 10
-  const nodes = Array.from({ length: 100 }, (_, index) =>
-    graph.createNode('FRAME', graph.getPages()[0].id, {
-      variableModes: index % 2 === 0 ? {} : { [collection.id]: 'large' }
-    })
-  )
-  const get = spyOn(graph.variables, 'get')
-  try {
-    const resolve = createBatchVariableResolver(graph)
-    for (const [index, node] of nodes.entries())
-      expect(resolve(node.id, derived.id)).toBe(index % 2 === 0 ? 8 : 20)
-    expect(get.mock.calls.filter(([id]) => id === derived.id)).toHaveLength(2)
-    base.valuesByMode[mode] = 6
-    expect(createBatchVariableResolver(graph)(nodes[0].id, derived.id)).toBe(12)
-  } finally {
-    get.mockRestore()
-  }
-})
-
 test('numeric schema and resolver reject invalid formula trees', () => {
   const values: VariableFormulaNode[] = [
     { operator: 'add', operands: [true, 1] },
@@ -330,21 +306,14 @@ test('bounded schema rejects deeply nested and cyclic input', () => {
   ).toBe(false)
 })
 
-test('a depth-limited batch lookup does not poison a later shallow lookup', () => {
+test('an alias chain past the depth limit gives nothing, and its shallow part still resolves', () => {
   const { graph, collection, base } = setup()
-  let previous = base
   const chain = [base]
   for (let i = 0; i < 65; i++) {
-    previous = graph.createVariable(`alias${i}`, 'FLOAT', collection.id, {
-      aliasId: previous.id
-    })
-    chain.push(previous)
+    chain.push(graph.createVariable(`alias${i}`, 'FLOAT', collection.id, { aliasId: chain[i].id }))
   }
-  const node = graph.createNode('FRAME', graph.getPages()[0].id)
-  const resolve = createBatchVariableResolver(graph)
-  expect(resolve(node.id, previous.id)).toBeUndefined()
-  expect(resolve(node.id, chain[2].id)).toBe(4)
-  expect(resolve(node.id, base.id)).toBe(4)
+  expect(graph.resolveVariable(chain[65].id)).toBeUndefined()
+  expect(graph.resolveVariable(chain[2].id)).toBe(4)
 })
 
 test('collection discovery follows formulas and composed color operands transitively', () => {

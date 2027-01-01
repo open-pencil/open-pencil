@@ -1,5 +1,6 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { copyImages } from '@open-pencil/scene-graph/images'
+import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createPatternSourceLookup,
   resolvedPatternSourceIds
@@ -29,6 +30,12 @@ export interface ExtractOptions {
   shareNodes?: boolean
   /** Layers always copied when `shareNodes` is set, such as the ones a raster export places. */
   ownLayers?: ReadonlySet<string>
+  /**
+   * Copy only the extracted layers and what is inside them, and use the source's own layers for
+   * the components they show, for a graph whose instances switch variant often, such as preview's.
+   * Nothing may change a component in it, or write into a value a copied layer holds.
+   */
+  shareComponents?: boolean
 }
 
 export interface ExtractedGraph {
@@ -37,11 +44,37 @@ export interface ExtractedGraph {
   nodeIds: string[]
 }
 
+/** What a copy of part of a document holds, found once however many copies are made of it. */
+interface ExtractionPlan {
+  source: SceneGraph
+  /** The layers copied, each after the layers above it. */
+  ids: ReadonlySet<string>
+  dependencies: LayerDependencies
+  options: ExtractOptions
+}
+
+function planExtraction(
+  source: SceneGraph,
+  ids: ReadonlySet<string>,
+  options: ExtractOptions = {}
+): ExtractionPlan {
+  const dependencies = layerDependencies(
+    source,
+    [...ids].flatMap((id) => source.getNode(id) ?? [])
+  )
+  const copied = new Set([...ids, ...dependencies.styles.map((style) => style.id)])
+  return { source, ids: new Set(byDepth(source, copied)), dependencies, options }
+}
+
 function cloneIntoGraph(
   source: SceneGraph,
-  ids: Set<string>,
-  { shareTables = false, shareNodes = false, ownLayers }: ExtractOptions = {}
+  ids: ReadonlySet<string>,
+  options: ExtractOptions = {}
 ): SceneGraph {
+  return copyPlanned(planExtraction(source, ids, options))
+}
+
+function copyPlanned({ source, ids, dependencies, options }: ExtractionPlan): SceneGraph {
   const graph = new SceneGraph()
   graph.rootId = source.rootId
   graph.nodes = new Map()
@@ -53,16 +86,10 @@ function cloneIntoGraph(
   graph.documentColorSpace = source.documentColorSpace
   graph.documentKind = source.documentKind
 
-  const dependencies = layerDependencies(
-    source,
-    [...ids].flatMap((id) => source.getNode(id) ?? [])
-  )
-  for (const style of dependencies.styles) ids.add(style.id)
-
-  for (const id of byDepth(source, ids)) {
+  for (const id of ids) {
     const node = source.getNode(id)
     if (!node) continue
-    const copy = layerIn(source, node, ids, shareNodes, ownLayers)
+    const copy = layerIn(source, node, ids, options)
     graph.nodes.set(id, copy)
     // Syncing and swapping find an instance through its component's index.
     if (copy.type === 'INSTANCE' && copy.componentId) {
@@ -73,7 +100,7 @@ function cloneIntoGraph(
     if (copy.type === 'CONNECTOR') graph.connectorIds.add(id)
   }
 
-  if (shareTables) {
+  if (options.shareTables) {
     graph.images = source.images
     graph.variables = source.variables
     graph.variableCollections = source.variableCollections
@@ -103,14 +130,14 @@ function byDepth(source: SceneGraph, ids: ReadonlySet<string>): string[] {
 
 /**
  * `node` as the extracted graph holds it, under the parent and over the children among `ids`: a
- * copy, or with `shareNodes` the source's own layer when the extraction keeps it as it is.
+ * copy, or the source's own layer when `shareNodes` or `shareComponents` shares it and the
+ * extraction keeps it as it is.
  */
 function layerIn(
   source: SceneGraph,
   node: SceneNode,
   ids: ReadonlySet<string>,
-  shareNodes: boolean,
-  ownLayers: ReadonlySet<string> | undefined
+  { shareNodes = false, shareComponents = false, ownLayers }: ExtractOptions
 ): SceneNode {
   const isRoot = node.id === source.rootId
   // A layer whose parent is left out hangs from the root.
@@ -118,12 +145,27 @@ function layerIn(
   if (!isRoot) parentId = node.parentId && ids.has(node.parentId) ? node.parentId : source.rootId
   const childIds = node.childIds.filter((childId) => ids.has(childId))
   const restructured = parentId !== node.parentId || childIds.length !== node.childIds.length
-  if (shareNodes && !isRoot && !restructured && node.type !== 'CANVAS' && !ownLayers?.has(node.id))
+  const shares = shareNodes || shareComponents
+  if (shares && !isRoot && !restructured && node.type !== 'CANVAS' && !ownLayers?.has(node.id))
     return node
-  const copy = shareNodes ? { ...node } : structuredClone(node)
+  if (shareNodes) return { ...node, parentId, childIds }
+  const copy = shareComponents ? shallowCopy(node) : structuredClone(node)
   copy.parentId = parentId
   copy.childIds = childIds
   return copy
+}
+
+/**
+ * A copy that shares the values inside `node`, for layers that change often: an edit gives a layer
+ * new values rather than writing into the ones it has, except for what an instance overrides and
+ * what the layer was read from, which get their own.
+ */
+function shallowCopy(node: SceneNode): SceneNode {
+  return {
+    ...node,
+    source: { ...node.source },
+    instanceOverrides: cloneInstanceOverrideState(node.instanceOverrides)
+  }
 }
 
 function depthOf(source: SceneGraph, node: ReturnType<SceneGraph['getNode']>): number {
@@ -304,9 +346,32 @@ export function extractPageContext(
   nodeIds: string[],
   options: ExtractOptions = {}
 ): SceneGraph {
+  return pageContextCopies(source, pageId, nodeIds, options)()
+}
+
+/**
+ * `extractPageContext` for a page context copied again and again while `source` stays as it is,
+ * such as once per state preview shows: what the copies hold is found once.
+ */
+export function pageContextCopies(
+  source: SceneGraph,
+  pageId: string,
+  nodeIds: string[],
+  options: ExtractOptions = {}
+): () => SceneGraph {
   const ids = collectSelectionIds(source, nodeIds, options)
   ids.add(pageId)
-  return cloneIntoGraph(source, ids, options)
+  const ownLayers = new Set(options.ownLayers)
+  if (options.shareComponents) {
+    const expanded = new Set<string>()
+    for (const nodeId of nodeIds) {
+      // Laying the layers out again may write to what holds them, such as the deck around a slide.
+      collectAncestors(source, nodeId, ownLayers)
+      collectDescendants(source, nodeId, ownLayers, expanded)
+    }
+  }
+  const plan = planExtraction(source, ids, { ...options, ownLayers })
+  return () => copyPlanned(plan)
 }
 
 export function extractExportGraph(

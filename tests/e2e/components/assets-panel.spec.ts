@@ -6,6 +6,7 @@ import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { pageScene } from '#tests/helpers/canvas/page-scene'
 import type * as AssetScenes from '#tests/helpers/components/assets/scene'
+import { serveProjectComponents } from '#tests/helpers/components/project-host'
 import { documentLayerCount } from '#tests/helpers/libraries/browser/driver'
 
 function assetScene(page: Page) {
@@ -413,6 +414,49 @@ test('a jump from tall asset rows to short ones shows the rows it lands on', asy
     .locator('[data-slot="asset-scroll"]')
     .evaluate((el) => el.scrollTo(0, el.scrollHeight))
   await expect(panel.getByText('Single 029', { exact: true })).toBeInViewport()
+  canvas.assertNoErrors()
+})
+
+test('project components scroll in one list with the assets under them', async ({ page }) => {
+  const single = Array.from({ length: 40 }, (_, index) => {
+    const filename = `Part${String(index).padStart(2, '0')}.vue`
+    return { module: `/src/parts/${filename}`, framework: 'vue' as const, filename }
+  })
+  const kit = ['Alpha', 'Beta'].map((name) => ({
+    module: '/src/kit.tsx',
+    export: name,
+    framework: 'react' as const,
+    filename: 'kit.tsx'
+  }))
+  await serveProjectComponents(page, [...single, ...kit])
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  await assetScene(page).build('createAssetCollection', 201)
+  await page.getByTestId('left-panel-assets-tab').click()
+  const panel = page.getByTestId('assets-panel')
+  const viewport = panel.locator('[data-slot="asset-scroll"]')
+  const firstPart = panel.getByRole('button', { name: 'Part00' })
+  const lastAsset = panel.getByText('Asset 200', { exact: true })
+
+  await expect(firstPart).toBeInViewport()
+  expect(await crowdedRows(panel)).toBe(0)
+
+  const alpha = panel.getByRole('button', { name: 'Alpha' })
+  await expect(alpha).toHaveCount(0)
+  await panel.getByTestId('asset-project-module').click()
+  await expect(alpha).toBeInViewport()
+  expect(await crowdedRows(panel)).toBe(0)
+
+  await firstPart.hover()
+  await panel.getByRole('checkbox', { name: 'Select Part00' }).click()
+  const place = panel.getByTestId('assets-place-selected')
+  await expect(place).toBeVisible()
+
+  await viewport.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(lastAsset).toBeInViewport()
+  await expect(firstPart).toHaveCount(0)
+  await expect(place).toBeInViewport()
   canvas.assertNoErrors()
 })
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { combinedSet } from '#fig-tests/helpers/combined-set'
 import { propertyBinding } from '#fig-tests/helpers/component-props'
 import {
   instanceOf,
@@ -7,6 +8,8 @@ import {
   layersOf,
   record
 } from '#fig-tests/helpers/scene-graph-crate/documents'
+import { recordFieldValues } from '#fig-tests/helpers/schema-values'
+import { FIGMA_RAW_NODE_FIELD_KEYS } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -55,6 +58,18 @@ describe('the scene graph crate keeps what the reader keeps of each record', () 
       })
     expect(kept('I1:6;1:5').orderKey).toBe('k')
     expect(kept('1:6').fig.uniformScaleFactor).toBe(2)
+  })
+
+  test('every field the reader keeps as saved', async () => {
+    const fields = {
+      ...recordFieldValues(FIGMA_RAW_NODE_FIELD_KEYS),
+      textData: { characters: 'a' },
+      ...propertyBinding(guid(MISSING), 'VISIBLE')
+    }
+    const kept = await sourcesIn([record(3, 'FRAME', fields)])
+    expect(Object.keys(kept('1:3').fig.rawNodeFields).sort()).toEqual(
+      [...FIGMA_RAW_NODE_FIELD_KEYS].sort()
+    )
   })
 
   test('no number that means nothing, though Figma saves NaN and Infinity where they do', async () => {
@@ -109,6 +124,17 @@ describe('the scene graph crate keeps what the reader keeps of each record', () 
       expect(kept(id).fig.rawNodeFields).not.toHaveProperty('derivedSymbolData')
     }
     expect(kept('I1:6;1:5').fig.rawNodeFields).toEqual({})
+  })
+
+  test("a variant's own icon the file lacks, not the set's default it differs from", async () => {
+    const kept = await sourcesIn(
+      combinedSet().map((saved) =>
+        saved.guid?.localID === 54 ? { ...saved, ...instanceOf(MISSING) } : saved
+      )
+    )
+    expect(kept('1:54').fig.rawNodeFields).toEqual({ symbolData: { symbolID: guid(MISSING) } })
+    expect(kept('1:44').fig.rawNodeFields).toEqual({})
+    expect(kept('I1:70;1:54').fig.rawNodeFields).toEqual({})
   })
 
   test("a variant's copies of its set's properties", async () => {

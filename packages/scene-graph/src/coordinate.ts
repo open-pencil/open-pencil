@@ -96,17 +96,6 @@ export function getAbsolutePosition(node: SceneNode, graph: SceneGraph): Vector 
     y: p[1]
   }
 }
-export function getAbsoluteRotation(node: SceneNode, graph: SceneGraph): number {
-  const matrix = getWorldMatrix(node, graph)
-  const a = matrix[0]
-  const b = matrix[1]
-  const angle = Math.atan2(b, a)
-  let deg = (angle * 180) / Math.PI
-  deg = (deg + 360) % 360
-
-  return deg
-}
-
 export function getAbsolutePositionFull(node: SceneNode, graph: SceneGraph) {
   const matrix = getWorldMatrix(node, graph)
 
@@ -206,6 +195,21 @@ export function getNodeLocalMatrix(n: NodePlacement, position: Vector = n) {
   if (n.skew) matrix = Matrix.multiply(matrix, skewMatrix(n.skew, getNodeRotationOrigin(n)))
   return matrix
 }
+
+/**
+ * The box a layer has in its parent's space once it covers `box` of its own axes instead, with its
+ * angle, skew, and flips as they were: what it draws there stays put on the canvas.
+ */
+export function placedInOwnAxes(node: NodePlacement, box: Rect): Rect {
+  const { width, height } = box
+  if (!isTransformed(node)) return { x: node.x + box.x, y: node.y + box.y, width, height }
+  const [cornerX, cornerY] = Matrix.mapPoints(getNodeLocalMatrix(node), [box.x, box.y])
+  // The layer turns about its center, which moves with its size.
+  const turned = getNodeLocalMatrix({ ...node, width, height }, { x: 0, y: 0 })
+  const [originX, originY] = Matrix.mapPoints(turned, [0, 0])
+  return { x: cornerX - originX, y: cornerY - originY, width, height }
+}
+
 export function getNodeWorldBounds(node: NodePlacement) {
   return visualBoundsToRect(transformedRectBounds(getNodeLocalMatrix(node), localBox(node)))
 }

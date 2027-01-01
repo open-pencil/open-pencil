@@ -1,0 +1,20 @@
+{
+  "vectorization": "Görsel vektörleştirme",
+  "vectorizationDescription": "Görsel katmanlarını Recraft, fal.ai veya QuiverAI’ye gönderin, düzenlenebilir vektörler alın. Sağlayıcı ücretleri uygulanabilir.",
+  "vectorizeProvider": "Vektörleştirme hizmeti",
+  "stockPhotos": "Stok fotoğraflar",
+  "webSearch": "Web araması",
+  "webSearchDescription": "Kendi Exa anahtarınızla yapay zekâ ajanı ve OpenPencil’ın araçlarını kullanan ajanlar, herhangi bir modelle web’de arama yapabilir; Cloud kredileri yerine ücreti Exa size faturalandırır.",
+  "pexelsAPIKey": "Pexels API anahtarı (stok fotoğraflar)",
+  "unsplashAccessKey": "Unsplash erişim anahtarı",
+  "stockPhotoToolOptional": "İsteğe bağlı — search_stock_photos aracı için",
+  "pexelsAlternativeOptional": "İsteğe bağlı — Pexels’e alternatif",
+  "getPexelsAPIKey": "Ücretsiz Pexels API anahtarı alın →",
+  "getUnsplashAccessKey": "Ücretsiz Unsplash erişim anahtarı alın →",
+  "photoKeyWorks": "{service} bu anahtarı kabul etti.",
+  "photoKeyRejected": "{service} bu anahtarı reddetti. Tamamını kopyaladığınızdan emin olun.",
+  "unsplashKeyRejected": "Unsplash bu anahtarı reddetti. Uygulamanızın erişim anahtarını yapıştırın, gizli anahtarını değil.",
+  "photoKeyRateLimited": "Bu anahtarın {service} için bu saatlik istek hakkı doldu. Daha sonra yeniden deneyin.",
+  "photoKeyUnreachable": "{service} hizmetine ulaşılamadı. Ağ bağlantınızı denetleyin.",
+  "photoKeyCheckFailed": "{service} test isteğini yanıtlamadı. Daha sonra yeniden deneyin."
+}

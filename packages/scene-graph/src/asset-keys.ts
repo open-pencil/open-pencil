@@ -36,6 +36,17 @@ export function variableAssetKey(variable: Pick<Variable, 'id' | 'key'>): string
   return variable.key ?? derivedAssetKey(`variable:${variable.id}`)
 }
 
+/** A component's or set's asset key: the one it publishes under, or else one derived from its ID. */
+export function componentAssetKey(
+  component: Pick<SceneNode, 'id' | 'componentKey' | 'sourceLibraryKey'>
+): string {
+  return (
+    component.componentKey ??
+    component.sourceLibraryKey ??
+    derivedAssetKey(`component:${component.id}`)
+  )
+}
+
 /**
  * A shared style's asset key: its library key, or else one derived from its ID, which layers name
  * it by but which can hold characters a key cannot (`S:…,`).

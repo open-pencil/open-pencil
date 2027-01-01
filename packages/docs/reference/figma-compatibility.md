@@ -6,7 +6,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 ✅ Supported — feature works end-to-end · 🟡 Partial — core behavior exists, some sub-features missing · 🔲 Not yet implemented
 :::
 
-**Coverage:** 130 of 156 Figma feature items addressed — 117 ✅ fully supported, 13 🟡 partial, 26 🔲 not yet. Last updated: 2026-11-28.
+**Coverage:** 137 of 156 Figma feature items addressed — 120 ✅ fully supported, 17 🟡 partial, 19 🔲 not yet. Last updated: 2026-12-30.
 
 ## Interface & Navigation
 
@@ -175,15 +175,15 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Feature | Status | Notes |
 |---------|--------|-------|
 | Prototype connections | 🔲 | Not supported yet |
-| Triggers (click, hover, drag, etc.) | 🔲 | Not supported yet |
-| Actions (navigate, overlay, scroll, etc.) | 🔲 | Not supported yet |
-| Animations & transitions | 🔲 | Not supported yet |
-| Smart animate | 🔲 | Auto-animate matching layers |
+| Triggers (click, hover, drag, etc.) | 🟡 | Click, hover, press, mouse enter and leave, and delay play in preview for "Change to"; key and drag don't yet |
+| Actions (navigate, overlay, scroll, etc.) | 🟡 | "Change to" plays in preview; the others open and save but don't play yet |
+| Animations & transitions | 🟡 | Only smart animate plays; other transitions change at once |
+| Smart animate | 🟡 | Plays between a component's variants in preview |
 | Overlays | 🔲 | Modal/popover prototyping |
 | Scroll & overflow behavior | 🔲 | Scrollable frames in prototypes |
 | Prototype flows | 🔲 | Named starting points |
 | Variables in prototypes | 🔲 | Conditional logic with variables |
-| Easing & spring animations | 🔲 | Custom animation curves |
+| Easing & spring animations | 🟡 | Imported curves and springs play in smart animate between variants; you can't edit them on interactions yet |
 | Present & play prototypes | 🔲 | Fullscreen prototype viewer |
 
 ## Import & Export

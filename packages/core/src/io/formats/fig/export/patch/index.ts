@@ -54,6 +54,7 @@ import {
 import { archiveRecords, type ArchiveRecords } from './archived'
 import { keepCitedBlobs } from './blobs'
 import { narrowToChangedFields, type RecordWriter } from './fields'
+import { addGrids } from './grids'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
 import { recordOwner } from './owner'
 import { addAnimatedSlides, addTransitionSlides } from './slides'
@@ -246,6 +247,7 @@ function planRecords(
   }
   for (const id of changes.touched) add(id)
   for (const id of archived.newLayers) if (graph.nodes.has(id)) add(id)
+  addGrids(graph, changes, add)
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
   addComponentInstances(graph, records, add)

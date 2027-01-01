@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
-import { boxOf, settle } from '../app.ts'
-import { PANEL_RADIUS, picture, type Shot } from './shared.ts'
+import { clearPage, settle } from '../app.ts'
+import { PANEL_RADIUS, floatingPicture, windowPicture, type Shot } from './shared.ts'
 
 /**
  * A Theme collection with Light and Dark modes, and the Button set a spec documents, its primary
@@ -40,14 +40,12 @@ Use a button for the main action on a screen. Primary buttons use :token{name="A
 
 /** Builds the Button set and its spec beside it, and returns the spec's ID. */
 async function openSpec(page: Page): Promise<string> {
+  await clearPage(page)
   const id = await page.evaluate(
     async ({ components, markdown }) => {
       const store = window.openPencil?.getStore?.()
       const run = window.openPencil?.test?.automation
       if (!store || !run) throw new Error('OpenPencil store not initialized')
-      for (const layer of store.graph.getChildren(store.state.currentPageId)) {
-        store.graph.deleteNode(layer.id)
-      }
       await run('tool', { name: 'render', args: { jsx: components, x: 0, y: 0 } })
       const result = await run('tool', {
         name: 'create_spec',
@@ -95,13 +93,6 @@ function blockPoint(page: Page, spec: string, index: number) {
   )
 }
 
-/** The whole window. */
-function windowPicture(page: Page) {
-  const size = page.viewportSize()
-  if (!size) throw new Error('The window has no size')
-  return picture(page, { x: 0, y: 0, ...size }, 0)
-}
-
 const WINDOW = { width: 1280, height: 800 }
 
 /** The pictures on this page, by name. */
@@ -129,9 +120,7 @@ export const SHOTS: Record<string, Shot> = {
       const menu = page.getByTestId('spec-insert-menu')
       await menu.waitFor()
       await settle(page)
-      const box = await boxOf(menu)
-      const clip = { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 }
-      return picture(page, clip, PANEL_RADIUS)
+      return floatingPicture(page, menu, PANEL_RADIUS)
     }
   },
   code: {

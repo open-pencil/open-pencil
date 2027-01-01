@@ -1,3 +1,4 @@
+use open_pencil_fig::constraints::locked_ratio;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{
     NodeChange, StackAlign, StackCounterAlign, StackMode, StackPositioning, StackSize,
@@ -7,6 +8,7 @@ use open_pencil_fig::model::{
 use super::context::Context;
 use super::fields::{Field, Target};
 use super::layers::is_text;
+use crate::convert::Grid;
 use crate::records::UNSIZED_LAYER_SIDE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,9 +17,12 @@ enum Axis {
     Vertical,
 }
 
+/// The primary axis a layer lays its children out along; a grid's is horizontal.
+/// A grid the scene cannot hold is a plain frame, which has none.
 fn auto_layout_axis(record: &NodeChange) -> Option<Axis> {
     match record.stack_mode()? {
         StackMode::Horizontal => Some(Axis::Horizontal),
+        StackMode::Grid => Grid::of(record).map(|_| Axis::Horizontal),
         StackMode::Vertical => Some(Axis::Vertical),
         _ => None,
     }
@@ -28,15 +33,10 @@ fn sizes_to_content(record: &NodeChange) -> bool {
 }
 
 fn enforced_ratio(record: &NodeChange) -> Option<f64> {
-    let target = record.target_aspect_ratio()?.value.as_ref()?;
-    let valid = |side: f64| side.is_finite() && side > 0.0;
-    if !valid(target.x) || !valid(target.y) {
-        return None;
-    }
     if is_text(record) && sizes_to_content(record) {
         return None;
     }
-    Some(target.x / target.y)
+    locked_ratio(record.target_aspect_ratio()?.value.as_ref()?)
 }
 
 fn counter_axis_stretches(parent: &NodeChange) -> bool {
@@ -64,7 +64,10 @@ fn fills(parent: &NodeChange, parent_axis: Axis, record: &NodeChange, axis: Axis
     if record.stack_child_align_self() == Some(&StackCounterAlign::Stretch) {
         return true;
     }
-    aligns_self_automatically(record) && counter_axis_stretches(parent)
+    // A grid places its children in cells, which its own alignment does not stretch.
+    aligns_self_automatically(record)
+        && parent.stack_mode() != Some(&StackMode::Grid)
+        && counter_axis_stretches(parent)
 }
 
 fn hugs_sizing(sizing: Option<&StackSize>) -> bool {
@@ -143,8 +146,8 @@ impl Context<'_> {
         if follower_bound {
             return None;
         }
-        let parent =
-            (layer.parent != OccurrenceId::NONE).then(|| &*self.layer(layer.parent).record);
+        let parent = layer.parent.some();
+        let parent = parent.map(|parent| &*self.layer(parent).record);
         if !is_fixed(parent, record, follower_axis) {
             return None;
         }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Fill } from '@open-pencil/scene-graph'
+import type { Fill, Stroke } from '@open-pencil/scene-graph'
 
 import { BLACK_STROKE, moveTo, paths, rects, solid, svgOf } from './helpers'
 
@@ -106,5 +106,39 @@ describe('a zero-weight stroke', () => {
       }).id
     ])
     expect(rects(svg)).toEqual(['<rect width="10" height="10" fill="#0000FF"/>'])
+  })
+})
+
+describe("a vector's saved stroke", () => {
+  const saved = (align: Stroke['align'], under: Stroke[] = []) =>
+    svgOf((graph, pageId) => [
+      graph.createNode('VECTOR', pageId, {
+        width: 10,
+        height: 10,
+        strokes: [...under, { ...BLACK_STROKE, align }],
+        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(3, 4) }],
+        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(5, 6) }]
+      }).id
+    ])
+
+  test('is cut to the shape when inside it', () => {
+    const svg = saved('INSIDE')
+    expect(svg).toMatch(/<clipPath id="clip\d+">\s*<path d="M3 4"\/>\s*<\/clipPath>/)
+    expect(paths(svg).at(-1)).toMatch(/d="M5 6".* clip-path="url\(#clip\d+\)"/)
+  })
+
+  test('has the shape cut out when outside it', () => {
+    const svg = saved('OUTSIDE')
+    expect(svg).toMatch(/<mask [^>]*>\s*<rect [^>]*fill="#fff"\/>\s*<path d="M3 4" fill="#000"\/>/)
+    expect(paths(svg).at(-1)).toMatch(/d="M5 6".* mask="url\(#mask\d+\)"/)
+  })
+
+  test('follows the stroke it draws, not one that draws nothing', () => {
+    const nothing: Stroke = { ...BLACK_STROKE, align: 'OUTSIDE', weight: 0 }
+    expect(saved('CENTER', [nothing])).toBe(saved('CENTER'))
+  })
+
+  test('is drawn whole when centered', () => {
+    expect(paths(saved('CENTER')).at(-1)).toBe('<path d="M5 6" fill="#000000" stroke="none"/>')
   })
 })

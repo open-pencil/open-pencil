@@ -1,5 +1,6 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeWorldBounds } from '@open-pencil/scene-graph/coordinate'
+import { type Turn, turnOf } from '@open-pencil/scene-graph/layout'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
@@ -12,8 +13,6 @@ import {
   measureAutoWidthText,
   measureTextForLayout
 } from '#core/layout/text/measurement'
-
-import { type Turn, turnOf } from './kind'
 
 type Size = Pick<SceneNode, 'width' | 'height'>
 type Limits = Pick<SceneNode, 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight'>

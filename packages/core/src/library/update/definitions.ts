@@ -6,7 +6,8 @@ import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 import {
   findInstanceAncestor,
   instanceLayerId,
-  parseInstanceLayerId
+  parseInstanceLayerId,
+  rememberPublishedContent
 } from '@open-pencil/scene-graph/instances'
 import { instanceSwapPropertyIds } from '@open-pencil/scene-graph/instances/overrides'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
@@ -402,6 +403,10 @@ export function updateLibraryDefinitions(
     })
   }
   renameCopiedLayers(graph, pairs, copyOf)
+  rememberPublishedContent(
+    graph,
+    pairs.map(({ target }) => target.id)
+  )
 
   applyLibraryResources(
     graph,

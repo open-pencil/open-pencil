@@ -1,0 +1,1 @@
+- Styled ranges after an emoji stay on their characters when a `.fig` file opens and saves.

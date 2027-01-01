@@ -1,0 +1,9 @@
+{
+  "selectComponent": "Seç: {name}",
+  "placeSelected": {
+    "one": "{count} bileşen yerleştir",
+    "many": "{count} bileşen yerleştir"
+  },
+  "clearSelection": "Seçimi temizle",
+  "placeFailed": "Yerleştirilemedi: {names}"
+}

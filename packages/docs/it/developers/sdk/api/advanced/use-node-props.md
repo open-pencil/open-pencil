@@ -7,7 +7,7 @@ description: API di basso livello per valori misti e modifiche alle proprietà.
 
 `useNodeProps()` è la base di `useAppearance`, `useLayout` e `useTypography`.
 
-Usalo quando un pannello deve rilevare valori misti, aggiornare una proprietà su più oggetti, modificare elementi di un array o separare anteprima e conferma con supporto alla cronologia.
+Usalo quando un pannello deve rilevare valori misti, aggiornare una proprietà su più oggetti o separare anteprima e conferma con supporto alla cronologia.
 
 ## Vedi anche
 
