@@ -66,6 +66,58 @@ describe('voice call', () => {
     }
   })
 
+  test('joins with the saved microphone when devices are listed while it opens', async () => {
+    const rooms = createMemoryRooms()
+    const store = createEditorStore(new SceneGraph())
+    const session = openRoomSession({
+      roomId: ROOM,
+      store,
+      origin: 'shared',
+      joinRoom: rooms.join,
+      openSavedCopy: () => ({ whenSynced: Promise.resolve(), destroy: () => undefined })
+    })
+    const microphone = promptingMicrophone()
+    const { mediaDevices } = microphone.navigator
+    const listed = createDeferred<MediaDeviceInfo[]>()
+    const devices = await mediaDevices.enumerateDevices()
+    let listings = 0
+    // Only the permission check, the second listing, answers before the microphone opens.
+    mediaDevices.enumerateDevices = mock(() =>
+      ++listings === 2 ? Promise.resolve(devices) : listed.promise
+    )
+    const scope = effectScope(true)
+    const call = scope.run(() => createVoiceCall({ navigator: microphone.navigator }))
+    try {
+      if (!call) throw new Error('Voice call did not start')
+      call.inputId.value = 'mic'
+      call.listDevices()
+      const open = mediaDevices.getUserMedia
+      mediaDevices.getUserMedia = mock(async (constraints) => {
+        const stream = await open(constraints)
+        if (microphone.opened() === 2) {
+          listed.resolve(devices)
+          await nextTick()
+        }
+        return stream
+      })
+      microphone.answer()
+      await call.join(session)
+
+      expect(call.room.value).toBe(session)
+      expect(mediaDevices.getUserMedia).toHaveBeenLastCalledWith({
+        audio: expect.objectContaining({ deviceId: { exact: 'mic' } }),
+        video: false
+      })
+      expect(microphone.stopped).toHaveLength(microphone.opened() - 1)
+    } finally {
+      call?.leave()
+      if (call) call.inputId.value = 'default'
+      scope.stop()
+      session.dispose()
+      store.preparationController.dispose()
+    }
+  })
+
   test('a room that goes while the microphone prompt is open gets no call and no microphone', async () => {
     const rooms = createMemoryRooms()
     const store = createEditorStore(new SceneGraph())

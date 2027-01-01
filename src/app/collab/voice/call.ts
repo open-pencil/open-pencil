@@ -94,7 +94,11 @@ export function createVoiceCall({ navigator }: VoiceCallOptions = {}) {
       return microphones.value.length === 0 ? 'no-microphone' : 'denied'
     }
     try {
-      return (await microphone.start()) ? null : 'unavailable'
+      const device = inputDevice.value
+      let stream = await microphone.start()
+      // The saved microphone is only known once devices are listed, which can end while this opens.
+      if (stream && inputDevice.value !== device) stream = await microphone.restart()
+      return stream ? null : 'unavailable'
     } catch {
       return 'unavailable'
     }
