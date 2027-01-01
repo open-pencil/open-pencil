@@ -1,0 +1,1 @@
+- **Preserve 3D** on a frame's perspective lets its layers share one 3D space, as the sides of a cube do: nearer layers cover farther ones, and layers that cross cut through each other. Spaces from Figma files draw the same way, and a click takes the nearest layer.
