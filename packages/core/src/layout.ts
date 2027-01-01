@@ -19,12 +19,15 @@ import {
 import { routeShownConnectors } from './layout/connectors'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
+import { type SavedSizesFit, savedSizesFit } from './layout/fills-parent'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
+import { CellContent } from './layout/grid/content'
 import { buildGridTree, createGridChildNode, setGridTracks } from './layout/grid/tree'
 import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text/auto-resize'
 import { measuringTextOf } from './layout/text/measurement'
 import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
+export { arrangeLayers } from './layout/arrange/layers'
 export { routeShownConnectors } from './layout/connectors'
 export { sizeAutoResizingText } from './layout/text/auto-resize'
 export {
@@ -119,7 +122,7 @@ function layOut(
   const rootDirection = resolveComputedLayoutDirection(graph, frame)
   const root =
     frame.layoutMode === 'GRID'
-      ? buildGridTree(graph, frame, rootDirection, sizeAlone)
+      ? buildGridTree(graph, frame, rootDirection, cellContent(graph, frame), sizeAlone)
       : buildFlexTree(graph, frame, rootDirection, sizeAlone)
   computeBoxes(root)
   let pass: LayoutPass = 'final'
@@ -136,6 +139,11 @@ function layOut(
   }
   applyComputedLayout(graph, frame, root, computeLayout, relayOut)
   return pass
+}
+
+/** What layers filling the cells of a grid need of its tracks, each auto layout laid out as if it hugged. */
+export function cellContent(graph: SceneGraph, grid: SceneNode): CellContent {
+  return new CellContent(graph, grid, (stack, shown) => buildFlexTree(graph, stack, 'LTR', shown))
 }
 
 function resolveComputedLayoutDirection(
@@ -399,6 +407,7 @@ function insertFlexChildren(
 ): void {
   const flow: LayoutNode[] = []
   const sizedAcross = once(() => parentSizedAcross(graph, parent))
+  const savedSizes = savedSizesFit(graph, parent)
   for (const listed of graph.getChildren(parent.id)) {
     const node = sizeAlone(listed)
     const child = asLaidOutIn(graph, node, parent)
@@ -410,7 +419,7 @@ function insertFlexChildren(
       item.style.display = 'none'
     } else {
       const laidOut = asTurnedInLayout(atObliqueShares(item, graph, child), parent)
-      configureInFlowChild(item, laidOut, parent, graph, direction, sizeAlone)
+      configureInFlowChild(item, laidOut, parent, graph, direction, sizeAlone, savedSizes)
       applyRelativeSize(item, graph, child)
       measureTurnedText(item, child)
       holdFillMinimum(item, laidOut, parent)
@@ -437,14 +446,15 @@ function configureInFlowChild(
   parent: SceneNode,
   graph: SceneGraph,
   direction: 'LTR' | 'RTL',
-  sizeAlone: SizeAlone
+  sizeAlone: SizeAlone,
+  savedSizes: SavedSizesFit
 ): void {
   if (child.layoutMode === 'GRID') {
     configureChildAsGrid(item, child, parent, graph, direction, sizeAlone)
   } else if (child.layoutMode !== 'NONE') {
-    configureChildAsAutoLayout(item, child, parent, graph, direction, sizeAlone)
+    configureChildAsAutoLayout(item, child, parent, graph, direction, sizeAlone, savedSizes)
   } else {
-    configureChildAsLeaf(item, child, parent, graph)
+    configureChildAsLeaf(item, child, parent, graph, savedSizes)
   }
 }
 
@@ -472,7 +482,8 @@ function configureChildAsGrid(
   item.style.display = 'grid'
   item.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
 
-  setGridTracks(item, graph, child)
+  const content = cellContent(graph, child)
+  setGridTracks(item, graph, child, content)
 
   setLayoutPadding(item, child)
 
@@ -513,7 +524,7 @@ function configureChildAsGrid(
       configureAbsoluteChild(grandchild, gc)
       item.append(grandchild)
     } else {
-      item.append(createGridChildNode(graph, sizeAlone(gc)))
+      item.append(createGridChildNode(graph, sizeAlone(gc), content))
     }
   }
 }
@@ -524,13 +535,14 @@ function configureChildAsAutoLayout(
   parent: SceneNode,
   graph: SceneGraph,
   inheritedDirection: 'LTR' | 'RTL',
-  sizeAlone: SizeAlone
+  sizeAlone: SizeAlone,
+  savedSizes: SavedSizesFit
 ): void {
   const direction = resolveNodeLayoutDirection(child, inheritedDirection)
   const widthSizing = layoutSizing(graph, child, 'HORIZONTAL')
   const heightSizing = layoutSizing(graph, child, 'VERTICAL')
 
-  configureAutoLayoutChildSizing(item, child, parent, graph, widthSizing, heightSizing)
+  configureAutoLayoutChildSizing(item, child, parent, widthSizing, heightSizing, savedSizes)
 
   const selfAlign = mapAlignSelf(child.layoutAlignSelf)
   if (selfAlign != null) item.style.alignSelf = selfAlign

@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_with::skip_serializing_none;
 
 use super::Placement;
+use super::grid::{CellAlign, Grid};
 use super::plugin_data::{self, Direction};
 use crate::records::{finite, finite_or_zero};
 
@@ -22,6 +23,7 @@ pub enum LayoutMode {
     None,
     Horizontal,
     Vertical,
+    Grid,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -99,11 +101,15 @@ pub struct Layout {
     pub layout_wrap: LayoutWrap,
     /// The space between wrapped lines; `None` while it follows the item spacing.
     pub counter_axis_spacing: Option<f64>,
-    /// A grid's gaps where a variable gives them; records' own grids are not read yet.
+    #[serde(flatten)]
+    pub grid: Option<Grid>,
+    /// A grid's gaps, or those a variable gives any layer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grid_row_gap: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grid_column_gap: Option<f64>,
+    pub grid_child_horizontal_align: CellAlign,
+    pub grid_child_vertical_align: CellAlign,
     pub layout_positioning: LayoutPositioning,
     pub layout_grow: f64,
     pub layout_align_self: AlignSelf,
@@ -136,6 +142,8 @@ fn counter_align(record: &NodeChange) -> CounterAlign {
         Some(StackAlign::Center) => CounterAlign::Center,
         Some(StackAlign::Max) => CounterAlign::Max,
         Some(StackAlign::Baseline) => CounterAlign::Baseline,
+        // The schema here lists no stretch for this field; a file's own may.
+        Some(StackAlign::Unlisted(name)) if name.as_str() == "STRETCH" => CounterAlign::Stretch,
         Some(_) => CounterAlign::Min,
         None => match record.stack_counter_align() {
             Some(StackCounterAlign::Center) => CounterAlign::Center,
@@ -159,19 +167,23 @@ fn align_self(align: Option<&StackCounterAlign>) -> AlignSelf {
 }
 
 impl Layout {
-    /// Whether the layer is a container sized by its layers along either axis.
+    /// Whether the layer is a stack sized by its layers along either axis.
     pub(super) fn hugs(&self) -> bool {
-        self.layout_mode != LayoutMode::None
-            && [self.primary_axis_sizing, self.counter_axis_sizing].contains(&AxisSizing::Hug)
+        matches!(
+            self.layout_mode,
+            LayoutMode::Horizontal | LayoutMode::Vertical
+        ) && [self.primary_axis_sizing, self.counter_axis_sizing].contains(&AxisSizing::Hug)
     }
 
     pub(super) fn of(record: &NodeChange) -> Self {
+        let grid = Grid::of(record);
         let layout_mode = match record.stack_mode() {
             Some(StackMode::Horizontal) => LayoutMode::Horizontal,
             Some(StackMode::Vertical) => LayoutMode::Vertical,
+            _ if grid.is_some() => LayoutMode::Grid,
             _ => LayoutMode::None,
         };
-        let stacks = layout_mode != LayoutMode::None;
+        let stacks = matches!(layout_mode, LayoutMode::Horizontal | LayoutMode::Vertical);
         let padding = finite_or_zero(record.stack_padding());
         let side = |value| finite(value).unwrap_or(padding);
         Self {
@@ -182,7 +194,7 @@ impl Layout {
             padding_left: side(record.stack_horizontal_padding()),
             padding_right: side(record.stack_padding_right()),
             primary_axis_sizing: match record.stack_primary_sizing() {
-                None if stacks => AxisSizing::Hug,
+                None if stacks || record.stack_mode() == Some(&StackMode::Grid) => AxisSizing::Hug,
                 size => sizing(size),
             },
             counter_axis_sizing: sizing(record.stack_counter_sizing()),
@@ -201,8 +213,15 @@ impl Layout {
                 Some(spacing) if spacing.is_nan() => None,
                 spacing => Some(finite_or_zero(spacing)),
             },
-            grid_row_gap: None,
-            grid_column_gap: None,
+            grid_row_gap: grid
+                .is_some()
+                .then(|| finite_or_zero(record.grid_row_gap())),
+            grid_column_gap: grid
+                .is_some()
+                .then(|| finite_or_zero(record.grid_column_gap())),
+            grid_child_horizontal_align: CellAlign::of(record.grid_child_horizontal_align()),
+            grid_child_vertical_align: CellAlign::of(record.grid_child_vertical_align()),
+            grid,
             layout_positioning: match record.stack_positioning() {
                 Some(StackPositioning::Absolute) => LayoutPositioning::Absolute,
                 _ => LayoutPositioning::Auto,
@@ -232,7 +251,7 @@ pub struct DerivedLayout {
     pub height: f64,
 }
 
-/// The box of a painted container that hugs its layers, or of a text's lines.
+/// The box of a painted stack that hugs its layers, or of a text's lines.
 pub(super) fn derived_layout(
     record: &NodeChange,
     placement: &Placement,
@@ -258,4 +277,20 @@ pub(super) fn derived_layout(
         width: lines.x,
         height: lines.y,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stretches_by_a_name_only_a_newer_schema_lists() {
+        let align = |name: &str| {
+            let mut record = NodeChange::default();
+            record.set_stack_counter_align_items(Some(StackAlign::Unlisted(Box::new(name.into()))));
+            counter_align(&record)
+        };
+        assert_eq!(align("STRETCH"), CounterAlign::Stretch);
+        assert_eq!(align("ANOTHER"), CounterAlign::Min);
+    }
 }

@@ -20,7 +20,7 @@ impl Tree<'_> {
     /// they had, and one a load adds takes its saved place among them.
     pub(super) fn order_children(&mut self, container: LayerId, order: Order) {
         let index = &self.document.index;
-        let children = core::mem::take(&mut self.layers[container.0].children);
+        let children = core::mem::take(&mut self.layers[container].children);
         let (generated, held): (Vec<_>, Vec<_>) = children
             .into_iter()
             .partition(|&child| matches!(self[child].source, Source::Generated(..)));
@@ -39,7 +39,7 @@ impl Tree<'_> {
             }
         };
         children.extend(generated);
-        self.layers[container.0].children = children;
+        self.layers[container].children = children;
     }
 
     /// `mergeSavedOrder` in `saved-order.ts`. Every record a

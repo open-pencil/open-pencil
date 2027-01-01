@@ -6,6 +6,7 @@ import { numberSettings, type InteractionState } from '@open-pencil/scene-graph/
 
 /** What one control of an island holds while it runs. */
 export interface ControlState {
+  kind: ControlModel['kind']
   booleans: Partial<Record<string, boolean>>
   /** The chosen tab, radio, toggle, or accordion item, as its index; '' when none is. */
   choice: string
@@ -49,6 +50,7 @@ function initialTexts(control: ControlModel): Record<string, string> {
 /** A control as it starts: as its instance is drawn. */
 function initialState(control: ControlModel): ControlState {
   return {
+    kind: control.kind,
     booleans: Object.fromEntries(
       Object.entries(control.booleans).map(([valueId, model]) => [valueId, model.designed])
     ),
@@ -61,14 +63,20 @@ function initialState(control: ControlModel): ControlState {
   }
 }
 
-/** The island's controls as they start: each as its instance is drawn. */
-export function createIslandState(controls: ReadonlyMap<string, ControlModel>) {
+/**
+ * The island's controls as they start: each as its instance is drawn, or as `held` has it when it
+ * was there already.
+ */
+export function createIslandState(
+  controls: ReadonlyMap<string, ControlModel>,
+  held?: ReadonlyMap<string, ControlState>
+) {
   return reactive(
     new Map(
-      [...controls.values()].map((control): [string, ControlState] => [
-        control.path,
-        initialState(control)
-      ])
+      [...controls.values()].map((control): [string, ControlState] => {
+        const state = held?.get(control.path)
+        return [control.path, state?.kind === control.kind ? state : initialState(control)]
+      })
     )
   )
 }

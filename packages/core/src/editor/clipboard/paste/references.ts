@@ -1,6 +1,7 @@
 import type { ConnectorEndpoint, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { endOnCopy } from '@open-pencil/scene-graph/connectors'
 import {
+  copiedReferences,
   copyLayerId,
   instanceLayerId,
   instanceScope,
@@ -10,6 +11,7 @@ import {
   type InstanceScope
 } from '@open-pencil/scene-graph/instances'
 import { remapInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import { mapInteractionReferences } from '@open-pencil/scene-graph/interactions'
 
 import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 
@@ -91,6 +93,24 @@ export function createPastedReferences(
     return shown ? endOnCopy(graph, end, shown) : { ...end, nodeId: pastedId(end.nodeId, home) }
   }
 
+  /** The layer an interaction goes to now, as a connector's end does. */
+  function pastedTarget(id: string, home: PastedTree): string {
+    const shown = home.layers.has(id) ? undefined : shownLayers.get(id)
+    return shown ?? pastedId(id, home)
+  }
+
+  function pastedInteractions(
+    { interactions }: ClipboardNodeTree,
+    definitionHome: PastedTree | undefined
+  ): SceneNode['interactions'] {
+    if (!definitionHome || definitionHome.staysInDocument) {
+      return interactions
+    }
+    return mapInteractionReferences(interactions, {
+      target: (id) => pastedTarget(id, definitionHome)
+    })
+  }
+
   function pastedEnds(
     source: ClipboardNodeTree,
     definitionHome: PastedTree | undefined
@@ -143,7 +163,8 @@ export function createPastedReferences(
         {
           node: (id) => pastedId(id, home),
           swapProperty,
-          variable: (variableId) => variableId
+          variable: (variableId) => variableId,
+          target: (id) => pastedTarget(id, home)
         }
       ).self
     const layers = [...source.instanceOverrides.layers].map(([key, fields]) => {
@@ -157,9 +178,18 @@ export function createPastedReferences(
     source: ClipboardNodeTree,
     home: PastedTree,
     scope: PasteScope | null
-  ): Pick<SceneNode, 'componentId' | 'instanceOverrides' | 'connectorStart' | 'connectorEnd'> {
+  ): Pick<
+    SceneNode,
+    | 'componentId'
+    | 'componentPropertyReferences'
+    | 'instanceOverrides'
+    | 'interactions'
+    | 'connectorStart'
+    | 'connectorEnd'
+  > {
     const address = parseInstanceLayerId(source.id)
-    const namesOtherLayers = source.componentId !== null || source.type === 'CONNECTOR'
+    const namesOtherLayers =
+      source.componentId !== null || source.type === 'CONNECTOR' || source.interactions.length > 0
     const isCopy = address && scope?.copied.owner === address.owner
     const { componentHome, definitionHome } =
       namesOtherLayers && isCopy
@@ -167,7 +197,11 @@ export function createPastedReferences(
         : { componentHome: home, definitionHome: home }
     return {
       componentId: source.componentId && pastedId(source.componentId, componentHome),
+      componentPropertyReferences: copiedReferences(source.componentPropertyReferences, (id) =>
+        pastedId(id, home)
+      ),
       ...pastedEnds(source, definitionHome),
+      interactions: pastedInteractions(source, definitionHome),
       instanceOverrides: pastedOverrides(source, home)
     }
   }

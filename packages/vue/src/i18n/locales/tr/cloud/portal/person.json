@@ -1,0 +1,34 @@
+{
+  "backToPeople": "Tüm kişiler",
+  "personAccount": "Hesap",
+  "emailVerified": "Doğrulandı",
+  "emailNotVerified": "Doğrulanmadı",
+  "joinedRow": "Katılım",
+  "lastActiveRow": "Son etkinlik",
+  "signInMethods": "Giriş yöntemleri",
+  "twoStepRow": "İki adımlı giriş",
+  "twoStepNone": "Kurulmadı",
+  "passkeyCount": {
+    "one": "{count} geçiş anahtarı",
+    "many": "{count} geçiş anahtarı"
+  },
+  "personWorkspaces": "Çalışma alanları",
+  "personWorkspacesEmpty": "Hiçbir çalışma alanında değil.",
+  "workspaceMembers": {
+    "one": "{count} üye",
+    "many": "{count} üye"
+  },
+  "workspaceRoleAdmin": "Yönetici",
+  "workspaceRoleEditor": "Düzenleyici",
+  "workspaceRoleViewer": "Görüntüleyici",
+  "personSessions": "Oturumlar",
+  "noSessions": "Hiçbir yerde giriş yapılmadı.",
+  "personNotFound": "Böyle bir hesap yok",
+  "personNotFoundDescription": "Kaldırılmış olabilir. Kişi listesine dönün.",
+  "removeSignInMethod": "Kaldır",
+  "removeSignInMethodHeading": "{name} adlı kişinin giriş yöntemlerinden {provider} kaldırılsın mı?",
+  "removeSignInMethodDescription": "Bunu yeniden eklemedikçe onunla giriş yapamaz ve bu durum kendisine e-postayla bildirilir. Giriş yapmış cihazlar, siz her yerden çıkış yaptırana kadar oturumda kalır.",
+  "deletePersonAccount": "Hesabı sil",
+  "deletePersonAccountHeading": "{name} adlı kişinin hesabı silinsin mi?",
+  "deletePersonAccountDescription": "Katılma isteği hiç onaylanmadığı için hesabı, giriş yöntemleri ve isteği silinir. Etkinlik günlüğü adını ve e-postasını saklar. Yeniden kaydolabilir."
+}

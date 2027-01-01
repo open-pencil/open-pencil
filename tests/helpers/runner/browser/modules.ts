@@ -43,9 +43,11 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/color-space/scene.ts',
   '/tests/helpers/canvas/component-sets/scene.ts',
   '/tests/helpers/canvas/constraint-indicators/scene.ts',
+  '/tests/helpers/canvas/corners/containers.ts',
   '/tests/helpers/canvas/corners/scene.ts',
   '/tests/helpers/canvas/dither/scene.ts',
   '/tests/helpers/canvas/effects/scene.ts',
+  '/tests/helpers/canvas/export-preview/scene.ts',
   '/tests/helpers/canvas/frame-header/scene.ts',
   '/tests/helpers/canvas/figma-shader-paints/scene.ts',
   '/tests/helpers/canvas/gradient/scene.ts',
@@ -54,6 +56,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/image-previews/scene.ts',
   '/tests/helpers/canvas/image-upscale/scene.ts',
   '/tests/helpers/canvas/instance-sizing.ts',
+  '/tests/helpers/canvas/interactions/scene.ts',
   '/tests/helpers/canvas/junction-miters/scene.ts',
   '/tests/helpers/canvas/large-group/scene.ts',
   '/tests/helpers/canvas/layer-bounds/scene.ts',
@@ -91,6 +94,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/chat/render-stream/browser.ts',
   '/tests/helpers/collab/agent/browser.ts',
   '/tests/helpers/components/assets/scene.ts',
+  '/tests/helpers/export/reload-scene.ts',
   '/tests/helpers/find/scene.ts',
   '/tests/helpers/libraries/browser/scene.ts'
 ])

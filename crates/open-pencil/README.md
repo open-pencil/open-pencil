@@ -17,10 +17,11 @@ use open_pencil::scene_graph::{Variables, bindings};
 let file = std::fs::read("design.fig")?;
 let document = Document::open(&file)?;
 let (variables, _diagnostics) = Variables::read(&document)?;
+let records = document.records();
 for page in 0..document.index.pages.len() {
     let expansion = document.expand_page(page).expect("the page exists");
-    let properties = document.properties(&expansion)?;
-    for layer in bindings::bound_values(&document, &expansion, &properties, &variables)? {
+    let properties = records.properties(&expansion)?;
+    for layer in bindings::bound_values(&properties, &variables)? {
         let mut fields = (*properties.of(layer.occurrence)?).clone();
         bindings::apply(&mut fields, layer.shown());
         println!("{:?}", fields.name());

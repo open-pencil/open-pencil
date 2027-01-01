@@ -70,7 +70,7 @@ Click the font name in Typography, then type to search. Each font in the list sh
 Which fonts you can choose depends on where you run OpenPencil:
 
 - **Desktop app**: the fonts on your computer, and fonts from Google Fonts, Fontsource, Bunny Fonts, and Fontshare. Downloaded fonts are kept for next time.
-- **Browser**: Fontsource, Bunny Fonts, and Fontshare. Chrome and Edge also show the fonts on your computer once you allow it.
+- **Browser**: fonts from Google Fonts, Fontsource, Bunny Fonts, and Fontshare. Chrome and Edge also show the fonts on your computer once you allow it.
 
 Choose sources in **Settings → Fonts**, which the gear next to the font name opens. Inter is always there.
 

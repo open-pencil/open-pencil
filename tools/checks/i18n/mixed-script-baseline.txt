@@ -828,8 +828,10 @@ zh-cn:panels.iconSetMacAppOnly
 zh-cn:panels.sfSymbolsNeedMacApp
 zh-cn:panels.sfSymbolsNeedNewerMacOS
 ja:settings.nameImportedIcons
+ja:settings.codeComponentsDescription
 ja:settings.nameImportedIconsDescription
 zh-cn:settings.nameImportedIcons
+zh-cn:settings.codeComponentsDescription
 zh-cn:settings.nameImportedIconsDescription
 ja:settings.importingDescription
 ja:settings.windowFrameDescription

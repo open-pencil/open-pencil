@@ -29,7 +29,7 @@ function variantSet(
   name: string,
   axis: string,
   values: string[],
-  behaviour: Behaviour,
+  behaviour: Behaviour | null,
   draw?: (variant: string, value: string) => void
 ) {
   const pageId = graph.getPages()[0].id
@@ -53,7 +53,7 @@ function variantSet(
     draw?.(variant.id, value)
     return variant
   })
-  graph.updateNode(set.id, { pluginData: withBehaviour(set, behaviour) })
+  if (behaviour) graph.updateNode(set.id, { pluginData: withBehaviour(set, behaviour) })
   return variants
 }
 
@@ -126,6 +126,37 @@ describe('preview island controls', () => {
     })
     // It starts closed, as the document draws it.
     expect(createIslandState(controls).get('Overlay')?.booleans.open).toBe(false)
+  })
+
+  test('a control only the variant an interaction changed to holds runs, and keeps its state', () => {
+    const graph = new SceneGraph()
+    const off = switchOff(graph)
+    const [rest, settings] = variantSet(
+      graph,
+      'Panel',
+      'View',
+      ['Rest', 'Settings'],
+      null,
+      (id, view) => {
+        if (view === 'Settings') graph.createInstance(off.id, id, { name: 'Wifi' })
+      }
+    )
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    graph.createInstance(rest.id, card.id, { name: 'Panel' })
+    expect(islandModel(graph, card.id).controls.size).toBe(0)
+
+    const shown = new Map([['Panel', { componentId: settings.id }]])
+    const { controls } = islandModel(graph, card.id, shown)
+    expect(controls.get('Panel/Wifi')?.kind).toBe('switch')
+    const state = createIslandState(controls)
+    const wifi = state.get('Panel/Wifi')
+    if (!wifi) throw new Error('No switch')
+    wifi.booleans.value = true
+    expect(createIslandState(controls, state).get('Panel/Wifi')?.booleans.value).toBe(true)
+    expect(createIslandState(controls).get('Panel/Wifi')?.booleans.value).toBe(false)
+    // Another kind of control at the same path starts as it is drawn.
+    wifi.kind = 'slider'
+    expect(createIslandState(controls, state).get('Panel/Wifi')?.booleans.value).toBe(false)
   })
 
   test("a control only an overlay's open content holds runs, starting as drawn", () => {

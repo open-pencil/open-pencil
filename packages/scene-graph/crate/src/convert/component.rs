@@ -57,11 +57,22 @@ pub struct PropertyDefinition {
     pub slot_settings: Option<SlotSettings>,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyReference {
     pub property_id: Id,
     pub field: PropertyField,
+    pub own_content: Option<OwnContent>,
+}
+
+/// What a variant's own layer shows where that is not its set's default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnContent {
+    pub component_id: Id,
+    /// The SHA-256 of the text or visibility, in hex.
+    pub digest: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -80,14 +91,22 @@ pub struct SymbolLink {
     pub display_text: Option<String>,
 }
 
+/// What a layer's record says about component properties.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Component {
+pub struct ComponentProperties {
     pub component_property_definitions: Vec<PropertyDefinition>,
     pub component_property_references: Vec<PropertyReference>,
     pub component_property_assignments: Entries,
     pub component_property_values: Entries,
     pub variant_prop_specs: Vec<VariantSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Component {
+    #[serde(flatten)]
+    pub properties: ComponentProperties,
     pub component_key: Option<String>,
     pub source_library_key: Option<String>,
     pub publish_id: Option<Id>,
@@ -230,6 +249,7 @@ fn references(record: &NodeChange) -> Vec<PropertyReference> {
             Some(PropertyReference {
                 property_id: id_of(reference.def_id.as_ref()?),
                 field,
+                own_content: None,
             })
         })
         .collect()
@@ -243,7 +263,7 @@ fn named_values(name: &str) -> Entries {
         .collect()
 }
 
-impl Component {
+impl ComponentProperties {
     pub(crate) fn of(record: &NodeChange, kind: Kind) -> Self {
         let definitions: Vec<PropertyDefinition> = record
             .component_prop_defs()
@@ -303,6 +323,14 @@ impl Component {
             } else {
                 definitions
             },
+        }
+    }
+}
+
+impl Component {
+    pub(super) fn of(record: &NodeChange, kind: Kind) -> Self {
+        Self {
+            properties: ComponentProperties::of(record, kind),
             component_key: record.component_key().cloned(),
             source_library_key: record.source_library_key().cloned(),
             publish_id: set_id(record.publish_id()),

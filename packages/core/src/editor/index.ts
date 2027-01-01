@@ -6,6 +6,7 @@ export {
 export type { NodeEditCapability } from './capabilities'
 export {
   FixedLayersError,
+  InspectedLayerError,
   MoveOnlyLayersError,
   ReadOnlyDocumentError,
   RefusedEditError
@@ -94,6 +95,14 @@ export type { PastedTextLink } from './clipboard/web'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
+export {
+  DESIGNED_VARIANTS,
+  PlayInteractions,
+  variantStates,
+  variantTransitions,
+  type PendingChange,
+  type PlayVariants
+} from './play/variants'
 export {
   liveFrames,
   liveTimelineTime,

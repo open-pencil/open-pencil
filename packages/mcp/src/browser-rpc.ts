@@ -13,6 +13,7 @@ import {
   type AutomationTurn
 } from '@open-pencil/collab/automation'
 import { errorMessage, toError } from '@open-pencil/std/errors'
+import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 import { SECOND_MS, untilAborted } from '@open-pencil/std/timing'
 
 import type { MCPAccess } from '#mcp/auth'
@@ -54,13 +55,7 @@ type BrowserRPCBridgeOptions = {
 type ConnectionListener = (connected: boolean) => void
 
 /** Any JSON object; the per-type schemas below run only once its `type` is known. */
-const browserEnvelopeSchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.custom<Record<string, unknown>>(
-    (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-  )
-)
+const browserEnvelopeSchema = v.pipe(v.string(), v.parseJson(), v.custom<UnknownRecord>(isRecord))
 
 /** A stdio bridge client's `auth`, which takes the same token as the app's `register`. */
 const handshakeMessageSchema = v.object({
@@ -74,10 +69,7 @@ function stripEnvelope(msg: AutomationRequest | AutomationResponse): Record<stri
 }
 
 function responsePayload(result: unknown): RPCJSONObject {
-  if (result && typeof result === 'object' && !Array.isArray(result)) {
-    return result as RPCJSONObject
-  }
-  return { result }
+  return isRecord(result) ? result : { result }
 }
 
 function seconds(ms: number): number {

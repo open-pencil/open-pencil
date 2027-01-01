@@ -1,4 +1,5 @@
 import {
+  assertOpenableRecords,
   bytesStream,
   figCheckpointRecords,
   readStreamBytes,
@@ -25,6 +26,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { figCompressionLevel } from '#core/io/formats/fig/compression'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
+import { requestOriginalArchive } from '#core/kiwi/fig/population/client'
 import { figArchive } from '#core/kiwi/fig/session/archive/access'
 import {
   hasPendingReaderPages,
@@ -32,7 +34,6 @@ import {
   populateReaderExport,
   readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
-import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
 import { compressFigCanvas } from './compress'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
@@ -99,6 +100,7 @@ function appendInternalResources(context: InternalResourceContext): void {
           modeIdToGuid: context.modeIdToGuid,
           propertyIdToGuid: context.propertyIdToGuid,
           propertyCopyGuids: context.propertyCopyGuids,
+          gridTrackIds: context.gridTrackIds,
           pluginDataOverrides: context.pluginDataOverrides,
           runtime: context.runtime
         }
@@ -123,7 +125,8 @@ function appendInternalResources(context: InternalResourceContext): void {
  * archive and left unchanged is that archive, with only its `meta.json` renamed when
  * `documentName` differs from the name it records; a changed one is that archive with its changed
  * records patched in. The document data is encoded and compressed before this returns, and the
- * images and videos then pass through as views, so the archive is never held whole.
+ * images and videos then pass through as views, so the archive is never held whole. An archive
+ * whose records repeat a GUID is written without the repeats.
  */
 export async function exportFigFileStream(
   sourceGraph: SceneGraph,
@@ -136,8 +139,11 @@ export async function exportFigFileStream(
   // A read that left out an instance whose component would contain itself changed the document,
   // and the archive still holds that instance.
   const repairedLoops = (readerCheckpoint(sourceGraph)?.droppedRecordIds?.length ?? 0) > 0
+  const repeatsRecords = (await figArchive(sourceGraph)?.info())?.repeatsRecords === true
   const originalArchive =
-    reuseArchive && !dropsComments && !repairedLoops ? await originalFigArchive(sourceGraph) : null
+    reuseArchive && !dropsComments && !repairedLoops && !repeatsRecords
+      ? await requestOriginalArchive(sourceGraph)
+      : null
   if (originalArchive) {
     const reused = options.documentName
       ? renameFigArchive(originalArchive, options.documentName)
@@ -260,6 +266,8 @@ async function writeFigFile(
     )
     appendAll(nodeChanges, keyframeRecords)
   }
+
+  assertOpenableRecords(nodeChanges)
 
   const msg: Record<string, unknown> = {
     type: 'NODE_CHANGES',

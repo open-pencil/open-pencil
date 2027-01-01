@@ -20,4 +20,8 @@ describe('corner radii too big for the box', () => {
     expect(fittedCornerRadii(100, 40, [30, 30, 30, 30])).toEqual([20, 20, 20, 20])
     expect(fittedCornerRadii(100, 200, [200, 200, 200, 200])).toEqual([50, 50, 50, 50])
   })
+  test('a box with no room draws no corners', () => {
+    expect(fittedCornerRadii(-10, 20, [0, 0, 0, 0])).toEqual([0, 0, 0, 0])
+    expect(fittedCornerRadii(-10, 20, [16, 0, 8, 0])).toEqual([0, 0, 0, 0])
+  })
 })

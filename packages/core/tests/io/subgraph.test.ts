@@ -11,6 +11,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { sharedGoldPreviewFixture } from '@open-pencil/test-support/fig/fixtures'
 
 import { extractPageContext, pageContextCopies } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
 
 /** A Switch set with two variants, and a card on the same page holding an Off instance. */
 function cardWithSwitch() {
@@ -57,6 +58,23 @@ describe('extracting page context', () => {
     expect(graph.getNode(card.id)?.name).toBe('Card')
     expect(second.getNode(card.id)?.name).toBe('Card')
     expect(graph.getNode(instance.id)?.componentId).toBe(off.id)
+  })
+
+  test('lays out and switches layers without writing into the values they share', () => {
+    const { graph, pageId, card, instance, on } = cardWithSwitch()
+    graph.updateNode(card.id, { layoutMode: 'HORIZONTAL', itemSpacing: 4 })
+    graph.updateNode(on.id, { width: 60 })
+    graph.updateNode(instance.id, { opacity: 0.5 })
+    const before = structuredClone([...graph.nodes])
+    const copy = extractPageContext(graph, pageId, [card.id], {
+      componentSets: true,
+      shareComponents: true
+    })
+    copy.swapInstanceComponent(instance.id, on.id)
+    computeAllLayouts(copy, card.id)
+    copy.updateNode(instance.id, { name: 'Renamed' })
+    expect(copy.getNode(instance.id)?.componentId).toBe(on.id)
+    expect([...graph.nodes]).toEqual(before)
   })
 
   test('copies what holds the layers, which laying them out again writes to', () => {

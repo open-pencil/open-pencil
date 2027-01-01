@@ -4,7 +4,8 @@
 use open_pencil_fig::index::guid_string;
 use open_pencil_fig::model::{
     AssetRef, BlendMode, CodeComponentId, Color, ComponentPropAssignment, ImageScaleMode, Matrix,
-    NoiseType, Paint, PaintFilterMessage, PaintType, PatternAlignment, PatternTileType, Vector,
+    NodeChange, NodeType, NoiseType, Paint, PaintFilterMessage, PaintType, PatternAlignment,
+    PatternTileType, Vector,
 };
 use serde::Serialize;
 use serde_with::skip_serializing_none;
@@ -68,7 +69,7 @@ pub struct Fill {
     pub image_scale_mode: Option<ScaleMode>,
     pub image_transform: Option<Matrix>,
     pub image_rotation: Option<f64>,
-    pub filters: Option<ImageFilters>,
+    pub filters: Option<Box<ImageFilters>>,
     pub source_node_id: Option<Id>,
     pub scale: Option<f64>,
     pub spacing: Option<f64>,
@@ -195,7 +196,8 @@ impl Fill {
                 .paint_filter
                 .as_deref()
                 .filter(|_| media)
-                .and_then(image_filters),
+                .and_then(image_filters)
+                .map(Box::new),
             source_node_id: paint
                 .source_node_id
                 .as_ref()
@@ -217,6 +219,18 @@ impl Fill {
     }
 }
 
+/// A record's fill paints. A Figma code layer has none of its own: the picture of its last render
+/// stands in for them.
+pub(super) fn record_fill_paints(record: &NodeChange) -> Option<&Vec<Paint>> {
+    record.fill_paints().or_else(|| {
+        record
+            .code_snapshot()
+            .filter(|_| record.r#type() == Some(&NodeType::CodeInstance))?
+            .paints
+            .as_ref()
+    })
+}
+
 pub(super) fn fills(paints: Option<&Vec<Paint>>) -> Vec<Fill> {
     paints
         .map(|paints| paints.iter().map(Fill::of).collect())
@@ -231,7 +245,7 @@ mod tests {
     fn image_paint(mode: Option<ImageScaleMode>) -> Paint {
         Paint {
             r#type: Some(PaintType::Image),
-            image: Some(Box::new(Image {
+            image: Some(std::sync::Arc::new(Image {
                 hash: Some(vec![0x0a, 0xff].into()),
                 ..Image::default()
             })),
@@ -244,7 +258,7 @@ mod tests {
                 m11: 1.0,
                 m12: 0.0,
             }),
-            paint_filter: Some(Box::new(PaintFilterMessage {
+            paint_filter: Some(std::sync::Arc::new(PaintFilterMessage {
                 contrast: Some(0.15),
                 tint: Some(0.0),
                 ..PaintFilterMessage::default()

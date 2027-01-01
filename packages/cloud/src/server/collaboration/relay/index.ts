@@ -12,6 +12,7 @@ export {
   createCollaborationStateStore,
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
+  type RoomSnapshot,
   type SavedRoom
 } from './persistence'
 export type { RoomLoadRecord } from './loads'

@@ -1,0 +1,1 @@
+- Components with "Change to" interactions from Figma play in preview: they change variant on hover, press, click, and after a delay, with smart animate.
