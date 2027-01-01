@@ -6,7 +6,7 @@ import {
   DropdownMenuPortal,
   DropdownMenuTrigger
 } from 'reka-ui'
-import { computed, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 import { vTestId } from '@open-pencil/vue/testing'
@@ -27,7 +27,6 @@ import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import { useHeldContent } from '@/components/ui/overlay/held'
 
-import ThemeEditor from './ThemeEditor.vue'
 import ThemeSwatch from './ThemeSwatch.vue'
 
 /**
@@ -37,6 +36,15 @@ import ThemeSwatch from './ThemeSwatch.vue'
 const messages = useMessages('settings')
 const menuMessages = useMessages('menu')
 const themes = useThemeSettings(messages)
+/**
+ * The editor, its component specimens with it, loads the first time a theme is opened, since most
+ * people never make one; it stays mounted after, so closing it animates.
+ */
+const ThemeEditor = defineAsyncComponent(() => import('./ThemeEditor.vue'))
+const editorUsed = ref(false)
+watch(themes.editing, (open) => {
+  if (open) editorUsed.value = true
+})
 const menu = useMenuUI(undefined, { justify: 'start' })
 
 /** The theme in effect, which a new theme can start from. */
@@ -135,6 +143,7 @@ function appearanceLabel(theme: ThemeDefinition): string {
     />
   </SettingsSection>
   <ThemeEditor
+    v-if="editorUsed"
     v-model:open="themes.editing.value"
     v-model:theme="themes.draft.value"
     :heading="themes.heading.value"
