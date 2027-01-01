@@ -19,6 +19,9 @@ import {
 /**
  * How many elements a document may draw through references: `<use>`, `clip-path`, and `mask`. Each
  * reference copies what it names, so a small file whose copies hold copies grows without end.
+ * The number is a judgment: far more than artwork reuses, and few enough to import in about a
+ * second. It is lower than the 500,000 references librsvg allows, since each copied shape becomes a
+ * layer here rather than only being drawn.
  */
 const MAX_REFERENCED_ELEMENTS = 50_000
 
