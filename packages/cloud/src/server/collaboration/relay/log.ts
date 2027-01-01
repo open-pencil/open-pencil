@@ -47,9 +47,9 @@ export type RoomLog = {
   /**
    * Takes an editor's whole document in place of the room's (see `RoomState.compactWith`), for the
    * next save to write as the snapshot. Whether it took it. A room small enough to merge always
-   * may, and a large one when `merge` says so.
+   * may, and a large one when `merge` says so. `budget` is the size the copy may grow the room to.
    */
-  compactWith(document: Uint8Array, options?: { merge?: boolean }): boolean
+  compactWith(document: Uint8Array, options: { merge: boolean; budget: number }): boolean
 }
 
 /**
@@ -148,8 +148,8 @@ export async function openRoomLog(
       if (!isCostly() || copied) return false
       return Math.max(loggedCount / limits.updates, loggedBytes / byteLimit()) >= copyFrom
     },
-    compactWith(document, { merge = false } = {}) {
-      const taken = state.compactWith(document, { merge: merge || !isCostly() })
+    compactWith(document, { merge, budget }) {
+      const taken = state.compactWith(document, { merge: merge || !isCostly(), budget })
       if (!taken) {
         copyFrom = Math.max(copyFrom, loggedCount / limits.updates, loggedBytes / byteLimit())
         copyFrom += COPY_AGAIN_AFTER

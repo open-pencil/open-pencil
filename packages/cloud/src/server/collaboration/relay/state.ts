@@ -52,10 +52,11 @@ export type RoomState = {
    * updates are compared as they stream past, so this needs little memory beside the two documents.
    *
    * A copy that lacks something is turned away unless `merge` allows adding it, which merges the
-   * whole room, and then only when that leaves the room smaller. Null when the room did not take
-   * the copy; either way nothing the room has is lost.
+   * whole room, and then only when that leaves the room smaller. So is one that would grow the room
+   * past `budget` bytes, which would leave no space for the next edit. Null when the room did not
+   * take the copy; either way nothing the room has is lost.
    */
-  compactWith(document: Uint8Array, options: { merge: boolean }): Compaction | null
+  compactWith(document: Uint8Array, options: { merge: boolean; budget: number }): Compaction | null
 }
 
 /** A room as an editor's copy left it. */
@@ -302,16 +303,19 @@ export function createRoomState(initial: Uint8Array): RoomState {
       const edits = latest()
       return { latest: edits && lacked(edits.update), reply: deflateRawSync(lacked(base)) }
     },
-    compactWith(document, { merge }) {
+    compactWith(document, { merge, budget }) {
       // Without updates to merge in, a copy is worth taking only when it is smaller.
       const useful = recent.length > 0 || document.byteLength < base.byteLength
       const holds = useful ? holderOf(document) : null
       if (holds?.(base)) {
         const left = recent.filter((update) => !holds(update))
-        replace(document)
-        recent = left
-        bytes += left.reduce((total, update) => total + update.byteLength, 0)
-        return { document, left: [...left] }
+        const size = left.reduce((total, update) => total + update.byteLength, document.byteLength)
+        if (size <= Math.max(bytes, budget)) {
+          replace(document)
+          recent = left
+          bytes = size
+          return { document, left: [...left] }
+        }
       }
       if (!merge) return null
       const current = encode()

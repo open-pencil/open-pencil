@@ -138,6 +138,10 @@ export const DELETION_MARKS_RESERVE_BYTES = 64 * 1024
  */
 const DELETION_MARKS_RESERVE_FROM_BYTES = 16 * DELETION_MARKS_RESERVE_BYTES
 
+/** The size additions may bring a room of `limit` to. */
+const additionsBudget = (limit: number) =>
+  limit >= DELETION_MARKS_RESERVE_FROM_BYTES ? limit - DELETION_MARKS_RESERVE_BYTES : limit
+
 /**
  * Whether `update` leaves the room within `limit`. The room counts each update whole until it
  * merges them, which shares their bookkeeping, so a room past its limit by that count is merged
@@ -149,10 +153,10 @@ const DELETION_MARKS_RESERVE_FROM_BYTES = 16 * DELETION_MARKS_RESERVE_BYTES
  */
 function fits(state: RoomState, update: PeerUpdate, limit: number) {
   const size = update.data.byteLength
-  const reserve = limit >= DELETION_MARKS_RESERVE_FROM_BYTES ? DELETION_MARKS_RESERVE_BYTES : 0
-  if (state.bytes + size <= limit - reserve) return true
+  const budget = additionsBudget(limit)
+  if (state.bytes + size <= budget) return true
   state.encode()
-  if (state.bytes + size <= limit - reserve) return true
+  if (state.bytes + size <= budget) return true
   if (!state.deletesOnlyHeld(update.data)) return false
   if (!update.adds) return true
   return update.deletes && state.bytes + size <= limit && state.addsOnlyDeletionMarks(update.data)
@@ -246,7 +250,7 @@ function compactWithCopy(
 ): boolean {
   try {
     const copy = decodeRoomUpdate(payload, { limit, compressed: true })
-    return copy !== null && content.log.compactWith(copy, { merge })
+    return copy !== null && content.log.compactWith(copy, { merge, budget: additionsBudget(limit) })
   } catch {
     return false
   }

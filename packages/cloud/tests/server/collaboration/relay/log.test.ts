@@ -7,6 +7,8 @@ import * as Y from 'yjs'
 
 const room = { documentId: crypto.randomUUID(), roomEpoch: 0 }
 const limits = { updates: 3, bytes: 1 << 20 }
+/** How the relay takes a copy that is not there to free deletions, in a room far from its limit. */
+const taking = { merge: false, budget: 32 << 20 }
 
 async function openLog(store = memoryStateStore().store, logLimits = limits) {
   return { ...(await openRoomLog(store, room, logLimits)), store }
@@ -213,7 +215,7 @@ describe('room log', () => {
     bob.type(log, '!')
     const copy = Y.encodeStateAsUpdateV2(alice.document)
     const before = state.bytes
-    expect(log.compactWith(copy)).toBe(true)
+    expect(log.compactWith(copy, taking)).toBe(true)
     expect(state.bytes).toBeLessThan(before / 10)
     expect(textOf(state)).toContain('kept')
     expect(textOf(state)).toContain('!')
@@ -245,7 +247,7 @@ describe('room log', () => {
     const bob = editor()
     bob.type(log, '!')
     refuse = true
-    expect(log.compactWith(Y.encodeStateAsUpdateV2(alice.document))).toBe(true)
+    expect(log.compactWith(Y.encodeStateAsUpdateV2(alice.document), taking)).toBe(true)
     await expect(log.save()).rejects.toThrow('Object store unavailable')
     refuse = false
     await log.save()
@@ -275,7 +277,7 @@ describe('room log', () => {
       const bob = editor()
       bob.type(log, '!')
       const copy = Y.encodeStateAsUpdateV2(alice.document)
-      expect(log.compactWith(copy)).toBe(true)
+      expect(log.compactWith(copy, taking)).toBe(true)
       expect(state.merged).toBe(false)
       await log.save()
       expect(log.wantsCopy()).toBe(false)
@@ -298,7 +300,7 @@ describe('room log', () => {
       alice.type(opened.log, 'a')
       await opened.log.save()
       expect(opened.log.wantsCopy()).toBe(true)
-      expect(opened.log.compactWith(Y.encodeStateAsUpdateV2(stale))).toBe(false)
+      expect(opened.log.compactWith(Y.encodeStateAsUpdateV2(stale), taking)).toBe(false)
       expect(opened.log.wantsCopy()).toBe(false)
       expect(opened.state.merged).toBe(false)
       expect(textOf(opened.state) === alice.document.getText('t').toJSON()).toBe(true)
@@ -324,7 +326,7 @@ describe('room log', () => {
     const held = state.encode()
     // A copy holding more than the room, as one with edits still on their way does.
     alice.document.getText('t').insert(3, 'def')
-    expect(log.compactWith(Y.encodeStateAsUpdateV2(alice.document))).toBe(false)
+    expect(log.compactWith(Y.encodeStateAsUpdateV2(alice.document), taking)).toBe(false)
     expect(state.encode()).toBe(held)
   })
 
