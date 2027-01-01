@@ -1,0 +1,1 @@
+- Text overrides in instances keep their glyphs and placement when you save a `.fig` file and reopen it without the original font.
