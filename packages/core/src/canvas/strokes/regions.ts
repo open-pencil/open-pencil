@@ -18,7 +18,7 @@ import { getStrokeCapEntity, getStrokeJoinEntity } from './draw'
 
 type Stroke = SceneNode['strokes'][0]
 type Partners = Map<number, Map<number, number>>
-export type FillTest = (x: number, y: number) => boolean
+type FillTest = (x: number, y: number) => boolean
 
 const GAP_PROBE_DISTANCE = 0.25
 const MAX_CELLS_PER_FILL = 16
@@ -48,10 +48,16 @@ function enclosingBounds(boxes: Float32Array[]): Float32Array {
   return enclosing
 }
 
-function indexedFillTest(fills: Path[]): FillTest {
-  const bounds = fills.map((fill) => fill.getBounds())
+/**
+ * Whether any of several fills holds a point, asking `holds` only of those whose `bounds`, as
+ * left, top, right, and bottom, lie near it.
+ */
+export function indexedFillTest(
+  bounds: Float32Array[],
+  holds: (index: number, x: number, y: number) => boolean
+): FillTest {
   const enclosing = enclosingBounds(bounds)
-  const side = Math.max(1, Math.ceil(Math.sqrt(fills.length)))
+  const side = Math.max(1, Math.ceil(Math.sqrt(bounds.length)))
   const cellWidth = (enclosing[2] - enclosing[0]) / side || 1
   const cellHeight = (enclosing[3] - enclosing[1]) / side || 1
   const column = (x: number) => clamp(Math.floor((x - enclosing[0]) / cellWidth), 0, side - 1)
@@ -82,7 +88,7 @@ function indexedFillTest(fills: Path[]): FillTest {
     }
   }
   const fillHolds = (index: number, x: number, y: number) =>
-    holdsPoint(bounds[index], x, y) && fills[index].contains(x, y)
+    holdsPoint(bounds[index], x, y) && holds(index, x, y)
   return (x, y) => {
     if (!holdsPoint(enclosing, x, y)) {
       return false
@@ -219,7 +225,10 @@ export function regionStrokeOutline(
 ): Path | null {
   let fillTest: FillTest | null = null
   const isFilled: FillTest = (x, y) => {
-    fillTest ??= indexedFillTest(fills)
+    fillTest ??= indexedFillTest(
+      fills.map((fill) => fill.getBounds()),
+      (index, px, py) => fills[index].contains(px, py)
+    )
     return fillTest(x, y)
   }
   const options = {

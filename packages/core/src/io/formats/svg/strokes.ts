@@ -2,6 +2,7 @@ import type { SceneNode, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 import {
   computeAccurateBounds,
   drawsStroke,
+  pointBounds,
   vectorStrokeMode
 } from '@open-pencil/scene-graph/geometry'
 import { containsByWinding, shapeOutline } from '@open-pencil/scene-graph/outline'
@@ -9,7 +10,7 @@ import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
-import { regionBorders } from '#core/canvas/strokes/regions'
+import { indexedFillTest, regionBorders } from '#core/canvas/strokes/regions'
 import { isOpenVector } from '#core/vector/connectivity'
 
 import { booleanOutlines } from './boolean/outline'
@@ -194,14 +195,30 @@ function vectorStrokeSide(
   outlines: readonly FillOutline[],
   ctx: SVGExportContext
 ): Attrs {
+  return keptToSide(stroke, strokedBox(node, box, stroke), outlines, ctx)
+}
+
+/** `box` with room for what `stroke` paints past it. */
+function strokedBox(node: SceneNode, box: Rect, stroke: Stroke): Rect {
   const margin = strokeReach(stroke, node)
-  const bounds = {
+  return {
     x: box.x - margin,
     y: box.y - margin,
     width: box.width + margin * 2,
     height: box.height + margin * 2
   }
-  return keptToSide(stroke, bounds, outlines, ctx)
+}
+
+/** `bounds` grown to whole units, as a mask's region. */
+function maskRegion(bounds: Rect): Rect {
+  const x = Math.floor(bounds.x)
+  const y = Math.floor(bounds.y)
+  return {
+    x,
+    y,
+    width: Math.ceil(bounds.x + bounds.width) - x,
+    height: Math.ceil(bounds.y + bounds.height) - y
+  }
 }
 
 /** The path data of a stroke beside a vector's regions, by how many times its weight it draws. */
@@ -212,9 +229,14 @@ function borderPaths(
 ): { d: string; widths: number }[] {
   // One region's outline keeps its rounded corners.
   if (network.regions.length === 1) return [{ d: outlines.map(({ d }) => d).join(''), widths: 2 }]
-  const areas = shapeOutline(node, FLATTENING)?.areas ?? []
-  const isFilled = (x: number, y: number) =>
-    areas.some(({ contours, windingRule }) => containsByWinding(contours, windingRule, { x, y }))
+  const areas = (shapeOutline(node, FLATTENING)?.areas ?? []).flatMap((area) => {
+    const box = pointBounds(area.contours.flat())
+    return box ? [{ ...area, bounds: Float32Array.of(box.minX, box.minY, box.maxX, box.maxY) }] : []
+  })
+  const isFilled = indexedFillTest(
+    areas.map(({ bounds }) => bounds),
+    (index, x, y) => containsByWinding(areas[index].contours, areas[index].windingRule, { x, y })
+  )
   return regionBorders(network, true, isFilled).map(({ widths, trace }) => {
     const parts: string[] = []
     trace(svgPathSink(parts, round))
@@ -251,14 +273,21 @@ export function sidedRegionStroke(
     'stroke-width': round(stroke.weight * widths)
   }))
   if (borders.length === 1) return [svg('path', { ...borders[0], ...side })]
-  // Opaque paths in a translucent group, so the stroke paints where they overlap only once.
-  return [
-    svgElement(
-      'g',
-      { opacity: strokeAttrs['stroke-opacity'], ...side },
-      borders.map((border) => svg('path', { ...border, 'stroke-opacity': undefined }))
-    )
-  ]
+  // The borders overlap, and a translucent stroke paints there only once: a solid as opaque lines
+  // in a translucent group, and a paint with transparency of its own through a mask of the lines.
+  const opacity = strokeAttrs['stroke-opacity']
+  if (stroke.type === 'SOLID' && stroke.color.a === 1) {
+    const lines = borders.map((border) => svg('path', { ...border, 'stroke-opacity': undefined }))
+    return [svgElement('g', { opacity, ...side }, lines)]
+  }
+  const region = maskRegion(strokedBox(node, box, stroke))
+  const id = nextDefId(ctx, 'mask')
+  const lines = borders.map((border) =>
+    svg('path', { ...border, stroke: '#fff', 'stroke-opacity': undefined })
+  )
+  ctx.defs.push(svgElement('mask', { id, maskUnits: 'userSpaceOnUse', ...region }, lines))
+  const paint = { fill: strokeAttrs.stroke, 'fill-opacity': opacity, mask: `url(#${id})` }
+  return [svgElement('g', side, [svg('rect', { ...region, ...paint })])]
 }
 
 /** A stroke's outline, filled with the stroke's paint. */
@@ -290,11 +319,7 @@ function keptToSide(
     return { 'clip-path': `url(#${clipId})` }
   }
   const maskId = nextDefId(ctx, 'mask')
-  const x = Math.floor(bounds.x)
-  const y = Math.floor(bounds.y)
-  const width = Math.ceil(bounds.x + bounds.width) - x
-  const height = Math.ceil(bounds.y + bounds.height) - y
-  ctx.defs.push(outsideMask(maskId, { x, y, width, height }, outlines))
+  ctx.defs.push(outsideMask(maskId, maskRegion(bounds), outlines))
   return { mask: `url(#${maskId})` }
 }
 

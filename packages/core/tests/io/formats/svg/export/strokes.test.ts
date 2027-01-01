@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Fill, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 import { moveBlob } from '@open-pencil/test-support/geometry'
+import { straightSegment } from '@open-pencil/test-support/junction-networks'
 
 import { BLACK_STROKE, loopsNetwork, paths, rects, solid, square, svgOf } from './helpers'
 
@@ -145,13 +146,8 @@ describe("a vector's saved stroke", () => {
 })
 
 describe("a stroke beside a vector's regions", () => {
-  const straight = (ends: [start: number, end: number][]): VectorNetwork['segments'] =>
-    ends.map(([start, end]) => ({
-      start,
-      end,
-      tangentStart: { x: 0, y: 0 },
-      tangentEnd: { x: 0, y: 0 }
-    }))
+  const straight = (ends: [start: number, end: number][]) =>
+    ends.map(([start, end]) => straightSegment(start, end))
   const stroked = (stroke: Partial<Stroke>, vectorNetwork: VectorNetwork) =>
     svgOf((graph, pageId) => [
       graph.createNode('VECTOR', pageId, {
@@ -197,32 +193,49 @@ describe("a stroke beside a vector's regions", () => {
     expect(x + width).toBeGreaterThanOrEqual(122)
   })
 
+  const adjacent: VectorNetwork = {
+    vertices: [...square(0, 0, 20), { x: 40, y: 0 }, { x: 40, y: 20 }],
+    segments: straight([
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+      [1, 4],
+      [4, 5],
+      [5, 2]
+    ]),
+    regions: [
+      { windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] },
+      { windingRule: 'NONZERO', loops: [[4, 5, 6, 1]] }
+    ]
+  }
+
   test('keeps its own weight on a border they share, as one translucent shape', () => {
-    const svg = stroked(
-      { align: 'INSIDE', opacity: 0.5 },
-      {
-        vertices: [...square(0, 0, 20), { x: 40, y: 0 }, { x: 40, y: 20 }],
-        segments: straight([
-          [0, 1],
-          [1, 2],
-          [2, 3],
-          [3, 0],
-          [1, 4],
-          [4, 5],
-          [5, 2]
-        ]),
-        regions: [
-          { windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] },
-          { windingRule: 'NONZERO', loops: [[4, 5, 6, 1]] }
-        ]
-      }
-    )
+    const svg = stroked({ align: 'INSIDE', opacity: 0.5 }, adjacent)
     expect(svg).toMatch(/<g opacity="0.5" clip-path="url\(#clip\d+\)">/)
     const line = 'fill="none" stroke="#000000"'
     expect(paths(svg).slice(-2)).toEqual([
       `<path d="M0 0L20 0L40 0L40 20L20 20L0 20L0 0ZM20 0L20 20" ${line} stroke-width="2"/>`,
       `<path d="M0 0L20 0L40 0L40 20L20 20L0 20L0 0Z" ${line} stroke-width="4"/>`
     ])
+  })
+
+  test('paints a gradient with transparent stops once where their borders overlap', () => {
+    const svg = stroked(
+      {
+        align: 'INSIDE',
+        type: 'GRADIENT_LINEAR',
+        gradientStops: [
+          { position: 0, color: { r: 1, g: 0, b: 0, a: 0.5 } },
+          { position: 1, color: { r: 0, g: 0, b: 1, a: 0.5 } }
+        ],
+        gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      },
+      adjacent
+    )
+    expect(svg).toMatch(/<mask [^>]*>\s*(<path [^>]*stroke="#fff"[^>]*>\s*){2}<\/mask>/)
+    expect(rects(svg)).toHaveLength(1)
+    expect(rects(svg)[0]).toMatch(/fill="url\(#grad\d+\)" mask="url\(#mask\d+\)"/)
   })
 
   test('ends a border at a junction where a shared one goes on, as on the canvas', () => {
