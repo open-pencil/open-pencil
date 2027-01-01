@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-export const guidSchema = v.object({ sessionID: v.number(), localID: v.number() })
+import { guidSchema } from '../schema'
 
 /** A record's reference to a variable; only an alias names one. */
 export const variableDataSchema = v.looseObject({

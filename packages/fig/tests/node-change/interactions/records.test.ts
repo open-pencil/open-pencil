@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
 import { releaseUnwrittenTargets } from '#fig/node-change/interactions/release'
+import { motionVariableAliases } from '#fig/node-change/interactions/variables'
 import { extractInteractions } from '#fig/node-change/slides/index'
-import { motionVariableAliases } from '#fig/node-change/slides/motion'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
