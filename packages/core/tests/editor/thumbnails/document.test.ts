@@ -1,15 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { documentThumbnailId, setDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { createEditor, ReadOnlyDocumentError, type Editor } from '#core/editor'
+import { ReadOnlyDocumentError, type Editor } from '#core/editor'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function withFrames() {
-  editor = createEditor()
+  editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const cover = editor.graph.createNode('FRAME', pageId, { name: 'Cover' })
   const shape = editor.graph.createNode('RECTANGLE', pageId, { name: 'Shape' })

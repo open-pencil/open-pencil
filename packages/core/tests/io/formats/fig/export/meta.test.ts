@@ -1,10 +1,10 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { omit } from 'es-toolkit'
 import { unzipSync } from 'fflate'
 import * as v from 'valibot'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
@@ -120,29 +120,25 @@ describe('.fig meta.json', () => {
 
     const ck = await getCanvasKit()
 
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
+    const renderer = testRenderer(ck)
 
     renderer.renderSceneToCanvas = () => {
       throw new Error('Preview renderer unavailable')
     }
 
-    try {
-      const saved = await exportFigFile(graph, { ck, renderer, pageId })
+    const saved = await exportFigFile(graph, { ck, renderer, pageId })
 
-      const reopened = await parseFigFile(saved.slice().buffer, { populate: 'first-page' })
+    const reopened = await parseFigFile(saved.slice().buffer, { populate: 'first-page' })
 
-      const [page] = reopened.getPages()
+    const [page] = reopened.getPages()
 
-      expect(reopened.getChildren(page.id).map((node) => node.name)).toEqual(['Edited card'])
+    expect(reopened.getChildren(page.id).map((node) => node.name)).toEqual(['Edited card'])
 
-      const { meta, thumbnailSize } = readArchive(saved)
+    const { meta, thumbnailSize } = readArchive(saved)
 
-      expect(thumbnailSize).toEqual({ width: 1, height: 1 })
+    expect(thumbnailSize).toEqual({ width: 1, height: 1 })
 
-      expect(meta.client_meta.thumbnail_size).toEqual(thumbnailSize)
-    } finally {
-      renderer.destroy()
-    }
+    expect(meta.client_meta.thumbnail_size).toEqual(thumbnailSize)
   })
 
   test('a reopened file keeps its meta.json until an edit writes a new one', async () => {

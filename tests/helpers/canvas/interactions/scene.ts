@@ -1,7 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { emptyBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 type Interaction = SceneNode['interactions'][number]
 

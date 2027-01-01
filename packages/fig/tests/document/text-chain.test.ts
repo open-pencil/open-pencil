@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { materializeDocument } from '@open-pencil/fig'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('nested source instances inherit text geometry and paints without clone repair', () => {
-  const guid = (localID: number) => ({ sessionID: 1, localID })
   const { graph, sources } = materializeDocument([
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'SYMBOL',

@@ -8,10 +8,6 @@ beforeAll(async () => {
   await initCodec()
 })
 
-export function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
 export const ROOT_GUID = { sessionID: 1, localID: 0 }
 
 export function toKiwi(node: ReturnType<SceneGraph['createNode']>, graph: SceneGraph) {

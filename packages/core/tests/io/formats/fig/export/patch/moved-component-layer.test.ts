@@ -7,8 +7,9 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { guid } from '@open-pencil/test-support/fig/guid'
-import { layersUnder, namesUnder } from '@open-pencil/test-support/fig/traversal'
+import { layersUnder, namesUnder } from '@open-pencil/test-support/traversal'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 import { populateFigInternalPages } from '#core/kiwi/fig/session/document-state'
@@ -84,7 +85,7 @@ const pageNamed = (graph: SceneGraph, name: string) =>
  * as a reopened save has them.
  */
 async function reopenedLayers(graph: SceneGraph) {
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer, {
+  const reopened = await reopenFig(graph, {
     populate: 'all'
   })
   populateFigInternalPages(reopened)

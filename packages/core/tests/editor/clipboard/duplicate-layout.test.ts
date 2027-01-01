@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 function requireNode(id: string) {
   const found = editor.graph.getNode(id)
@@ -20,7 +19,7 @@ function box(id: string) {
 
 describe('duplicating inside auto layout', () => {
   test('places the copy in the flow and hugs the parent, then undo and redo do too', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const left = editor.graph.createNode('FRAME', page, { x: 0, y: 0, width: 100, height: 80 })
     const right = editor.graph.createNode('FRAME', page, { x: 160, y: 0, width: 100, height: 80 })
@@ -58,7 +57,7 @@ describe('duplicating inside auto layout', () => {
   })
 
   test('reflows a vertical hugging parent with spacing when a child is duplicated', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',

@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -63,6 +64,5 @@ test('vector edit mode hatches the hovered and the picked region', async () => {
     return { picked: [...(edit?.selectedRegions ?? [])], hovered: edit?.hoveredRegion ?? null }
   })
   expect(regions).toEqual({ picked: [0], hovered: 1 })
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('region-hatch.png')
+  await expectCanvas(editor.canvas, 'region-hatch')
 })

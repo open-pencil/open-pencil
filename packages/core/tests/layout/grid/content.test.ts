@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, fr, gridFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, fr, gridFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph, type GridTrack, type SceneNode } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { withTextMeasurer } from '#core/layout/text/measurement'
 
@@ -25,7 +26,7 @@ function cellSize(
   build: (graph: SceneGraph, gridId: string) => SceneNode
 ) {
   const graph = new SceneGraph()
-  const grid = gridFrame(graph, pageId(graph), columns, rows, { width: 300, height: 200 })
+  const grid = gridFrame(graph, firstPageId(graph), columns, rows, { width: 300, height: 200 })
   const layer = build(graph, grid.id)
   graph.updateNode(layer.id, FILLS_BOTH)
   computeLayout(graph, grid.id)

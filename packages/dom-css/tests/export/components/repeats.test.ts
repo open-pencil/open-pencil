@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { COLORS, componentSet, slot } from '#dom-css-tests/behaviours/fixtures/sets'
+import { COLORS } from '#dom-css-tests/behaviours/fixtures/sets'
 import type { StateElement } from '#dom-css/behaviours/states/types'
 import { activeTriggers, type RepeatedPart } from '#dom-css/export/components/repeats'
 import { exportStorybook } from '#dom-css/index'
@@ -9,6 +9,7 @@ import type { DesignStyleDeclaration } from '#dom-css/types'
 
 import type { Effect } from '@open-pencil/scene-graph'
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { componentSet, slot } from '@open-pencil/test-support/component-sets'
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
 
 function layer(

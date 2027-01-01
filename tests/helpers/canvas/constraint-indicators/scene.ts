@@ -1,6 +1,5 @@
 import type { ConstraintType, SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A rectangle with the given constraints inside a frame turned by `rotation` degrees. */
 export function createConstrainedLayerScene(

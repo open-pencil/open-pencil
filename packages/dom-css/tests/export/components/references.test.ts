@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { COLORS, componentSet } from '#dom-css-tests/behaviours/fixtures/sets'
+import { COLORS } from '#dom-css-tests/behaviours/fixtures/sets'
 import { componentModel } from '#dom-css/export/components/model'
 import { referenceValues } from '#dom-css/export/components/references'
 
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { componentSet } from '@open-pencil/test-support/component-sets'
 
 /** A checkbox that draws invalid twice: as its own Invalid property and as a State value. */
 function doublyInvalidCheckbox() {

@@ -3,6 +3,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { boardDriver } from '#tests/helpers/canvas/board-driver'
 import { cropSourceCenter, imageCropDriver } from '#tests/helpers/canvas/image-crop/driver'
+import { getNodeById, getZoom } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 const crop = imageCropDriver(
@@ -233,8 +234,7 @@ test('a picker ratio crops the layer to it, and its handles keep it', async () =
 test('the canvas dispatcher forwards crop modifiers at 200% on reflected geometry', async () => {
   const scene = await crop.show('workflow')
   await crop.enterByDoubleClick(scene)
-  const zoom = await editor.page.evaluate(() => window.openPencil?.getStore?.().state.zoom)
-  expect(zoom).toBe(2)
+  expect(await getZoom(editor.page)).toBe(2)
   await editor.canvas.clearHistory()
 
   const beforeAlt = await crop.corners()
@@ -346,12 +346,7 @@ test('selection, page, paint deletion, node deletion, and read-only clear crop m
   await crop.enterByDoubleClick(scene)
   await editor.canvas.deleteSelection()
   await expect.poll(() => crop.edit()).toBeNull()
-  expect(
-    await editor.page.evaluate(
-      (id) => window.openPencil?.getStore?.().graph.getNode(id) ?? null,
-      scene.nodeId
-    )
-  ).toBeNull()
+  expect(await getNodeById(editor.page, scene.nodeId)).toBeNull()
 
   await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

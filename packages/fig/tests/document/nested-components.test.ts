@@ -7,11 +7,11 @@ import { createFigDocumentSession } from '#fig/document/session'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('constructs nested definitions once under their actual component parent', () => {
   const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     { guid: guid(3), type: 'SYMBOL', parentIndex: { guid: guid(2), position: 'a' } },
     { guid: guid(4), type: 'SYMBOL', parentIndex: { guid: guid(3), position: 'a' } },
     {
@@ -39,8 +39,7 @@ test('constructs nested definitions once under their actual component parent', (
 
 function nestedComponentRecords(): NodeChange[] {
   return [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     { guid: guid(3), type: 'SYMBOL', parentIndex: { guid: guid(2), position: 'a' } },
     { guid: guid(4), type: 'SYMBOL', parentIndex: { guid: guid(3), position: 'a' } },
     {

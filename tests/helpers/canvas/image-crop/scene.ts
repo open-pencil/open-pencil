@@ -7,6 +7,7 @@ import {
 import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { prepareGraphTransfer } from '@open-pencil/scene-graph/transfer'
+import { solid } from '@open-pencil/test-support/paints'
 
 export type ImageCropScenePreset =
   | 'workflow'
@@ -115,15 +116,6 @@ function imageStroke(
     ...imagePaint(imageHash, crop, transform),
     weight: 28,
     align: 'CENTER'
-  }
-}
-
-function solid(r: number, g: number, b: number): Fill {
-  return {
-    type: 'SOLID',
-    color: { r, g, b, a: 1 },
-    opacity: 1,
-    visible: true
   }
 }
 

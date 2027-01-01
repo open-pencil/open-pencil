@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { pageId, rect } from './helpers'
+import { rect } from './helpers'
 
 describe('updateNode', () => {
   test('non-layout change does not clear absPosCache', () => {
@@ -33,7 +34,7 @@ describe('updateNode', () => {
 
   test('instance index updated on componentId change', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const comp1 = graph.createNode('COMPONENT', page, {
       name: 'C1',
       x: 0,
@@ -95,7 +96,7 @@ describe('updateNode', () => {
 
   test('paddingLeft change clears absPosCache', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frameId = graph.createNode('FRAME', page, {
       name: 'F',
       x: 0,
@@ -111,7 +112,7 @@ describe('updateNode', () => {
 
   test('layoutMode change clears absPosCache', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frameId = graph.createNode('FRAME', page, {
       name: 'F',
       x: 0,
@@ -164,7 +165,7 @@ describe('updateNode', () => {
 
   test('textPicture is nulled when text properties change on TEXT node', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const textId = graph.createNode('TEXT', page, {
       name: 'T',
       x: 0,
@@ -187,7 +188,7 @@ describe('updateNode', () => {
 
   test('a leading trim change drops the saved text drawing and layout', () => {
     const graph = new SceneGraph()
-    const text = graph.createNode('TEXT', pageId(graph), { width: 100, height: 20 })
+    const text = graph.createNode('TEXT', firstPageId(graph), { width: 100, height: 20 })
     text.textPicture = new Uint8Array([1, 2, 3])
     text.derivedLayout = { width: 100, height: 20 }
     graph.updateNode(text.id, { leadingTrim: 'CAP_HEIGHT' })
@@ -197,7 +198,7 @@ describe('updateNode', () => {
 
   test('derivedTextGlyphs are nulled when text rendering properties change on TEXT node', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const textId = graph.createNode('TEXT', page, {
       name: 'T',
       x: 0,
@@ -219,7 +220,7 @@ describe('updateNode', () => {
 
     for (const changes of pictureOnlyChanges) {
       const graph = new SceneGraph()
-      const page = pageId(graph)
+      const page = firstPageId(graph)
       const textId = graph.createNode('TEXT', page, {
         name: 'T',
         text: 'Imported text',
@@ -238,7 +239,7 @@ describe('updateNode', () => {
 
   test('derivedTextGlyphs survive non-text property change on TEXT node', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const textId = graph.createNode('TEXT', page, {
       name: 'T',
       x: 0,
@@ -257,7 +258,7 @@ describe('updateNode', () => {
 
   test('textPicture survives non-text property change on TEXT node', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const textId = graph.createNode('TEXT', page, {
       name: 'T',
       x: 0,
@@ -279,7 +280,7 @@ describe('updateNode', () => {
 
   test('textPicture is nulled when textPicture is already null', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const textId = graph.createNode('TEXT', page, {
       name: 'T',
       x: 0,

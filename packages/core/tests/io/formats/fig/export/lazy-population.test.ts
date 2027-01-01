@@ -59,7 +59,7 @@ describe('FIG population export lifecycle', () => {
 
     const exported = await exportFigFile(graph)
     expect(graph.getChildren(instance.id)).toHaveLength(0)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer, { populate: 'all' })
+    const reimported = await parseFigFile(exported.slice().buffer, { populate: 'all' })
     const reimportedInstance = [...reimported.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.name === 'Button instance'
     )
@@ -95,7 +95,7 @@ describe('FIG population export lifecycle', () => {
     expect(graph.getNode(partial.textId)?.text).toBe('Lab')
     expect(graph.getNode(empty.textId)?.text).toBe('')
     expect(graph.getChildren(secondPage.id)[0]?.childIds).toHaveLength(0)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer, { populate: 'all' })
+    const reimported = await parseFigFile(exported.slice().buffer, { populate: 'all' })
     const reimportedPartial = [...reimported.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.name === 'Partially edited instance'
     )

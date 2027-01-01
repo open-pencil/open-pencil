@@ -1,5 +1,7 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, onTestFinished, test } from 'bun:test'
 
+import { alice } from '#cloud-tests/helpers/app'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { contractClient, outcome } from '#cloud-tests/helpers/contract'
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
@@ -11,24 +13,11 @@ import {
   createDefaultCloudPolicy,
   createRevisionCompactionService,
   EntitlementOpenFeatureProvider,
-  parseCloudServerConfig,
-  StaticEntitlementSource,
-  type CloudActor
+  StaticEntitlementSource
 } from '#cloud/server'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
+const config = cloudTestConfig()
 
-const alice: CloudActor = { userId: 'alice', email: 'alice@example.com', name: 'Alice' }
 const DAY_MS = 24 * 60 * 60_000
 const FILE_BYTES = 128
 const OCTETS = 'application/octet-stream'
@@ -40,6 +29,7 @@ type Image = { name: string; checksum: string; byteSize: number }
 
 async function testApp() {
   const runtime = await createCloudTestDatabase()
+  onTestFinished(() => runtime.close())
   const objects = createMemoryObjectStore()
   const queries = { count: 0 }
   const app = createCloudApp({
@@ -197,26 +187,22 @@ const logo: Image = { name: '2c3d', checksum: checksumOf('L'), byteSize: 300 }
 describe('Cloud document images', () => {
   test('stores each image once and gives a save its images back under their names', async () => {
     const context = await testApp()
-    try {
-      expect(await context.uploadImages([photo, logo])).toHaveLength(2)
-      expect(await context.save([photo, logo])).toBe('ok')
-      const download = await context.download()
-      expect(
-        download.images.map(({ name, checksum, byteSize }) => ({ name, checksum, byteSize }))
-      ).toEqual([photo, logo])
+    expect(await context.uploadImages([photo, logo])).toHaveLength(2)
+    expect(await context.save([photo, logo])).toBe('ok')
+    const download = await context.download()
+    expect(
+      download.images.map(({ name, checksum, byteSize }) => ({ name, checksum, byteSize }))
+    ).toEqual([photo, logo])
 
-      // The workspace has both, so the next save uploads neither, even under another name.
-      const renamed = { ...photo, name: 'renamed' }
-      expect(await context.uploadImages([renamed, logo])).toHaveLength(0)
-      expect(await context.save([renamed, logo])).toBe('ok')
-      expect((await context.usage()).usage).toEqual({
-        bytesUsed: FILE_BYTES + photo.byteSize + logo.byteSize,
-        objectCount: 3,
-        documentCount: 1
-      })
-    } finally {
-      await context.runtime.close()
-    }
+    // The workspace has both, so the next save uploads neither, even under another name.
+    const renamed = { ...photo, name: 'renamed' }
+    expect(await context.uploadImages([renamed, logo])).toHaveLength(0)
+    expect(await context.save([renamed, logo])).toBe('ok')
+    expect((await context.usage()).usage).toEqual({
+      bytesUsed: FILE_BYTES + photo.byteSize + logo.byteSize,
+      objectCount: 3,
+      documentCount: 1
+    })
   })
 
   test('asks for a thousand image uploads in about as many queries as for one', async () => {
@@ -235,22 +221,15 @@ describe('Cloud document images', () => {
       expect(uploads).toHaveLength(count)
       return context.queries.count - before
     }
-    try {
-      const one = await request(0, 1)
-      expect((await request(1, 1000)) - one).toBeLessThan(10)
-      expect(
-        await context.runtime.database
-          .selectFrom('uploadStorageReservation')
-          .select((row) => [
-            row.fn.countAll<number>().as('uploads'),
-            row.fn.sum('bytes').as('bytes')
-          ])
-          .executeTakeFirstOrThrow()
-          .then((held) => [Number(held.uploads), Number(held.bytes)])
-      ).toEqual([1001, 10_010])
-    } finally {
-      await context.runtime.close()
-    }
+    const one = await request(0, 1)
+    expect((await request(1, 1000)) - one).toBeLessThan(10)
+    expect(
+      await context.runtime.database
+        .selectFrom('uploadStorageReservation')
+        .select((row) => [row.fn.countAll<number>().as('uploads'), row.fn.sum('bytes').as('bytes')])
+        .executeTakeFirstOrThrow()
+        .then((held) => [Number(held.uploads), Number(held.bytes)])
+    ).toEqual([1001, 10_010])
   })
 
   test('gives back what an image request reserved when the store cannot take every upload', async () => {
@@ -262,201 +241,177 @@ describe('Cloud document images', () => {
       if (calls === 2) throw new Error('object store unavailable')
       return createUpload(input)
     }
-    try {
-      expect(
-        await outcome(
-          context.api.documents.requestImageUploads({
-            params: { documentId: context.documentId },
-            body: {
-              images: [photo, logo].map(({ checksum, byteSize }) => ({ checksum, byteSize }))
-            }
-          })
-        )
-      ).toMatchObject({ status: 500 })
-      const uploads = await context.runtime.database
-        .selectFrom('upload')
-        .select('status')
-        .where('kind', '=', 'image')
-        .execute()
-      expect(uploads.map((upload) => upload.status)).toEqual(['abandoned', 'abandoned'])
-      const held = await context.runtime.database
-        .selectFrom('uploadStorageReservation')
-        .select('id')
-        .where('releasedAt', 'is', null)
-        .execute()
-      expect(held).toHaveLength(0)
+    expect(
+      await outcome(
+        context.api.documents.requestImageUploads({
+          params: { documentId: context.documentId },
+          body: {
+            images: [photo, logo].map(({ checksum, byteSize }) => ({ checksum, byteSize }))
+          }
+        })
+      )
+    ).toMatchObject({ status: 500 })
+    const uploads = await context.runtime.database
+      .selectFrom('upload')
+      .select('status')
+      .where('kind', '=', 'image')
+      .execute()
+    expect(uploads.map((upload) => upload.status)).toEqual(['abandoned', 'abandoned'])
+    const held = await context.runtime.database
+      .selectFrom('uploadStorageReservation')
+      .select('id')
+      .where('releasedAt', 'is', null)
+      .execute()
+    expect(held).toHaveLength(0)
 
-      // The retry gets both again.
-      expect(await context.uploadImages([photo, logo])).toHaveLength(2)
-    } finally {
-      await context.runtime.close()
-    }
+    // The retry gets both again.
+    expect(await context.uploadImages([photo, logo])).toHaveLength(2)
   })
 
   test('refuses a save that names an image the workspace does not hold', async () => {
     const context = await testApp()
-    try {
-      expect(await context.save([photo])).toMatchObject({ status: 422 })
-      // Nor does committing images take a document's own upload.
-      const upload = await context.api.documents.createUpload({
-        params: { documentId: context.documentId },
-        body: {
-          baseRevisionId: null,
-          byteSize: FILE_BYTES,
-          checksum: checksumOf('Z'),
-          contentType: OCTETS
-        }
-      })
-      expect(
-        await outcome(
-          context.api.documents.commitImageUploads({
-            params: { documentId: context.documentId },
-            body: { uploads: [{ uploadId: upload.id, checksum: checksumOf('Z') }] }
-          })
-        )
-      ).toMatchObject({ status: 422 })
-      expect(
-        await context.runtime.database.selectFrom('documentRevision').select('id').execute()
-      ).toHaveLength(0)
-    } finally {
-      await context.runtime.close()
-    }
+    expect(await context.save([photo])).toMatchObject({ status: 422 })
+    // Nor does committing images take a document's own upload.
+    const upload = await context.api.documents.createUpload({
+      params: { documentId: context.documentId },
+      body: {
+        baseRevisionId: null,
+        byteSize: FILE_BYTES,
+        checksum: checksumOf('Z'),
+        contentType: OCTETS
+      }
+    })
+    expect(
+      await outcome(
+        context.api.documents.commitImageUploads({
+          params: { documentId: context.documentId },
+          body: { uploads: [{ uploadId: upload.id, checksum: checksumOf('Z') }] }
+        })
+      )
+    ).toMatchObject({ status: 422 })
+    expect(
+      await context.runtime.database.selectFrom('documentRevision').select('id').execute()
+    ).toHaveLength(0)
   })
 
   test('a restored version keeps its images', async () => {
     const context = await testApp()
-    try {
-      await context.uploadImages([photo])
-      await context.save([photo])
-      await context.save()
-      const history = await context.api.versions.list({
-        params: { documentId: context.documentId },
-        query: {}
-      })
-      const first = history.versions.find((version) => !version.current)
-      if (!first) throw new Error('Expected the first save in the history')
-      expect(
-        await outcome(
-          context.api.versions.restore({
-            params: { documentId: context.documentId, versionId: first.id }
-          })
-        )
-      ).toBe('ok')
-      expect((await context.download()).images.map((image) => image.name)).toEqual([photo.name])
-    } finally {
-      await context.runtime.close()
-    }
+    await context.uploadImages([photo])
+    await context.save([photo])
+    await context.save()
+    const history = await context.api.versions.list({
+      params: { documentId: context.documentId },
+      query: {}
+    })
+    const first = history.versions.find((version) => !version.current)
+    if (!first) throw new Error('Expected the first save in the history')
+    expect(
+      await outcome(
+        context.api.versions.restore({
+          params: { documentId: context.documentId, versionId: first.id }
+        })
+      )
+    ).toBe('ok')
+    expect((await context.download()).images.map((image) => image.name)).toEqual([photo.name])
   })
 
   test('keeps the cover a kept save shows, and a restored version shows it again', async () => {
     const context = await testApp()
-    try {
-      const { database } = context.runtime
-      const saver = { api: context.api, database, objects: context.objects.store }
-      const coverOf = async (revisionId: string) =>
-        (
-          await database
-            .selectFrom('documentRevision')
-            .select('coverChecksum')
-            .where('id', '=', revisionId)
-            .executeTakeFirstOrThrow()
-        ).coverChecksum
-      const covered = await saveDocument(saver, context.documentId, null, 'covered', COVER_PNG)
-      const cover = await coverOf(covered)
-      expect(cover).not.toBeNull()
-      await saveDocument(saver, context.documentId, covered, 'plain')
+    const { database } = context.runtime
+    const saver = { api: context.api, database, objects: context.objects.store }
+    const coverOf = async (revisionId: string) =>
+      (
+        await database
+          .selectFrom('documentRevision')
+          .select('coverChecksum')
+          .where('id', '=', revisionId)
+          .executeTakeFirstOrThrow()
+      ).coverChecksum
+    const covered = await saveDocument(saver, context.documentId, null, 'covered', COVER_PNG)
+    const cover = await coverOf(covered)
+    expect(cover).not.toBeNull()
+    await saveDocument(saver, context.documentId, covered, 'plain')
 
-      await context.age(2 * DAY_MS)
-      const result = await createRevisionCompactionService(
-        database,
-        context.objects.store
-      ).compactRevisions({ batchSize: 100, graceMs: DAY_MS })
-      expect(result).toMatchObject({ imagesReleased: 0, failed: 0 })
+    await context.age(2 * DAY_MS)
+    const result = await createRevisionCompactionService(
+      database,
+      context.objects.store
+    ).compactRevisions({ batchSize: 100, graceMs: DAY_MS })
+    expect(result).toMatchObject({ imagesReleased: 0, failed: 0 })
 
-      const history = await context.api.versions.list({
-        params: { documentId: context.documentId },
-        query: {}
-      })
-      const first = history.versions.find((version) => !version.current)
-      if (!first) throw new Error('Expected the covered save in the history')
-      await context.api.versions.restore({
-        params: { documentId: context.documentId, versionId: first.id }
-      })
-      const { currentRevisionId: current } = await database
-        .selectFrom('document')
-        .select('currentRevisionId')
-        .where('id', '=', context.documentId)
-        .executeTakeFirstOrThrow()
-      if (!current) throw new Error('The restore left no revision')
-      expect(await coverOf(current)).toBe(cover)
-    } finally {
-      await context.runtime.close()
-    }
+    const history = await context.api.versions.list({
+      params: { documentId: context.documentId },
+      query: {}
+    })
+    const first = history.versions.find((version) => !version.current)
+    if (!first) throw new Error('Expected the covered save in the history')
+    await context.api.versions.restore({
+      params: { documentId: context.documentId, versionId: first.id }
+    })
+    const { currentRevisionId: current } = await database
+      .selectFrom('document')
+      .select('currentRevisionId')
+      .where('id', '=', context.documentId)
+      .executeTakeFirstOrThrow()
+    if (!current) throw new Error('The restore left no revision')
+    expect(await coverOf(current)).toBe(cover)
   })
 
   test('releases an image once no kept save uses it, and deletes its file', async () => {
     const context = await testApp()
-    try {
-      await context.save()
-      await context.uploadImages([photo])
-      await context.save([photo])
-      await context.save()
-      await context.age(2 * DAY_MS)
-      const imageKey = await context.runtime.database
-        .selectFrom('workspaceImage')
-        .innerJoin('storageObject', 'storageObject.id', 'workspaceImage.storageObjectId')
-        .select('storageObject.objectKey')
-        .executeTakeFirstOrThrow()
+    await context.save()
+    await context.uploadImages([photo])
+    await context.save([photo])
+    await context.save()
+    await context.age(2 * DAY_MS)
+    const imageKey = await context.runtime.database
+      .selectFrom('workspaceImage')
+      .innerJoin('storageObject', 'storageObject.id', 'workspaceImage.storageObjectId')
+      .select('storageObject.objectKey')
+      .executeTakeFirstOrThrow()
 
-      const result = await createRevisionCompactionService(
-        context.runtime.database,
-        context.objects.store
-      ).compactRevisions({ batchSize: 100, graceMs: DAY_MS })
-      expect(result).toMatchObject({ revisionsDeleted: 1, imagesReleased: 1, failed: 0 })
-      expect(context.objects.deletedKeys).toContain(imageKey.objectKey)
-      const usage = await context.runtime.database
-        .selectFrom('workspaceStorageUsage')
-        .select('committedBytes')
-        .executeTakeFirstOrThrow()
-      expect(Number(usage.committedBytes)).toBe(2 * FILE_BYTES)
-    } finally {
-      await context.runtime.close()
-    }
+    const result = await createRevisionCompactionService(
+      context.runtime.database,
+      context.objects.store
+    ).compactRevisions({ batchSize: 100, graceMs: DAY_MS })
+    expect(result).toMatchObject({ revisionsDeleted: 1, imagesReleased: 1, failed: 0 })
+    expect(context.objects.deletedKeys).toContain(imageKey.objectKey)
+    const usage = await context.runtime.database
+      .selectFrom('workspaceStorageUsage')
+      .select('committedBytes')
+      .executeTakeFirstOrThrow()
+    expect(Number(usage.committedBytes)).toBe(2 * FILE_BYTES)
   })
 
   test("links the images the workspace holds, for a document's people and its guests", async () => {
     const context = await testApp()
-    try {
-      // Uploaded for the document's live room, not saved yet; the workspace lacks the logo.
-      await context.uploadImages([photo])
-      expect((await context.links([photo.checksum, logo.checksum])).images).toEqual([
-        expect.objectContaining({ checksum: photo.checksum, byteSize: photo.byteSize })
-      ])
+    // Uploaded for the document's live room, not saved yet; the workspace lacks the logo.
+    await context.uploadImages([photo])
+    expect((await context.links([photo.checksum, logo.checksum])).images).toEqual([
+      expect.objectContaining({ checksum: photo.checksum, byteSize: photo.byteSize })
+    ])
 
-      // Another document's room names an image the workspace holds through the first one.
-      const other = await context.createDocument('Flyer')
-      expect((await context.links([photo.checksum], other)).images).toHaveLength(1)
+    // Another document's room names an image the workspace holds through the first one.
+    const other = await context.createDocument('Flyer')
+    expect((await context.links([photo.checksum], other)).images).toHaveLength(1)
 
-      const share = await context.api.sharing.createShare({
-        params: { documentId: context.documentId },
-        body: { permission: 'view' }
+    const share = await context.api.sharing.createShare({
+      params: { documentId: context.documentId },
+      body: { permission: 'view' }
+    })
+    expect(
+      await context.api.publicSharing.imageLinks({
+        params: { shareId: share.share.id },
+        body: { secret: share.secret, checksums: [photo.checksum] }
       })
-      expect(
-        await context.api.publicSharing.imageLinks({
-          params: { shareId: share.share.id },
-          body: { secret: share.secret, checksums: [photo.checksum] }
-        })
-      ).toMatchObject({ images: [{ checksum: photo.checksum }] })
-      const wrongSecret = await outcome(
-        context.api.publicSharing.imageLinks({
-          params: { shareId: share.share.id },
-          body: { secret: 'f'.repeat(48), checksums: [photo.checksum] }
-        })
-      )
-      if (wrongSecret === 'ok') throw new Error('Expected the wrong secret to be refused')
-      expect(wrongSecret.status).toBeGreaterThanOrEqual(400)
-    } finally {
-      await context.runtime.close()
-    }
+    ).toMatchObject({ images: [{ checksum: photo.checksum }] })
+    const wrongSecret = await outcome(
+      context.api.publicSharing.imageLinks({
+        params: { shareId: share.share.id },
+        body: { secret: 'f'.repeat(48), checksums: [photo.checksum] }
+      })
+    )
+    if (wrongSecret === 'ok') throw new Error('Expected the wrong secret to be refused')
+    expect(wrongSecret.status).toBeGreaterThanOrEqual(400)
   })
 })

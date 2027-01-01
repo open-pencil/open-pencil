@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
 
@@ -8,8 +8,6 @@ import { createMoveHarness, type MoveHarness } from './harness'
 
 let h: MoveHarness
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 function setup() {
   h = createMoveHarness()

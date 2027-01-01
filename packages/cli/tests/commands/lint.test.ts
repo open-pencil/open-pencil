@@ -1,6 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { figThumbnailSize } from '#cli-tests/helpers/fig'
@@ -8,12 +7,13 @@ import { runCLI } from '#cli-tests/helpers/run'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import { loadDocument, populateWholeDocument } from '#cli/headless'
 setDefaultTimeout(60_000)
 describe('lint CLI', () => {
   test('--fix --output saves a thumbnail of the fixed layers', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-lint-'))
+    const dir = await temporaryFolder('lint')
     const htmlPath = join(dir, 'tall.html')
     const figPath = join(dir, 'tall.fig')
     const fixedPath = join(dir, 'fixed.fig')
@@ -29,7 +29,7 @@ describe('lint CLI', () => {
 
 describe('lint --fix', () => {
   test('instances follow the components a fix changes, as after an edit in the app', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-lint-sync-'))
+    const dir = await temporaryFolder('lint-sync')
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
     const component = graph.createNode('COMPONENT', pageId, { name: 'Card', width: 40, height: 40 })

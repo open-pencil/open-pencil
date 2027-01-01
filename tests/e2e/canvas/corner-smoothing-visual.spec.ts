@@ -1,6 +1,6 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as CornerScenes from '#tests/helpers/canvas/corners/scene'
-import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, pageScene, showView } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -56,9 +56,7 @@ test('regular partial full and independent corner smoothing', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('corner-smoothing-profiles.png')
+  await expectCanvas(editor.canvas, 'corner-smoothing-profiles')
 })
 
 // Figma desktop (2026-11-14) scales each corner too large for its rectangle by the tighter of its
@@ -70,7 +68,8 @@ test('corners too large for their rectangle fit per edge', async () => {
     '/tests/helpers/canvas/corners/scene.ts'
   ).build('createOversizedCornersScene')
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion(400, 400)
-  expect(buffer).toMatchSnapshot('oversized-corners.png', { maxDiffPixelRatio: 0, threshold: 0 })
+  await expectCanvas(editor.canvas, 'oversized-corners', {
+    region: { width: 400, height: 400 },
+    exact: true
+  })
 })

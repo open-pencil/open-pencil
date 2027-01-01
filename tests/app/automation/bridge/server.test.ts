@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { agentStarted, endAgentSession, type AgentSession } from '@/app/automation/agents'
 import * as handlersModule from '@/app/automation/bridge/handlers'
@@ -117,15 +118,12 @@ describe('automation bridge calls', () => {
   test('cancelling an open request stops its file download', async () => {
     const response = Promise.withResolvers<Response>()
     const started = Promise.withResolvers<AbortSignal>()
-    const waitForFile = (_url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    stubGlobalFetch((_url, init) => {
       const signal = expectDefined(init?.signal, 'file request signal')
       signal.addEventListener('abort', () => response.reject(signal.reason), { once: true })
       started.resolve(signal)
       return response.promise
-    }
-    const download = spyOn(globalThis, 'fetch').mockImplementation(
-      Object.assign(waitForFile, { preconnect: fetch.preconnect })
-    )
+    })
     const { bridge, socket } = openBridge()
     const opening = socket.request('open', 'open_document', { path: '/root/the-plan.fig' })
     try {
@@ -145,7 +143,6 @@ describe('automation bridge calls', () => {
       await opening
       bridge.disconnect()
       socket.closed()
-      download.mockRestore()
     }
   })
 

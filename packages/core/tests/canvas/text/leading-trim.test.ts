@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { percentLength, pixelLength, textVerticalOffset } from '@open-pencil/scene-graph/text'
@@ -73,16 +75,7 @@ function inkRows(layout: TextLayout, top = 0): { top: number; bottom: number } {
     const canvas = surface.getCanvas()
     canvas.clear(ck.WHITE)
     layout.draw(canvas, 0, top)
-    const pixels = expectDefined(
-      canvas.readPixels(0, 0, {
-        width: SURFACE_SIZE,
-        height: SURFACE_SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
+    const pixels = surfacePixels(ck, surface).data
     const inked: number[] = []
     for (let y = 0; y < SURFACE_SIZE; y++) {
       for (let x = 0; x < SURFACE_SIZE; x++) {

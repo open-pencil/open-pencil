@@ -1,6 +1,8 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { animatedLayersAt, type MotionPreset } from '@open-pencil/scene-graph/motion'
@@ -10,10 +12,8 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 const WIDTH = 160
 const HEIGHT = 160
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'surface'))
+const renderer = testRenderer(ck, WIDTH, HEIGHT)
 await renderer.loadFonts()
-afterAll(() => renderer.destroy())
-
 /** Two black H's 60 px apart, at y 50, staggered in from 40 px above, linearly, over 0.5 s. */
 interface SceneOptions {
   masked?: boolean
@@ -77,36 +77,21 @@ function inkAt(
     playing: true,
     ...(time !== null && { motion: animatedLayersAt(graph, textId, time) })
   })
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return [
-      [0, 70],
-      [70, WIDTH]
-    ].map(([from, to]) => {
-      let mass = 0
-      let rows = 0
-      for (let y = options.top ?? 0; y < HEIGHT; y++)
-        for (let x = from; x < to; x++) {
-          const dark = 255 - pixels[(y * WIDTH + x) * 4]
-          mass += dark
-          rows += dark * y
-        }
-      return { mass, y: mass ? rows / mass : Number.NaN }
-    })
-  } finally {
-    image.delete()
-  }
+  const pixels = surfacePixels(ck, renderer.surface).data
+  return [
+    [0, 70],
+    [70, WIDTH]
+  ].map(([from, to]) => {
+    let mass = 0
+    let rows = 0
+    for (let y = options.top ?? 0; y < HEIGHT; y++)
+      for (let x = from; x < to; x++) {
+        const dark = 255 - pixels[(y * WIDTH + x) * 4]
+        mass += dark
+        rows += dark * y
+      }
+    return { mass, y: mass ? rows / mass : Number.NaN }
+  })
 }
 
 const still = inkAt({}, null)

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
+import { populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
   materializeLibraryAsset,
@@ -10,6 +10,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { applyComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { instanceLayerSource, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 /** A library whose button holds an icon and a label, and whose card holds a relabeled button. */
 function library() {
@@ -42,8 +43,7 @@ function library() {
 /** The graph a saved .fig gives back, whose overrides name the component layers they change. */
 async function reopened(graph: SceneGraph): Promise<SceneGraph> {
   await initCodec()
-  const bytes = await exportFigFile(graph)
-  const read = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
+  const read = await reopenFig(graph)
   populateAllFigPages(read)
   return read
 }

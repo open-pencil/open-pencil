@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const SIZE = { width: 220, height: 100 }
 const STROKE = { ...solid(0.9, 0.2, 0.2), align: 'OUTSIDE' as const }

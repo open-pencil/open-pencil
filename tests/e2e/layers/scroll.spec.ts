@@ -1,10 +1,7 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('pages and layers panels scroll inside splitter panes', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
 
   // Adding a page opens it, so the layers go on the first page and the editor returns there.
@@ -49,9 +46,7 @@ for (const direction of ['ltr', 'rtl'] as const) {
   test(`selecting a deep layer scrolls the layers sideways to its depth (${direction})`, async ({
     page
   }) => {
-    await page.goto(direction === 'rtl' ? '/?test&dir=rtl' : '/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, direction === 'rtl' ? '/?test&dir=rtl' : '/?test')
     canvas.errors.length = 0
     await canvas.clearCanvas()
 

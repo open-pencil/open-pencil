@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 
 import { renderJSX, renderTree } from '@open-pencil/core/design-jsx'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { Component, Instance, Text, property } from '@open-pencil/design-jsx'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type ComponentPropertyDefinition } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 const CARD = `
 const title = property("Title", "Default title")
@@ -24,7 +24,7 @@ async function reopenedCard(): Promise<SceneGraph> {
   await initCodec()
   const graph = new SceneGraph()
   await renderJSX(graph, CARD)
-  return parseFigFile((await exportFigFile(graph)).slice().buffer, { populate: 'first-page' })
+  return reopenFig(graph, { populate: 'first-page' })
 }
 
 function layers(graph: SceneGraph, instance: { id: string }) {

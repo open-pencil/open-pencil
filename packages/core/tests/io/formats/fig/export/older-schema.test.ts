@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { open } from '#core-tests/helpers/fig/archive'
-import { layerNamed } from '#core-tests/helpers/fig/patch'
 import { deflateSync, inflateSync, unzipSync, zipSync } from 'fflate'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
@@ -10,6 +9,7 @@ import { buildFigKiwi, parseFigKiwiChunks } from '@open-pencil/kiwi/fig/containe
 import { decodeBinarySchema, encodeBinarySchema } from '@open-pencil/kiwi/schema-runtime'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 

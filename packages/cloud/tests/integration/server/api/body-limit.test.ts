@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
+import { cloudTestApp } from '#cloud-tests/helpers/app'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { responseJSON } from '#cloud-tests/helpers/response'
 import {
   CLOUD_API_MAX_BODY_BYTES,
@@ -9,27 +9,12 @@ import {
   commitImageUploadsSchema,
   commitUploadSchema
 } from '#cloud/contract'
-import {
-  createBetterAuthAdapter,
-  createCloudApp,
-  parseCloudServerConfig,
-  type CloudActor
-} from '#cloud/server'
+import { type CloudActor } from '#cloud/server'
 import * as v from 'valibot'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
+const config = cloudTestConfig()
 
-const alice: CloudActor = {
+const admin: CloudActor = {
   userId: 'alice',
   email: 'alice@example.com',
   name: 'Alice',
@@ -37,14 +22,7 @@ const alice: CloudActor = {
 }
 
 async function postWorkspace(name: string) {
-  const runtime = await createCloudTestDatabase()
-  const app = createCloudApp({
-    config,
-    database: runtime.database,
-    auth: createBetterAuthAdapter(config, runtime.database),
-    objects: createMemoryObjectStore().store,
-    resolveSession: async () => alice
-  })
+  const { app } = await cloudTestApp({ config, actor: admin })
   return app.request('/api/workspaces', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: config.publicURL },

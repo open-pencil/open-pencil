@@ -76,7 +76,7 @@ test('definition rescale preserves an explicit placed binding in its declaring u
   graph.updateNode(root.id, { name: 'Protected rescale acceptance' })
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer(bytes.slice().buffer)
   const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
     derivedBounds: true
   }).graph
@@ -137,7 +137,7 @@ test('definition rescale propagates occurrence units through editor sync and exp
   graph.updateNode(root.id, { name: 'Definition rescale acceptance' })
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer(bytes.slice().buffer)
   const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
     derivedBounds: true
   }).graph

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import {
   createTextListActions,
@@ -11,10 +12,8 @@ import {
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function textWithList() {
-  editor = createEditor()
+  editor = openTestEditor()
   const node = editor.graph.createNode('TEXT', editor.state.currentPageId, {
     text: 'Intro\nOne\nTwo',
     textParagraphs: [
