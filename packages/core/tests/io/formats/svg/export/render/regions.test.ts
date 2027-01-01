@@ -1,38 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { VectorNetwork } from '@open-pencil/scene-graph'
-import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { mergeVectorNetworks } from '@open-pencil/scene-graph/vector-network'
 import { firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'
 
 import { renderNodeSVGElement } from '#core/io/formats/svg/export'
 
-import { BLACK_STROKE, exportSVGOrThrow, paths, solid, svgOf } from '../helpers'
-
-function square(x: number, y: number, size: number): Vector[] {
-  return [
-    { x, y },
-    { x: x + size, y },
-    { x: x + size, y: y + size },
-    { x, y: y + size }
-  ]
-}
-
-/** The vertices and straight segments of closed loops, one after another. */
-function loopsNetwork(loops: Vector[][]): Pick<VectorNetwork, 'vertices' | 'segments'> {
-  const networks = loops.map((points) => ({
-    vertices: points,
-    segments: points.map((_, index) => ({
-      start: index,
-      end: (index + 1) % points.length,
-      tangentStart: { x: 0, y: 0 },
-      tangentEnd: { x: 0, y: 0 }
-    })),
-    regions: []
-  }))
-  const { vertices, segments } = mergeVectorNetworks(networks)
-  return { vertices, segments }
-}
+import {
+  BLACK_STROKE,
+  exportSVGOrThrow,
+  loopsNetwork,
+  paths,
+  solid,
+  square,
+  svgOf
+} from '../helpers'
 
 describe('vector regions without fill geometry', () => {
   test('vector network fallback emits fill-rule per region winding rule', () => {

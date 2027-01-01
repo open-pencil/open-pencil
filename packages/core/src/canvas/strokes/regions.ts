@@ -22,7 +22,8 @@ type FillTest = (x: number, y: number) => boolean
 const GAP_PROBE_DISTANCE = 0.25
 const MAX_CELLS_PER_FILL = 16
 
-function regionsPerSegment(network: VectorNetwork): number[] {
+/** How many regions each segment bounds. */
+export function regionsPerSegment(network: VectorNetwork): number[] {
   const counts = network.segments.map(() => 0)
   for (const region of network.regions) {
     for (const index of new Set(region.loops.flat())) {

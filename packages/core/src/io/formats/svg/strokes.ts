@@ -1,8 +1,10 @@
-import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
-import { drawsStroke } from '@open-pencil/scene-graph/geometry'
+import type { SceneNode, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
+import { drawsStroke, vectorStrokeMode } from '@open-pencil/scene-graph/geometry'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
+import { addStrokeRunToPath, strokeRuns, svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
+import { regionsPerSegment } from '#core/canvas/strokes/regions'
 import { isOpenVector } from '#core/vector/connectivity'
 
 import { booleanOutlines } from './boolean/outline'
@@ -33,8 +35,9 @@ export type SVGTextStrokes = (node: SceneNode, stroke: Stroke) => SVGTextStroke 
 
 /**
  * The closed outline an aligned stroke follows, as path data in the layer's box: a FigJam shape's,
- * an ellipse, polygon or star, a boolean's result, or a box with its corners for any other layer. Null for lines,
- * arcs, and vectors, whose strokes the canvas centres on their paths.
+ * an ellipse, polygon or star, a boolean's result, or a box with its corners for any other layer. Null for lines
+ * and arcs, whose strokes the canvas centres on their paths, and for vectors, whose regions
+ * `sidedRegionStroke` strokes.
  */
 function closedOutlinePath(node: SceneNode, ctx: SVGExportContext): string | null {
   switch (node.type) {
@@ -167,6 +170,16 @@ export function savedVectorStroke(
   const stroke = node.strokes.find((paint) => isDrawnPaint(paint) && drawsStroke(node, paint))
   const sided = node.type === 'VECTOR' && stroke?.align !== 'CENTER' && !isOpenVector(node)
   if (!sided || !stroke || !outlines?.length) return strokeGeometryElements(node, strokeAttrs)
+  return strokeGeometryElements(node, strokeAttrs, vectorStrokeSide(node, stroke, outlines, ctx))
+}
+
+/** The clip or mask that keeps a vector's stroke on its side of `outlines`. */
+function vectorStrokeSide(
+  node: SceneNode,
+  stroke: Stroke,
+  outlines: readonly FillOutline[],
+  ctx: SVGExportContext
+): Attrs {
   const margin = strokeReach(stroke, node)
   const bounds = {
     x: -margin,
@@ -174,7 +187,52 @@ export function savedVectorStroke(
     width: node.width + margin * 2,
     height: node.height + margin * 2
   }
-  return strokeGeometryElements(node, strokeAttrs, keptToSide(stroke, bounds, outlines, ctx))
+  return keptToSide(stroke, bounds, outlines, ctx)
+}
+
+/** The segments whose number of regions `bounds` accepts, chained as the canvas strokes them. */
+function borderPath(network: VectorNetwork, bounds: (regions: number) => boolean): string {
+  const counts = regionsPerSegment(network)
+  const segments = network.segments.filter((_, index) => bounds(counts[index]))
+  const parts: string[] = []
+  const sink = svgPathSink(parts, round)
+  for (const run of strokeRuns(segments)) addStrokeRunToPath(sink, run, segments, network.vertices)
+  return parts.join('')
+}
+
+/**
+ * The stroke inside or outside a vector's regions, drawn from its path as the canvas draws it:
+ * centred on their borders at twice its weight and kept to its side, with a border that regions
+ * share at the stroke's own weight. Null for a stroke the canvas centres or the vector has saved.
+ */
+export function sidedRegionStroke(
+  node: SceneNode,
+  outlines: readonly FillOutline[],
+  strokeAttrs: Attrs,
+  ctx: SVGExportContext
+): SVGNode[] | null {
+  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+  if (!network?.regions.length || outlines.length === 0) return null
+  if (ctx.centredStrokes || node.strokeGeometry.length > 0) return null
+  if (!strokeAttrs.stroke || strokeAttrs.stroke === 'none') return null
+  const stroke = node.strokes.find((paint) => isDrawnPaint(paint) && drawsStroke(node, paint))
+  if (!stroke || stroke.align === 'CENTER') return null
+  if (vectorStrokeMode(node, network, stroke, node.strokeCap) !== 'outline') return null
+
+  const side = vectorStrokeSide(node, stroke, outlines, ctx)
+  const line = { fill: 'none', ...strokeAttrs, 'stroke-linecap': undefined }
+  const doubled = { ...line, 'stroke-width': round(stroke.weight * 2) }
+  const shared = borderPath(network, (regions) => regions > 1)
+  // One path, so a translucent stroke paints where regions touch only once.
+  if (!shared) return [svg('path', { d: outlines.map(({ d }) => d).join(''), ...doubled, ...side })]
+  const opaque = { 'stroke-opacity': undefined }
+  const single = borderPath(network, (regions) => regions === 1)
+  return [
+    svgElement('g', { opacity: strokeAttrs['stroke-opacity'], ...side }, [
+      svg('path', { d: shared, ...line, ...opaque }),
+      ...(single ? [svg('path', { d: single, ...doubled, ...opaque })] : [])
+    ])
+  ]
 }
 
 /** A stroke's outline, filled with the stroke's paint. */

@@ -25,8 +25,8 @@ import {
   round,
   roundedPolygonPath
 } from '#core/io/formats/svg/paths'
-import { fillOutlines, outlineElements } from '#core/io/formats/svg/regions'
-import { savedVectorStroke } from '#core/io/formats/svg/strokes'
+import { fillOutlines, outlineElements, type FillOutlines } from '#core/io/formats/svg/regions'
+import { savedVectorStroke, sidedRegionStroke } from '#core/io/formats/svg/strokes'
 
 import { shapeWithTextElements } from './with-text'
 
@@ -68,6 +68,18 @@ export function vectorShapeElements(
   return vectorElements(node, attrs, strokeAttrs, ctx, fallbackFills)
 }
 
+/** A vector's open segments, which saved fill geometry already holds and traced regions leave out. */
+function looseElements(
+  node: SceneNode,
+  filled: FillOutlines | null,
+  common: SVGAttrs,
+  ctx: SVGExportContext
+): SVGNode[] {
+  const network = node.vectorNetwork
+  if (!network || (filled && !filled.traced) || looseSegments(network).length === 0) return []
+  return openPathElements(node, network, common, ctx, looseSegments)
+}
+
 function vectorElements(
   node: SceneNode,
   attrs: SVGAttrs,
@@ -86,11 +98,11 @@ function vectorElements(
   const network = node.vectorNetwork
   // Saved stroke geometry already holds its caps.
   const common = stroked ? attrs : withFlatEnds(node, attrs, ctx)
-  const outline = stroked ? { ...common, stroke: 'none' } : common
+  const sided = filled && sidedRegionStroke(node, filled.outlines, strokeAttrs, ctx)
+  const outline = stroked || sided ? { ...common, stroke: 'none' } : common
   appendAll(elements, outlineElements(node, filled?.outlines ?? [], outline, ctx, fallbackFills))
-  // Traced regions leave the open segments, which the canvas strokes, to add here.
-  if (network && (!filled || filled.traced) && looseSegments(network).length > 0)
-    appendAll(elements, openPathElements(node, network, common, ctx, looseSegments))
+  if (sided) appendAll(elements, sided)
+  appendAll(elements, looseElements(node, filled, common, ctx))
   if (stroked) {
     appendAll(elements, savedVectorStroke(node, filled?.outlines, strokeAttrs, ctx))
   }

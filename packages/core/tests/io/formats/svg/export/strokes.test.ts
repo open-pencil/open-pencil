@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Fill, Stroke } from '@open-pencil/scene-graph'
+import type { Fill, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 
-import { BLACK_STROKE, moveTo, paths, rects, solid, svgOf } from './helpers'
+import { BLACK_STROKE, loopsNetwork, moveTo, paths, rects, solid, square, svgOf } from './helpers'
 
 describe('a stroke over fills SVG cannot all draw', () => {
   const stroke = BLACK_STROKE
@@ -140,5 +140,82 @@ describe("a vector's saved stroke", () => {
 
   test('is drawn whole when centered', () => {
     expect(paths(saved('CENTER')).at(-1)).toBe('<path d="M5 6" fill="#000000" stroke="none"/>')
+  })
+})
+
+describe("a stroke beside a vector's regions", () => {
+  const stroked = (stroke: Partial<Stroke>, vectorNetwork: VectorNetwork) =>
+    svgOf((graph, pageId) => [
+      graph.createNode('VECTOR', pageId, {
+        width: 40,
+        height: 20,
+        strokes: [{ ...BLACK_STROKE, ...stroke }],
+        vectorNetwork
+      }).id
+    ])
+  const one: VectorNetwork = {
+    ...loopsNetwork([square(0, 0, 20)]),
+    regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
+  }
+  const outline = 'M0 0L20 0L20 20L0 20L0 0Z'
+
+  test('is drawn at twice its weight and cut to them when inside', () => {
+    const svg = stroked({ align: 'INSIDE' }, one)
+    expect(svg).toMatch(
+      new RegExp(`<clipPath id="clip\\d+">\\s*<path d="${outline}"/>\\s*</clipPath>`)
+    )
+    expect(paths(svg).at(-1)).toMatch(
+      new RegExp(`d="${outline}" .*stroke-width="4" clip-path="url\\(#clip\\d+\\)"`)
+    )
+  })
+
+  test('is drawn at twice its weight with them cut out when outside', () => {
+    const svg = stroked({ align: 'OUTSIDE' }, one)
+    expect(svg).toMatch(
+      new RegExp(`<mask [^>]*>\\s*<rect [^>]*/>\\s*<path d="${outline}" fill="#000"/>`)
+    )
+    expect(paths(svg).at(-1)).toMatch(
+      new RegExp(`d="${outline}" .*stroke-width="4" mask="url\\(#mask\\d+\\)"`)
+    )
+  })
+
+  test('keeps its own weight on a border they share, as one translucent shape', () => {
+    const still = { x: 0, y: 0 }
+    const ends = [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+      [1, 4],
+      [4, 5],
+      [5, 2]
+    ]
+    const svg = stroked(
+      { align: 'INSIDE', opacity: 0.5 },
+      {
+        vertices: [...square(0, 0, 20), { x: 40, y: 0 }, { x: 40, y: 20 }],
+        segments: ends.map(([start, end]) => ({
+          start,
+          end,
+          tangentStart: still,
+          tangentEnd: still
+        })),
+        regions: [
+          { windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] },
+          { windingRule: 'NONZERO', loops: [[4, 5, 6, 1]] }
+        ]
+      }
+    )
+    expect(svg).toMatch(/<g opacity="0.5" clip-path="url\(#clip\d+\)">/)
+    const [shared, single] = paths(svg).slice(-2)
+    expect(shared).toBe('<path d="M20 0L20 20" fill="none" stroke="#000000" stroke-width="2"/>')
+    expect(single).toContain('stroke-width="4"')
+    expect(single).not.toContain('stroke-opacity')
+  })
+
+  test('stays centred when dashed, as on the canvas', () => {
+    const svg = stroked({ align: 'INSIDE', dashPattern: [4, 2] }, one)
+    expect(svg).not.toContain('clip-path')
+    expect(paths(svg).at(-1)).toContain('stroke-width="2"')
   })
 })
