@@ -96,6 +96,17 @@ describe('the history stays consistent', () => {
     expect(editor.undo.canUndo).toBe(false)
   })
 
+  test('a page is not taken for the layer a step made because it has its id', () => {
+    const editor = open()
+    const { graph } = editor
+    const pageId = editor.state.currentPageId
+    const made = editor.recordEdit({ label: 'Make' }, () => graph.createNode('RECTANGLE', pageId))
+    editor.undoAction()
+    graph.createNodeWithId(made.id, 'CANVAS', graph.rootId, { name: 'Other' })
+    expect(() => editor.redoAction()).toThrow('Layer id collision')
+    expect(graph.getPages().map(({ id }) => id)).toEqual([pageId, made.id])
+  })
+
   test('a component is not taken for the one a step made because it has its id', () => {
     const editor = open()
     const { graph } = editor

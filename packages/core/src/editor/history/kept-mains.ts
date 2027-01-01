@@ -62,10 +62,10 @@ export function keptContents(graph: SceneGraph, restored: readonly StoredLayer[]
   const ids = new Set<string>()
   const settledIds = new Set<string>()
   const takenIds: string[] = []
-  for (const { id, parentId } of restored) {
+  for (const { id, type, parentId } of restored) {
     const live = graph.getNode(id)
     const wasInside = parentId !== null && ids.has(parentId)
-    if (live?.type === 'CANVAS') {
+    if (type === 'CANVAS' && live?.type === 'CANVAS') {
       continue
     }
     if (wasInside || graph.closest(id, isKeptMain)) {
