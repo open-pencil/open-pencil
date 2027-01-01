@@ -1,9 +1,11 @@
+import { idOf } from '#fig/records/identity'
+
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import type { AssignmentGroup, Owner, StructuralLayer } from '../layers'
-import { idOf, readOverrideKey, sameGuid, type InterpreterIndex } from '../source-index'
+import { readOverrideKey, sameGuid, type InterpreterIndex } from '../source-index'
 import type { ComponentPropAssignment } from '../types'
 
 type Sources = InterpreterIndex['sources']

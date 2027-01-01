@@ -1,7 +1,8 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { errorMessage } from '@open-pencil/std/errors'
 
-import { createSourceIndex, currentRecords } from '../instance-overrides/source-index'
+import { createSourceIndex } from '../instance-overrides/source-index'
+import { currentRecords } from '../records/current'
 
 /**
  * Throws when the reader's own index refuses these records, as it does layers nested too deep, so

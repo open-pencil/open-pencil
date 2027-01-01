@@ -23,7 +23,7 @@ import {
   variableCollectionId
 } from '../document/variables'
 import { mapBlobIndices } from '../node-change/blobs'
-import { guidKey } from './entry'
+import { guidKey, idOf } from '../records/identity'
 import { mergeRecords, type FigRecordPatch } from './merge'
 import { assertOpenableRecords } from './openable'
 import { scanMessage } from './scan'
@@ -44,7 +44,6 @@ export {
   figRecordPages
 } from './pages'
 
-/** Archive facts a patch is built against: where new blob indices and new GUIDs start. */
 /** A variable record the reader left out, with the collection it names as the reader finds it. */
 export interface FigUnreadVariable {
   record: NodeChange
@@ -52,6 +51,7 @@ export interface FigUnreadVariable {
   collectionId?: string
 }
 
+/** Archive facts a patch is built against: where new blob indices and new GUIDs start. */
 export interface FigArchiveRecordInfo {
   /** Record identities on every page, including pages not materialized in the graph. */
   recordIds: string[]
@@ -131,7 +131,7 @@ export function figArchiveRecordInfo(archive: {
   blobs: readonly Uint8Array[]
   imageHashes: readonly string[]
 }): FigArchiveRecordInfo {
-  const recordIds = archive.records.flatMap((record) => guidKey(record.guid) ?? [])
+  const recordIds = archive.records.flatMap((record) => idOf(record) ?? [])
   return {
     recordIds,
     repeatsRecords: new Set(recordIds).size < recordIds.length,

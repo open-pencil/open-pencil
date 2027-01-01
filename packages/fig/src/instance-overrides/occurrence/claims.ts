@@ -1,6 +1,7 @@
 import { cloneRecord } from '#fig/node-change/clone'
 import { claimedInteractionRecords } from '#fig/node-change/interactions/merge'
 import { claimedVariableMaps } from '#fig/node-change/variable/bindings'
+import { parentIdOf } from '#fig/records/identity'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -8,12 +9,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { declareVariableBindingUnits } from '../bindings/variables'
 import { applyDerivedEntry } from '../derived-symbol-data'
 import type { PropertyLayer } from '../layers'
-import {
-  parentIdOf,
-  recordMatches,
-  resolvesInSourceComponent,
-  type InterpreterIndex
-} from '../source-index'
+import { recordMatches, resolvesInSourceComponent, type InterpreterIndex } from '../source-index'
 import { completeClearedStyleClaim } from '../style/cleared'
 import { yieldToInheritedTextStyle } from '../style/inherited-text'
 import { invalidateInheritedTextData } from '../text-provenance'

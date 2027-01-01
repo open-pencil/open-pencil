@@ -1,34 +1,27 @@
-import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-import { guidToString } from '@open-pencil/kiwi/fig/guid'
+
+import { isDeletedRecord, type RecordIdentity } from '../records/current'
+import { idOf, parentIdOf } from '../records/identity'
 
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
-
-/** A GUID as `session:local`, or undefined when there is none. */
-export function guidKey(guid: GUID | undefined): string | undefined {
-  return guid ? guidToString(guid) : undefined
-}
 
 /**
  * A record as merging sees it: its identity, place and type, with its contents either the bytes
  * the archive holds or a record to encode.
  */
-export interface RecordEntry<Value> {
-  id: string | undefined
+export interface RecordEntry<Value> extends RecordIdentity {
   parent: string | undefined
   type: string | undefined
-  /** Whether the record is marked deleted, which readers skip. */
-  deleted?: boolean
   parentIndex: NodeChange['parentIndex']
   value: Value
 }
 
 export function entryOf(record: NodeChange): RecordEntry<NodeChange> {
   return {
-    id: guidKey(record.guid),
-    parent: guidKey(record.parentIndex?.guid),
+    id: idOf(record),
+    parent: parentIdOf(record),
     type: record.type,
-    deleted: record.phase === 'REMOVED',
+    deleted: isDeletedRecord(record),
     parentIndex: record.parentIndex,
     value: record
   }
@@ -36,19 +29,3 @@ export function entryOf(record: NodeChange): RecordEntry<NodeChange> {
 
 export const isVariable = (entry: { type: string | undefined }) =>
   !!entry.type && VARIABLE_TYPES.has(entry.type)
-
-/**
- * The entries without those a reader passes over for another with the same GUID: it takes the
- * last live one (`currentRecords`), and a deleted one stays only when none is live.
- */
-export function withoutRepeats<Entry extends RecordEntry<unknown>>(
-  entries: readonly Entry[]
-): readonly Entry[] {
-  const kept = new Map<string, Entry>()
-  for (const entry of entries) {
-    if (!entry.id) continue
-    const earlier = kept.get(entry.id)
-    if (!earlier || earlier.deleted || !entry.deleted) kept.set(entry.id, entry)
-  }
-  return entries.filter((entry) => !entry.id || kept.get(entry.id) === entry)
-}
