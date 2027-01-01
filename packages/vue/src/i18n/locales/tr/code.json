@@ -32,5 +32,12 @@
   "componentResetProps": "Özellikleri sıfırla",
   "componentAddSlotFrame": "Yuvaya çerçeve ekle",
   "renderedBy": "Oluşturan bileşen: {component}",
-  "renderedHint": "Salt okunur. Değiştirmek için bileşenin kaynağını veya özelliklerini değiştirin."
+  "renderedHint": "Salt okunur. Değiştirmek için bileşenin kaynağını veya özelliklerini değiştirin.",
+  "linkSection": "Kod bağlantısı",
+  "linkAdd": "Koda bağla",
+  "linkRemove": "Kod bağlantısını kaldır",
+  "linkPath": "Dosya",
+  "linkExport": "Dışa aktarım",
+  "linkExportDefault": "Varsayılan dışa aktarım",
+  "linkRepository": "Depo"
 }

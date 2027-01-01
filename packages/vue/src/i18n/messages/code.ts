@@ -34,5 +34,12 @@ export const codeMessageDefaults = {
   componentResetProps: 'Reset properties',
   componentAddSlotFrame: 'Add a frame to the slot',
   renderedBy: params('Rendered by {component}'),
-  renderedHint: 'Read only. To change it, change the component’s source or props.'
+  renderedHint: 'Read only. To change it, change the component’s source or props.',
+  linkSection: 'Code link',
+  linkAdd: 'Link to code',
+  linkRemove: 'Remove code link',
+  linkPath: 'File',
+  linkExport: 'Export',
+  linkExportDefault: 'Default export',
+  linkRepository: 'Repository'
 } as const

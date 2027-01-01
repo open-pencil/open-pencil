@@ -16,6 +16,7 @@ import { openLibraryReview, useLibraryService } from '@/app/libraries'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import { instanceCommunityLibrary } from '@/app/libraries/main-component'
 import CodeComponentSection from '@/components/code-component/CodeComponentSection.vue'
+import CodeLinkSection from '@/components/code-component/CodeLinkSection.vue'
 import RenderedLayerPanel from '@/components/code-component/RenderedLayerPanel.vue'
 import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue'
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
@@ -266,6 +267,11 @@ const communityLibrary = computed(() => {
       <SlotAuthoringSection />
       <!-- A main component's behaviour, or the role a layer has in a menu's or select's listing. -->
       <BehaviourPanel />
+      <CodeLinkSection
+        v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'"
+        :key="node.id"
+        :node-id="node.id"
+      />
 
       <!-- Presets size artboards; an icon is a glyph. -->
       <FramePresetSelect v-if="node.type === 'FRAME' && !readIcon(node)" />

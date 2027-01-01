@@ -2,6 +2,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { createComponentAuthoringActions } from './components/authoring'
 import { createBehaviourActions } from './components/behaviours'
+import { createCodeLinkActions } from './components/code-link'
 import { becomesComponent, componentWrapProps } from './components/create'
 import { createComponentFocusActions } from './components/focus'
 import { createComponentInstanceActions } from './components/instances'
@@ -79,6 +80,7 @@ export function createComponentActions(ctx: EditorContext) {
     ...createSlotActions(ctx),
     ...createComponentAuthoringActions(ctx),
     ...createSlotAuthoringActions(ctx),
-    ...createBehaviourActions(ctx, variantActions)
+    ...createBehaviourActions(ctx, variantActions),
+    ...createCodeLinkActions(ctx)
   }
 }

@@ -32,5 +32,12 @@
   "componentResetProps": "プロパティをリセット",
   "componentAddSlotFrame": "スロットにフレームを追加",
   "renderedBy": "{component} がレンダリング",
-  "renderedHint": "読み取り専用です。変更するには、コンポーネントのソースまたはプロパティを変更してください。"
+  "renderedHint": "読み取り専用です。変更するには、コンポーネントのソースまたはプロパティを変更してください。",
+  "linkSection": "コードへのリンク",
+  "linkAdd": "コードにリンク",
+  "linkRemove": "コードへのリンクを削除",
+  "linkPath": "ファイル",
+  "linkExport": "エクスポート",
+  "linkExportDefault": "デフォルトエクスポート",
+  "linkRepository": "リポジトリ"
 }

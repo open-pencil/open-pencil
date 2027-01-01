@@ -1,4 +1,7 @@
+import { omitBy, pick } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { readCodeComponent, readCodeLink } from '@open-pencil/scene-graph/code-components'
 import { referencesWithoutOwnContent } from '@open-pencil/scene-graph/instances'
 import { figmaTextAutoResize } from '@open-pencil/scene-graph/text'
 
@@ -51,6 +54,24 @@ function appendComponentProperties(obj: Record<string, unknown>, n: SceneNode): 
     obj.componentPropertyAssignments = n.componentPropertyAssignments
 }
 
+/**
+ * What a layer has to do with code: where a drawn component's code is, and for a code component
+ * the module and export it draws and the props it draws them with.
+ */
+function appendCode(obj: Record<string, unknown>, n: SceneNode): void {
+  if (n.type === 'COMPONENT' || n.type === 'COMPONENT_SET') {
+    const link = readCodeLink(n)
+    if (link) obj.codeLink = link
+  }
+  const component = readCodeComponent(n)
+  if (!component) return
+  // A component of a project is named by its module; a pasted one has only its file's name.
+  obj.codeComponent = omitBy(
+    pick(component, ['framework', 'filename', 'module', 'export', 'props']),
+    (value, key) => value === undefined || (key === 'filename' && !!component.module)
+  )
+}
+
 export function nodeProxyToJSON(
   graph: SceneGraph,
   api: NodeProxyHost,
@@ -82,6 +103,7 @@ export function nodeProxyToJSON(
   if (n.locked) obj.locked = true
   if (n.text) obj.characters = n.text
   appendComponentProperties(obj, n)
+  appendCode(obj, n)
   if (n.type === 'TEXT') {
     appendTextProps(obj, n)
   }

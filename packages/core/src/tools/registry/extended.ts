@@ -9,6 +9,7 @@ import {
   lint,
   lintFix
 } from '#core/tools/analyze'
+import { setCodeLink } from '#core/tools/code-links'
 import {
   designToComponentMap,
   designToTokens,
@@ -129,6 +130,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   setSpec,
   getStatuses,
   setStatus,
+  setCodeLink,
   // Slides
   getDeck,
   createSlides,

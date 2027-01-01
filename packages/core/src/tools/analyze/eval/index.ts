@@ -47,7 +47,7 @@ export const evalCode = defineTool({
   name: 'eval',
   description:
     'Run JavaScript with the Figma Plugin API as `figma`, for what other tools do not cover. As in Figma, `await figma.loadFontAsync(fontName)` for every font a text uses, and any new one, before editing its text, size, font, or layout. ' +
-    'The `openpencil` global adds what Figma lacks: setBehaviour, getBehaviour, behaviourKinds, createSlot, getComments, getComment, addComment (comments have reply and resolve), statuses, getStatus, setStatus, bindVariable(node, field, variable), unbindVariable(node, field), get/setLayoutDirection, get/setTextDirection, get/setFillOkHCL, get/setStrokeOkHCL, exposeInstanceSwap(instances, candidates, name), and getFontStatus().',
+    'The `openpencil` global adds what Figma lacks: setBehaviour, getBehaviour, behaviourKinds, createSlot, getComments, getComment, addComment (comments have reply and resolve), statuses, getStatus, setStatus, getCodeLink, setCodeLink (where a main component’s code is), bindVariable(node, field, variable), unbindVariable(node, field), get/setLayoutDirection, get/setTextDirection, get/setFillOkHCL, get/setStrokeOkHCL, exposeInstanceSwap(instances, candidates, name), and getFontStatus().',
   execution: { kind: 'async', mutation: 'document' },
   capabilities: ['document:read', 'document:write', 'code:execute'],
   availability: 'eval',

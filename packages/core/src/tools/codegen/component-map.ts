@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { readCodeLink, type CodeLink } from '@open-pencil/scene-graph/code-components'
 
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
@@ -16,6 +17,8 @@ interface ComponentInfo {
   instanceCount: number
   propCandidates: string[]
   usedOnScreens: string[]
+  /** Where the component's code is, when it says. */
+  codeLink?: CodeLink
 }
 
 interface ScreenInfo {
@@ -114,7 +117,7 @@ function buildScreenInfo(
 export const designToComponentMap = defineTool({
   name: 'export_component_map',
   description:
-    'Analyze the document and return a structured component decomposition: components (with variants, props, instance counts), screens, and a dependency overview.',
+    'Analyze the document and return a structured component decomposition: components (with variants, props, instance counts, and codeLink where one says where its code is), screens, and a dependency overview.',
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
     page: v.optional(
@@ -138,6 +141,7 @@ export const designToComponentMap = defineTool({
       if (!raw) return false
 
       componentIds.add(raw.id)
+      const link = readCodeLink(raw)
       components.push({
         id: raw.id,
         name: raw.name,
@@ -147,7 +151,8 @@ export const designToComponentMap = defineTool({
         variants: detectVariants(raw, graphOf(figma)),
         instanceCount: 0,
         propCandidates: detectPropCandidates(raw, graphOf(figma)),
-        usedOnScreens: []
+        usedOnScreens: [],
+        ...(link ? { codeLink: link } : {})
       })
       return false
     })

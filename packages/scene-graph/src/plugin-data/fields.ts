@@ -7,6 +7,7 @@ import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
 import {
   codeComponentSchema,
+  codeLinkSchema,
   codeRenderSchema,
   codeSlotSchema,
   codeSourceSchema
@@ -331,6 +332,8 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
    * drew from an element that says.
    */
   codeSource: jsonPluginDataField('codeSource', 'bookkeeping', codeSourceSchema),
+  /** Where a drawn component's code is, on the main component or the component set. */
+  codeLink: jsonPluginDataField('codeLink', 'content', codeLinkSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
   /**
