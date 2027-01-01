@@ -1,0 +1,1 @@
+- Saving a `.fig` file preserves plugin data edits and deletions on nested instance layers.
