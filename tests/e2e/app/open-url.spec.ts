@@ -290,8 +290,7 @@ test('an extensionless download link opens the named design', async ({ page }) =
       })
     })
   )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
 
   const dialog = await openFromURL(page, `${SITE}/download/123`)
   await expect(dialog).toHaveCount(0)

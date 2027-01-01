@@ -1,3 +1,4 @@
+import { parse as parseContentDisposition } from 'content-disposition'
 import { fileTypeFromBuffer } from 'file-type'
 import { basename, extname } from 'pathe'
 import { decode } from 'ufo'
@@ -20,7 +21,10 @@ export type RemoteFileKind = 'html' | 'svg' | 'image' | 'document' | 'pdf' | 'un
 export interface RemoteFile {
   /** The address the file came from, after redirects, which a page's relative URLs resolve against. */
   url: string
-  /** The decoded URL filename, or a supported design filename supplied by the attachment. */
+  /**
+   * The file name its address ends in, decoded, or the name its download suggests when only that
+   * one is a document's; empty for an address that names no file.
+   */
   name: string
   /**
    * What the document it opens is called: the file name without its extension, or the host for
@@ -60,29 +64,22 @@ function remoteFileName(url: URL): string {
   return decode(basename(url.pathname))
 }
 
-/** An attachment's suggested filename, without any directory it names (RFC 6266). */
+/** The name a download suggests for its file, without any folder it names; empty for none. */
 function attachmentFileName(header: string): string {
-  // HTTP permits whitespace around filename separators. Leave quoted values intact for MIME parsing.
-  const normalized = header.replace(
-    /"(?:[^"\\]|\\.)*(?:"|$)|(;[ \t]*filename\*?)[ \t]*=[ \t]*/gi,
-    (part, parameter: string | undefined) => (parameter ? `${parameter}=` : part)
-  )
-  const disposition = MIMEType.parse(`application/${normalized}`)
-  if (disposition?.subtype !== 'attachment') return ''
-  const name = basename(disposition.parameters.get('filename')?.trim() ?? '')
-  const extended = /^UTF-8'[^']*'(.+)$/i.exec(disposition.parameters.get('filename*') ?? '')?.[1]
-  if (!extended) return name
-  try {
-    return basename(decodeURIComponent(extended).trim())
-  } catch {
-    return name
-  }
+  const { type, parameters } = parseContentDisposition(header)
+  return type === 'attachment' && 'filename' in parameters
+    ? basename(parameters.filename.trim())
+    : ''
+}
+
+/** What a file of this name is called, or the host it came from when it has none. */
+function titleOf(name: string, url: URL): string {
+  return name ? basename(name, extname(name)) : url.hostname
 }
 
 /** What a document fetched from an address is called; see `RemoteFile.title`. */
 export function remoteFileTitle(url: URL): string {
-  const name = remoteFileName(url)
-  return name ? basename(name, extname(name)) : url.hostname
+  return titleOf(remoteFileName(url), url)
 }
 
 /** The essence of a `Content-Type` header, such as `text/html`; none for a missing or bad one. */
@@ -222,12 +219,11 @@ async function fetchOnce(
   const disposition = response.headers.get('content-disposition')
   const attachment = disposition && !io.findReader(urlName) ? attachmentFileName(disposition) : ''
   const name = attachment && io.findReader(attachment) ? attachment : urlName
-  const title = name ? basename(name, extname(name)) : finalURL.hostname
   const contentType = mediaType(response.headers.get('content-type'))
   return {
     url: finalURL.href,
     name,
-    title,
+    title: titleOf(name, finalURL),
     contentType,
     bytes,
     kind: await remoteFileKind({ name, contentType, bytes }, io)

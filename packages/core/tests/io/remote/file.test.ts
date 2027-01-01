@@ -114,6 +114,17 @@ describe('fetchRemoteFile', () => {
     }
   })
 
+  test('keeps the address’s name for a download that suggests none', async () => {
+    const fetch = fetchStub(
+      async () => new Response('{}', { headers: { 'content-disposition': 'attachment' } })
+    )
+    const url = new URL('https://files.example.test/download/123')
+    expect(await fetchRemoteFile(url, { fetch, io })).toMatchObject({
+      name: '123',
+      kind: 'unsupported'
+    })
+  })
+
   test('keeps a known URL filename and the media type of an inline page', async () => {
     const document = fetchStub(
       async () =>
