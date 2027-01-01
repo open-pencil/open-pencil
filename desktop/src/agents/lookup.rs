@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -42,6 +43,8 @@ pub struct AgentLookup {
 /// Long enough for a cold Node start, short enough that a companion which ignores the flags
 /// and keeps running cannot hold up setup.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often a started program is asked whether it has finished.
+const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 /// The version line a companion prints for `--version`, or `None` for anything else.
 fn parse_version(output: &str) -> Option<String> {
@@ -86,15 +89,26 @@ fn run_for_output(
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = command.spawn().ok()?;
     let deadline = Instant::now() + timeout;
+    let mut child = loop {
+        match command.spawn() {
+            Ok(child) => break child,
+            // Still open for writing somewhere, as it is while it is being installed.
+            Err(error)
+                if error.kind() == ErrorKind::ExecutableFileBusy && Instant::now() < deadline =>
+            {
+                std::thread::sleep(POLL_INTERVAL);
+            }
+            Err(_) => return None,
+        }
+    };
     while child.try_wait().ok()?.is_none() {
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
             return None;
         }
-        std::thread::sleep(Duration::from_millis(25));
+        std::thread::sleep(POLL_INTERVAL);
     }
     std::fs::read_to_string(printed.path()).ok()
 }
@@ -324,12 +338,30 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn reads_more_than_a_pipe_holds() {
-        // Through the shell itself: a script written a moment ago can still be open for writing
-        // in a process another test started, and then it cannot be run.
+    fn waits_for_a_companion_that_is_still_being_written() {
+        let (_dir, current) = script("current", "echo 0.15.1");
         let path = std::env::var("PATH").unwrap_or_default();
-        let print = "head -c 200000 /dev/zero | tr '\\0' x";
-        let output = run_for_output(Path::new("/bin/sh"), &["-c", print], &path, VERSION_TIMEOUT);
+        let writing = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&current)
+            .unwrap();
+        let written = std::thread::spawn(move || {
+            std::thread::sleep(POLL_INTERVAL * 4);
+            drop(writing);
+        });
+        assert_eq!(
+            companion_version(&current, &path, VERSION_TIMEOUT),
+            Some("0.15.1".to_owned())
+        );
+        written.join().unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reads_more_than_a_pipe_holds() {
+        let (_dir, wordy) = script("wordy", "head -c 200000 /dev/zero | tr '\\0' x");
+        let path = std::env::var("PATH").unwrap_or_default();
+        let output = run_for_output(&wordy, &[], &path, VERSION_TIMEOUT);
         assert_eq!(output.map(|output| output.len()), Some(200_000));
     }
 
