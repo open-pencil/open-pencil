@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { roomStateFromSaved } from '#cloud/server/collaboration/relay/state'
+import { roomStateFromSaved, type RoomState } from '#cloud/server/collaboration/relay/state'
 import * as Y from 'yjs'
 
 import { decodeRoomUpdate, MAX_COLLAB_MESSAGE_BYTES } from '@open-pencil/collab'
@@ -9,12 +9,30 @@ import { decodeRoomUpdate, MAX_COLLAB_MESSAGE_BYTES } from '@open-pencil/collab'
 function client() {
   const document = new Y.Doc()
   return {
+    document,
     edit(change: (text: Y.Text) => void) {
       const before = Y.encodeStateVector(document)
       change(document.getText('t'))
       return Y.encodeStateAsUpdateV2(document, before)
     }
   }
+}
+
+/** The state vector of a peer that holds nothing. */
+const NOTHING = Y.encodeStateVector(new Map())
+
+function inflated(reply: Uint8Array): Uint8Array {
+  const update = decodeRoomUpdate(reply, { limit: MAX_COLLAB_MESSAGE_BYTES, compressed: true })
+  if (!update) throw new Error('The reply is past the limit')
+  return update
+}
+
+/** Brings `peer` what the room holds in the order the relay sends it, and gives its text. */
+function sync(state: RoomState, peer: Y.Doc): string {
+  const { latest, reply } = state.syncReply(Y.encodeStateVector(peer))
+  if (latest) Y.applyUpdateV2(peer, latest)
+  Y.applyUpdateV2(peer, inflated(reply))
+  return peer.getText('t').toJSON()
 }
 
 describe('room state', () => {
@@ -44,18 +62,45 @@ describe('room state', () => {
     const state = roomStateFromSaved(null, [])
     const alice = client()
     state.add(alice.edit((text) => text.insert(0, 'hello')))
-    const reply = (peer: Y.Doc) => {
-      const data = state.syncReply(Y.encodeStateVector(peer))
-      const update = decodeRoomUpdate(data, { limit: MAX_COLLAB_MESSAGE_BYTES, compressed: true })
-      if (!update) throw new Error('The reply is past the limit')
-      Y.applyUpdateV2(peer, update)
-      return peer.getText('t').toJSON()
-    }
     const bob = new Y.Doc()
-    expect(reply(bob)).toBe('hello')
+    expect(sync(state, bob)).toBe('hello')
     state.add(alice.edit((text) => text.delete(0, 1)))
     state.add(alice.edit((text) => text.insert(0, 'j')))
-    expect(reply(bob)).toBe('jello')
-    expect(reply(new Y.Doc())).toBe('jello')
+    expect(sync(state, bob)).toBe('jello')
+    expect(sync(state, new Y.Doc())).toBe('jello')
+  })
+
+  test('sends edits small beside the room apart from it, leaving the room as it was saved', () => {
+    const alice = client()
+    const snapshot = alice.edit((text) => text.insert(0, 'long ago '.repeat(40)))
+    const state = roomStateFromSaved({ format: 'v2', update: snapshot }, [])
+    expect(state.syncReply(NOTHING).latest).toBeNull()
+
+    const first = alice.edit((text) => text.insert(0, 'a'))
+    const second = alice.edit((text) => text.insert(1, 'b'))
+    state.add(first)
+    state.add(second)
+    const { latest, reply } = state.syncReply(NOTHING)
+    expect(latest).toEqual(Y.mergeUpdatesV2([first, second]))
+    expect(inflated(reply)).toEqual(snapshot)
+    expect(state.stateVector()).toEqual(Y.encodeStateVector(alice.document))
+
+    // Edits that are no longer small beside the room are merged into it.
+    state.add(alice.edit((text) => text.insert(0, 'lately '.repeat(40))))
+    expect(state.syncReply(NOTHING).latest).toBeNull()
+    expect(sync(state, new Y.Doc())).toBe(alice.document.getText('t').toJSON())
+  })
+
+  test('asks for what a gap in the latest edits left out, and no longer once it is filled', () => {
+    const alice = client()
+    const snapshot = alice.edit((text) => text.insert(0, 'long ago '.repeat(40)))
+    const state = roomStateFromSaved({ format: 'v2', update: snapshot }, [])
+    const before = state.stateVector()
+    const missed = alice.edit((text) => text.insert(0, 'a'))
+    state.add(alice.edit((text) => text.insert(0, 'b')))
+    expect(state.stateVector()).toEqual(before)
+    state.add(missed)
+    expect(state.stateVector()).toEqual(Y.encodeStateVector(alice.document))
+    expect(sync(state, new Y.Doc())).toBe(alice.document.getText('t').toJSON())
   })
 })

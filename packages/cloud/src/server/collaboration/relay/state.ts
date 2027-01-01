@@ -40,10 +40,13 @@ export type RoomState = {
   add(update: Uint8Array): void
   /** Everything the room holds, as one V2 update. */
   encode(): Uint8Array
-  /** Which updates the room holds, as a state vector. */
+  /**
+   * Which updates the room holds, as a state vector. It may name less than the room holds when a
+   * recent update filled a gap, and an editor asked with it then sends again what the room has.
+   */
   stateVector(): Uint8Array
-  /** What the room holds that a peer with `stateVector` lacks, compressed as sync replies travel. */
-  syncReply(stateVector: Uint8Array): Uint8Array
+  /** What the room holds that a peer with `stateVector` lacks. */
+  syncReply(stateVector: Uint8Array): SyncAnswer
   /**
    * Takes an editor's whole document in place of the room's when it is smaller, adding whatever the
    * room holds that the editor's copy lacks, deletions included, so nothing the room has is lost.
@@ -51,6 +54,20 @@ export type RoomState = {
    * the room adds to it only grows it.
    */
   compactWith(document: Uint8Array): boolean
+}
+
+/**
+ * What a peer lacks of a room, in the two parts the relay holds it in: merging them first takes
+ * several times the room's size in memory, more than a Durable Object has for a large room.
+ */
+export type SyncAnswer = {
+  /**
+   * The room's latest edits as a V2 update, small beside the room, to send before `reply` and
+   * again after it: Yjs keeps edits that build on structures it lacks until those arrive.
+   */
+  latest: Uint8Array | null
+  /** The rest, compressed as sync replies travel. */
+  reply: Uint8Array
 }
 
 /** The room's state from its saved snapshot and the V1 updates logged after it. */
@@ -73,6 +90,12 @@ export function roomStateFromSaved(
   return createRoomState(Y.convertUpdateFormatV1ToV2(merged))
 }
 
+/**
+ * The share of the room its latest edits may reach before a peer that joins has them merged in: a
+ * log of the same share is folded into the snapshot (`log.ts`), which merges them anyway.
+ */
+const LATEST_SHARE = 0.25
+
 export function createRoomState(initial: Uint8Array): RoomState {
   /** The room as of the last merge, and the updates since, merged in only when something reads it. */
   let base = initial
@@ -80,6 +103,17 @@ export function createRoomState(initial: Uint8Array): RoomState {
   let bytes = initial.byteLength
   /** The state vector of `base`, read once for each merge: every editor joining asks for it. */
   let held: Uint8Array | null = null
+
+  /**
+   * The updates since the last merge as one, apart from the room, or null when there are none.
+   * Once they are no longer small beside the room, they are merged into it instead.
+   */
+  function latest(): Uint8Array | null {
+    const size = recent.reduce((total, update) => total + update.byteLength, 0)
+    if (size > base.byteLength * LATEST_SHARE) encode()
+    if (recent.length > 1) recent = [Y.mergeUpdatesV2(recent)]
+    return recent[0] ?? null
+  }
 
   function replace(next: Uint8Array) {
     base = next
@@ -96,9 +130,18 @@ export function createRoomState(initial: Uint8Array): RoomState {
   }
 
   function stateVector(): Uint8Array {
-    const current = encode()
-    held ??= Y.encodeStateVectorFromUpdateV2(current)
-    return held
+    const edits = latest()
+    held ??= Y.encodeStateVectorFromUpdateV2(base)
+    if (!edits) return held
+    const clocks = Y.decodeStateVector(held)
+    for (const struct of Y.decodeUpdateV2(edits).structs) {
+      if (struct instanceof Y.Skip) continue
+      const { client, clock } = struct.id
+      const known = clocks.get(client) ?? 0
+      // Past a gap the room lacks something still, which an editor must be asked for.
+      if (clock <= known) clocks.set(client, Math.max(known, clock + struct.length))
+    }
+    return Y.encodeStateVector(clocks)
   }
 
   return {
@@ -123,6 +166,7 @@ export function createRoomState(initial: Uint8Array): RoomState {
       }
     },
     deletesOnlyHeld(update) {
+      encode()
       // A state vector counts each client's updates from its first without a gap, so it names
       // only what the room holds.
       const clocks = Y.decodeStateVector(stateVector())
@@ -152,10 +196,11 @@ export function createRoomState(initial: Uint8Array): RoomState {
     encode,
     stateVector,
     syncReply(stateVector) {
-      const current = encode()
       // A peer new to the room lacks all of it: telling what it lacks would read the whole room.
       const isNew = Y.decodeStateVector(stateVector).size === 0
-      return deflateRawSync(isNew ? current : Y.diffUpdateV2(current, stateVector))
+      const lacked = (update: Uint8Array) => (isNew ? update : Y.diffUpdateV2(update, stateVector))
+      const edits = latest()
+      return { latest: edits && lacked(edits), reply: deflateRawSync(lacked(base)) }
     },
     compactWith(document) {
       const current = encode()
