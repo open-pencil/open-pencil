@@ -31,6 +31,20 @@ function listTypeOf(line: TextLineData): TextListType {
   return 'NONE'
 }
 
+/** The layer can represent a native paragraph direction only when every paragraph agrees. */
+export function importTextDirection(
+  lines: readonly TextLineData[] | undefined
+): SceneNode['textDirection'] {
+  const direction = lines?.[0]?.sourceDirectionality
+  if (
+    (direction === 'LTR' || direction === 'RTL') &&
+    lines?.every((line) => line.sourceDirectionality === direction)
+  ) {
+    return direction
+  }
+  return 'AUTO'
+}
+
 /**
  * The paragraph styles a `.fig` text stores in `textData.lines`, one line per paragraph. A line's
  * `styleId` names an entry of the style override table that holds the paragraph's own spacing.
@@ -66,7 +80,7 @@ export function importParagraphStyles(
  * name style override entries numbered from `firstStyleId`, returned in `overrides`.
  */
 export function exportTextLines(
-  node: Pick<SceneNode, 'text' | 'textParagraphs'>,
+  node: Pick<SceneNode, 'text' | 'textParagraphs'> & Partial<Pick<SceneNode, 'textDirection'>>,
   firstStyleId = 1
 ): { lines: TextLineData[]; overrides: NodeChange[] } {
   const starts = new Set(
@@ -98,7 +112,7 @@ export function exportTextLines(
       lineType: LINE_TYPES[style.listType],
       styleId: styleIdOf(style),
       indentationLevel: style.indentation,
-      sourceDirectionality: 'AUTO',
+      sourceDirectionality: node.textDirection ?? 'AUTO',
       listStartOffset: 0,
       isFirstLineOfList: starts.has(paragraph),
       ...(style.listType === 'CHECKLIST' ? { isLineChecked: style.checked === true } : {})

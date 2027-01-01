@@ -1,0 +1,2 @@
+- FIG exports and Figma clipboard data preserve automatic and explicit text direction.
+- FIG imports preserve a uniform explicit paragraph direction from Figma, including saved text glyphs.
