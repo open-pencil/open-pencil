@@ -60,6 +60,7 @@ function checkAlignmentIssues(ctx: LayoutContext): void {
 
   if (node.primaryAxisAlign === 'SPACE_BETWEEN' && children.length < 2) {
     issues.push({
+      severity: 'warning',
       message: `justify="between" on "${node.name}" but only ${children.length} child — needs ≥2`,
       suggestion: 'Use justify="center" or "start"'
     })
@@ -71,6 +72,7 @@ function checkAlignmentIssues(ctx: LayoutContext): void {
     !isEffectivelyFilling(node, isRow, ctx.graph)
   ) {
     issues.push({
+      severity: 'warning',
       message: `justify="between" on "${node.name}" with HUG sizing — no effect when parent shrinks to fit`,
       suggestion: 'Set a fixed size or use w="fill"'
     })
@@ -82,6 +84,7 @@ function checkAlignmentIssues(ctx: LayoutContext): void {
       children.every((c) => c.layoutAlignSelf === 'AUTO' && (isRow ? c.height > 0 : c.width > 0))
     if (allFixed) {
       issues.push({
+        severity: 'warning',
         message: `items="stretch" on "${node.name}" but all children have fixed ${isRow ? 'height' : 'width'} — stretch ignored`,
         suggestion: 'Remove fixed sizes or change items to "center"/"start"'
       })
@@ -99,6 +102,7 @@ function checkAlignmentIssues(ctx: LayoutContext): void {
     const pad = isRow ? node.paddingLeft + node.paddingRight : node.paddingTop + node.paddingBottom
     if (total < ((isRow ? node.width : node.height) - pad) * 0.7) {
       issues.push({
+        severity: 'warning',
         message: `${children.length} equal children packed at start with no gap in "${node.name}"`,
         suggestion: 'Add justify="between" or gap={N}'
       })
@@ -111,12 +115,14 @@ function checkDividerOrientation(ctx: LayoutContext): void {
     if (child.type !== 'RECTANGLE') continue
     if (child.width <= 2 && child.height > 10 && !ctx.isRow) {
       ctx.issues.push({
+        severity: 'warning',
         message: `Vertical divider "${child.name}" inside column layout`,
         suggestion: 'Move to a flex="row" container or change to horizontal divider'
       })
     }
     if (child.height <= 2 && child.width > 10 && ctx.isRow) {
       ctx.issues.push({
+        severity: 'warning',
         message: `Horizontal divider "${child.name}" inside row layout`,
         suggestion: 'Move to a flex="col" container'
       })
@@ -139,6 +145,7 @@ function checkGrowInHug(ctx: LayoutContext): void {
   for (const child of children) {
     if (child.layoutGrow > 0) {
       issues.push({
+        severity: 'warning',
         message: `"${child.name}" grow=${child.layoutGrow} inside HUG parent "${node.name}"`,
         suggestion: 'Set parent to fixed size, or remove grow'
       })
@@ -152,6 +159,7 @@ function checkGrowSizeConflict(ctx: LayoutContext): void {
       const fixedDim = ctx.isRow ? child.width : child.height
       if (fixedDim > 0 && fixedDim !== 100) {
         ctx.issues.push({
+          severity: 'warning',
           message: `"${child.name}" has fixed ${ctx.isRow ? 'width' : 'height'}=${fixedDim} and grow=${child.layoutGrow} — grow overrides`,
           suggestion: 'Remove the fixed size or remove grow'
         })
@@ -171,6 +179,7 @@ function checkChildOverflow(ctx: LayoutContext): void {
       const parentDim = isRow ? child.width : child.height
       if (gcDim > parentDim + 1 && !child.clipsContent && parentDim > 0) {
         issues.push({
+          severity: 'error',
           message: `"${gc.name}" (${Math.round(gcDim)}px) overflows "${child.name}" (${Math.round(parentDim)}px)`,
           suggestion: `Reduce size or add overflow="hidden" on "${child.name}"`
         })
@@ -186,6 +195,7 @@ function checkChildOverflow(ctx: LayoutContext): void {
     for (const child of children) totalChildren += isRow ? child.width : child.height
     if (totalChildren > available + 1) {
       issues.push({
+        severity: 'warning',
         message: `Children total ${Math.round(totalChildren)}px > available ${Math.round(available)}px on ${isRow ? 'horizontal' : 'vertical'} axis`,
         suggestion: 'Use grow/fill, reduce sizes, or set overflow="hidden"'
       })
@@ -202,6 +212,7 @@ function checkHugCollapse(ctx: LayoutContext): void {
     children.every((c) => c.layoutGrow > 0)
   ) {
     issues.push({
+      severity: 'error',
       message: `"${node.name}" is HUG but all children use grow — collapses to zero`,
       suggestion: 'Give at least one child a fixed size, or set parent to fixed'
     })
@@ -215,6 +226,7 @@ function checkHugCollapse(ctx: LayoutContext): void {
     const noConcreteChild = children.every((c) => (isRow ? c.height : c.width) <= 0)
     if (allStretch && noConcreteChild) {
       issues.push({
+        severity: 'error',
         message: `"${node.name}" is HUG on cross axis but all children stretch — collapses`,
         suggestion: 'Give at least one child a fixed cross-axis size'
       })
@@ -231,6 +243,7 @@ function checkTextVisibility(ctx: LayoutContext): void {
     const textFill = child.fills[textFillIndex] as Fill | undefined
     if (!textFill) {
       issues.push({
+        severity: 'error',
         message: `"${child.name || child.text.slice(0, 20) || 'Text'}" has no color — invisible`,
         suggestion: 'Add color="#hex"'
       })
@@ -250,6 +263,7 @@ function checkTextVisibility(ctx: LayoutContext): void {
     const required = isLargeText(child) ? WCAG_AA_LARGE_TEXT_CONTRAST : WCAG_AA_CONTRAST
     if (ratio < required) {
       issues.push({
+        severity: 'error',
         message: `"${child.name || child.text.slice(0, 20) || 'Text'}" contrast ${formatRatio(ratio)}:1 is below WCAG AA ${required}:1 (${colorToSRGBHex(textFill.color, profile)} on ${colorToSRGBHex(bg, profile)})`,
         suggestion: 'Increase contrast between text and background'
       })
@@ -264,6 +278,7 @@ function checkTextOverflow(ctx: LayoutContext): void {
     if (child.type !== 'TEXT' || !child.visible) continue
     if (child.textAutoResize === 'WIDTH_AND_HEIGHT' && child.width > parentAvailableW + 1) {
       issues.push({
+        severity: 'warning',
         message: `Text "${child.text.slice(0, 25)}…" is ${Math.round(child.width)}px wide, parent has ${Math.round(parentAvailableW)}px`,
         suggestion: 'Use w="fill" or constrain width'
       })
@@ -275,6 +290,7 @@ function checkTextOverflow(ctx: LayoutContext): void {
     ) {
       const approxLines = Math.round(child.height / (child.fontSize * 1.3))
       issues.push({
+        severity: 'warning',
         message: `Text "${child.text.slice(0, 25)}" wraps to ~${approxLines} lines in ${Math.round(child.width)}px`,
         suggestion: 'Widen container, use maxLines={1}, or shorten text'
       })
@@ -293,6 +309,7 @@ function checkSiblingHeightConsistency(ctx: LayoutContext): void {
   for (const c of containers) {
     if (Math.abs(c[dim] - majority) > 2) {
       issues.push({
+        severity: 'info',
         message: `"${c.name}" is ${Math.round(c[dim])}px ${dim} while siblings are ~${Math.round(majority)}px`,
         suggestion: `Check text overflow inside "${c.name}"`
       })
@@ -317,6 +334,7 @@ function checkChildUndersize(ctx: LayoutContext): void {
       child.height >= node.height * 0.5
     ) {
       issues.push({
+        severity: 'warning',
         message: `"${child.name}" is ${Math.round(child.width)}px wide inside ${Math.round(node.width)}px "${node.name}" (no auto-layout)`,
         suggestion: `Add flex="col" to "${node.name}" and w="fill" to "${child.name}"`
       })
@@ -335,6 +353,7 @@ function checkCrossAxisOverflow(ctx: LayoutContext): void {
     const childCross = isRow ? child.height : child.width
     if (childCross > crossAvailable + 1 && child.layoutAlignSelf !== 'STRETCH') {
       issues.push({
+        severity: 'warning',
         message: `"${child.name}" ${Math.round(childCross)}px on cross axis, parent has ${Math.round(crossAvailable)}px`,
         suggestion: 'Reduce size, use fill, or set overflow="hidden"'
       })
@@ -349,6 +368,7 @@ function checkFillWithoutFlex(ctx: LayoutContext): void {
     if (!CONTAINER_TYPES.has(child.type)) continue
     if (child.layoutGrow > 0 || child.layoutAlignSelf === 'STRETCH') {
       issues.push({
+        severity: 'warning',
         message: `"${child.name}" uses fill sizing but parent "${node.name}" has no auto-layout`,
         suggestion: 'Add flex="col" or flex="row" to the parent'
       })
@@ -395,6 +415,7 @@ function checkNestedFlexWithoutFill(ctx: LayoutContext): void {
     if (!childNeedsFill(child, node, isRow)) continue
     if (hasGrowingSibling(children, child)) continue
     issues.push({
+      severity: 'warning',
       message: `Nested flex "${child.name}" may collapse — no fill or grow in "${node.name}"`,
       suggestion: 'Add w="fill" or grow={1}'
     })
@@ -410,6 +431,7 @@ function checkDuplicateNames(ctx: LayoutContext): void {
   for (const [name, count] of nameCounts) {
     if (count > 1 && name !== 'path') {
       issues.push({
+        severity: 'info',
         message: `${count} children named "${name}" in "${node.name}" — ambiguous for node operations`,
         suggestion: 'Give unique names to distinguish siblings'
       })
@@ -441,6 +463,7 @@ export function detectLayoutIssues(
 
   if (node.layoutWrap === 'WRAP' && counterAxisSpacingOf(node) <= 0 && children.length > 1) {
     issues.push({
+      severity: 'warning',
       message: `"${node.name}" uses wrap but no rowGap — rows stick together`,
       suggestion: 'Add rowGap={8}'
     })

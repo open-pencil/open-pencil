@@ -42,8 +42,8 @@ export type RoomState = {
   encode(): Uint8Array
   /** Which updates the room holds, as a state vector. */
   stateVector(): Uint8Array
-  /** What the room holds that a peer with `stateVector` lacks, compressed as sync replies travel. */
-  syncReply(stateVector: Uint8Array): Uint8Array
+  /** What the room holds that a peer with `stateVector` lacks. */
+  syncReply(stateVector: Uint8Array): SyncAnswer
   /**
    * Takes an editor's whole document in place of the room's when it is smaller, adding whatever the
    * room holds that the editor's copy lacks, deletions included, so nothing the room has is lost.
@@ -51,6 +51,22 @@ export type RoomState = {
    * the room adds to it only grows it.
    */
   compactWith(document: Uint8Array): boolean
+}
+
+/**
+ * What a peer lacks of a room, in the two parts the relay holds it in: merging them first takes
+ * several times the room's size in memory, more than a Durable Object has for a large room.
+ */
+export type SyncAnswer = {
+  /**
+   * The room's latest edits as a V2 update, small beside the room, to send before `reply`: Yjs
+   * keeps edits that build on structures it lacks until those arrive. Null when `reply` has them,
+   * as in a room that misses structures its edits build on: a peer may never apply such edits
+   * when they reach it in parts.
+   */
+  latest: Uint8Array | null
+  /** The rest, compressed as sync replies travel. */
+  reply: Uint8Array
 }
 
 /** The room's state from its saved snapshot and the V1 updates logged after it. */
@@ -73,13 +89,86 @@ export function roomStateFromSaved(
   return createRoomState(Y.convertUpdateFormatV1ToV2(merged))
 }
 
+/**
+ * The share of the room its latest edits may reach before a peer that joins has them merged in: a
+ * log of the same share is folded into the snapshot (`log.ts`), which merges them anyway.
+ */
+const LATEST_SHARE = 0.25
+
+/** How many of each client's structures a room holds, counted from its first without a gap. */
+type Clocks = Map<number, number>
+
+/** The number that marks a gap among an encoded update's structures, where others give a type. */
+const SKIP_INFO = 10
+
+/**
+ * The clocks of a room at `clocks` once it takes `update`, or null when it would still miss
+ * something: structures between those it has, or ones they build on. Reads the update as it
+ * streams past, without holding its structures.
+ */
+function clocksWith(clocks: Clocks, update: Uint8Array): Clocks | null {
+  let whole = true
+  /** The clocks that hold everything the update's structures name as a neighbour or parent. */
+  const needed = new Map<number, number>()
+  const need = (id: Y.ID) => {
+    needed.set(id.client, Math.max(needed.get(id.client) ?? 0, id.clock + 1))
+    return id
+  }
+  class Decoder extends Y.UpdateDecoderV2 {
+    override readInfo() {
+      const info = super.readInfo()
+      if (info === SKIP_INFO) whole = false
+      return info
+    }
+    override readLeftID() {
+      return need(super.readLeftID())
+    }
+    override readRightID() {
+      return need(super.readRightID())
+    }
+  }
+  const { from, to } = Y.parseUpdateMetaV2(update, Decoder)
+  const next = new Map(clocks)
+  for (const [client, end] of to) {
+    const known = clocks.get(client) ?? 0
+    if ((from.get(client) ?? 0) > known) whole = false
+    next.set(client, Math.max(known, end))
+  }
+  for (const [client, end] of needed) if (end > (next.get(client) ?? 0)) whole = false
+  return whole ? next : null
+}
+
 export function createRoomState(initial: Uint8Array): RoomState {
   /** The room as of the last merge, and the updates since, merged in only when something reads it. */
   let base = initial
   let recent: Uint8Array[] = []
   let bytes = initial.byteLength
-  /** The state vector of `base`, read once for each merge: every editor joining asks for it. */
-  let held: Uint8Array | null = null
+  /** The clocks of `base`, or null past a gap, read once for each merge: every join needs them. */
+  let held: { clocks: Clocks | null } | null = null
+
+  function baseClocks(): Clocks | null {
+    held ??= { clocks: clocksWith(new Map(), base) }
+    return held.clocks
+  }
+
+  /**
+   * The updates since the last merge as one, apart from the room, with the clocks of both, or null
+   * when there are none. They are merged into the room instead once they are no longer small beside
+   * it, or when either part has a gap.
+   */
+  function latest(): { update: Uint8Array; clocks: Clocks } | null {
+    const size = recent.reduce((total, update) => total + update.byteLength, 0)
+    if (size <= base.byteLength * LATEST_SHARE) {
+      if (recent.length > 1) recent = [Y.mergeUpdatesV2(recent)]
+      const [update] = recent
+      if (!update) return null
+      const known = baseClocks()
+      const clocks = known && clocksWith(known, update)
+      if (clocks) return { update, clocks }
+    }
+    encode()
+    return null
+  }
 
   function replace(next: Uint8Array) {
     base = next
@@ -96,9 +185,8 @@ export function createRoomState(initial: Uint8Array): RoomState {
   }
 
   function stateVector(): Uint8Array {
-    const current = encode()
-    held ??= Y.encodeStateVectorFromUpdateV2(current)
-    return held
+    const clocks = latest()?.clocks ?? baseClocks()
+    return clocks ? Y.encodeStateVector(clocks) : Y.encodeStateVectorFromUpdateV2(base)
   }
 
   return {
@@ -123,6 +211,7 @@ export function createRoomState(initial: Uint8Array): RoomState {
       }
     },
     deletesOnlyHeld(update) {
+      encode()
       // A state vector counts each client's updates from its first without a gap, so it names
       // only what the room holds.
       const clocks = Y.decodeStateVector(stateVector())
@@ -152,10 +241,11 @@ export function createRoomState(initial: Uint8Array): RoomState {
     encode,
     stateVector,
     syncReply(stateVector) {
-      const current = encode()
       // A peer new to the room lacks all of it: telling what it lacks would read the whole room.
       const isNew = Y.decodeStateVector(stateVector).size === 0
-      return deflateRawSync(isNew ? current : Y.diffUpdateV2(current, stateVector))
+      const lacked = (update: Uint8Array) => (isNew ? update : Y.diffUpdateV2(update, stateVector))
+      const edits = latest()
+      return { latest: edits && lacked(edits.update), reply: deflateRawSync(lacked(base)) }
     },
     compactWith(document) {
       const current = encode()
