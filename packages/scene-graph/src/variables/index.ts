@@ -515,6 +515,7 @@ export function unbindVariable(graph: SceneGraph, nodeId: string, field: string)
 
 export * from './bindings'
 export * from './style-bindings'
+export { valueBindingResults } from './values'
 export * from './corners'
 export * from './sides'
 export * from './claims'

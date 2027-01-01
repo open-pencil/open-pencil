@@ -25,6 +25,8 @@ pub(super) enum Overridden {
     Size,
     Visible,
     Text,
+    /// The family, style, weight, and slant, which a record names together.
+    Font,
 }
 
 /// What the passes read of one occurrence.
@@ -103,6 +105,9 @@ fn overridden_fields(entry: &NodeChange) -> Vec<Overridden> {
     }
     if entry.visible().is_some() {
         fields.push(Overridden::Visible);
+    }
+    if entry.font_name().is_some() {
+        fields.push(Overridden::Font);
     }
     // A text claim is one that carries characters.
     if entry

@@ -6,10 +6,8 @@ import type { SceneGraph } from '../graph'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import type { Color } from '../primitives'
 import { instanceScaleFactors } from '../scaling/levels'
-import { isTextStyleLength, textStyleLengthsThrough } from '../scaling/node'
-import { scaledThroughFloat32 } from '../scaling/precision'
-import { pixelLength } from '../text/lengths'
-import type { CharacterStyleOverride, Effect, SceneNode, StyleRun, TextLength } from '../types'
+import { textStyleLengthsThrough } from '../scaling/node'
+import type { CharacterStyleOverride, Effect, SceneNode, StyleRun } from '../types'
 import {
   effectBindableProperties,
   effectBindingTarget,
@@ -17,8 +15,15 @@ import {
   isNumericVariableBindingField,
   type EffectBindingProperty
 } from './fields'
-import { refreshBoundPaints, refreshedRunFills } from './paints'
+import { refreshBoundPaints } from './paints'
 import { collectionsResolving } from './resolution'
+import {
+  boundNumberValue,
+  NUMERIC_RUN_FIELDS,
+  resolvedRunBindings,
+  resolvedRunFaces,
+  resolvedRuns
+} from './runs'
 import { boundNumberAtScale, layerBoundNumber } from './scale'
 import { boundSizeChanges, boundSizeValue, isSizeField } from './size'
 import {
@@ -35,6 +40,7 @@ import {
 import { subtreeNodes } from './subtree'
 import { variableText, variableTruthy } from './text'
 import { variableValueReferences } from './value'
+import { boundFace, type ValueBindingField } from './values'
 export {
   EFFECT_BINDING_PROPERTIES,
   effectBindableProperties,
@@ -50,6 +56,7 @@ export {
   withEffectBindingsShifted,
   type PaintBindingList
 } from './fields'
+export { boundNumberValue, resolvedRunBindings, resolvedRunFaces }
 export {
   BOUND_SIZE_TOLERANCE,
   boundSizeValue,
@@ -87,20 +94,10 @@ export function assignVariableBindingUnits(
   }
 }
 
-/** Fields a bound number sets as a length in pixels, as Figma's do, whatever unit they held. */
-const TEXT_LENGTH_FIELDS: ReadonlySet<string> = new Set(['lineHeight', 'letterSpacing'])
-
-/** Fields of a range of characters a bound number gives its value; the rest need fonts loaded. */
-const NUMERIC_RUN_FIELDS = ['fontSize', 'fontWeight', 'letterSpacing', 'lineHeight'] as const
 const NUMERIC_TEXT_FIELDS: ReadonlySet<string> = new Set(NUMERIC_RUN_FIELDS)
 
 export function resolvesToNumber(field: string): boolean {
   return NUMERIC_FIELDS.has(field) || NUMERIC_TEXT_FIELDS.has(field)
-}
-
-/** A bound number as the field stores it. */
-export function boundNumberValue(field: string, value: number): number | TextLength {
-  return TEXT_LENGTH_FIELDS.has(field) ? pixelLength(value) : value
 }
 
 /**
@@ -145,14 +142,22 @@ function resolvedNumbers(
  * The text and visibility a node's string and boolean bindings resolve to in its mode, for the
  * fields whose stored value differs. Text or visibility an instance overrides, which typing in a
  * layer or toggling its eye records, keeps its own value, as an overridden width or height does.
- * A bound font family is left as stored: changing it needs the font loaded, which resolving a
- * binding cannot do.
+ * A text's font family and style resolve too, to the face its bindings in effect name; whoever
+ * draws or measures the text loads it, as for any text whose font changed. A weight or slant an
+ * instance overrides keeps the whole style, as a sync does.
  */
-export function resolvedValueBindings(graph: SceneGraph, node: SceneNode): Partial<SceneNode> {
+export function resolvedValueBindings(
+  graph: SceneGraph,
+  node: SceneNode,
+  styles: TextStyleLookup = createStyleBindingLookup(graph)
+): Partial<SceneNode> {
   const updates: Partial<SceneNode> = {}
-  const resolve = (field: 'text' | 'visible') => {
-    const variableId = node.boundVariables[field]
-    if (!variableId || hasInstanceOverride(graph, node.id, field)) return undefined
+  const bound = effectiveBoundVariables(node, styles)
+  const resolve = (field: ValueBindingField) => {
+    const variableId = bound[field]
+    const held = (key: string) => hasInstanceOverride(graph, node.id, key)
+    if (!variableId || held(field)) return undefined
+    if (field === 'fontStyle' && (held('fontWeight') || held('italic'))) return undefined
     return graph.resolveVariableForNode(node.id, variableId)
   }
   const text = node.type === 'TEXT' ? variableText(resolve('text')) : undefined
@@ -160,64 +165,10 @@ export function resolvedValueBindings(graph: SceneGraph, node: SceneNode): Parti
   // Figma binds visibility to text too, and shows the layer when the text reads as true.
   const visible = variableTruthy(resolve('visible'))
   if (visible !== undefined && visible !== node.visible) updates.visible = visible
+  if (node.type === 'TEXT') {
+    Object.assign(updates, boundFace(node, resolve('fontFamily'), resolve('fontStyle')))
+  }
   return updates
-}
-
-type RunHolder = Pick<SceneNode, 'id' | 'styleRuns' | 'componentScale'>
-
-/**
- * The runs a text's character bindings resolve to in its mode, when a bound number or a bound
- * colour of a range's own fills differs from what its characters hold. Bound font families and
- * styles are left as stored, as the text's own.
- */
-export function resolvedRunBindings(
-  graph: SceneGraph,
-  node: RunHolder,
-  styles: TextStyleLookup = createStyleBindingLookup(graph)
-): Pick<Partial<SceneNode>, 'styleRuns'> {
-  const resolved = resolvedRuns(graph, node, (run) => effectiveRunBoundVariables(run, styles))
-  const runs = resolved.styleRuns ?? node.styleRuns
-  let painted: StyleRun[] | undefined
-  for (const [index, run] of runs.entries()) {
-    const fills = refreshedRunFills(graph, node.id, run.style)
-    if (!fills) continue
-    painted ??= [...runs]
-    painted[index] = { ...run, style: { ...run.style, fills } }
-  }
-  return painted ? { styleRuns: painted } : resolved
-}
-
-function resolvedRuns(
-  graph: SceneGraph,
-  node: RunHolder,
-  runBindings: (run: StyleRun) => VariableBindings
-): Pick<Partial<SceneNode>, 'styleRuns'> {
-  let factors: number[] | undefined
-  // The holder may carry a scale a sync is about to give the layer.
-  const levels = () => {
-    const placed = graph.getNode(node.id)
-    factors ??= placed
-      ? instanceScaleFactors(graph, { ...placed, componentScale: node.componentScale })
-      : [node.componentScale]
-    return factors
-  }
-  const styleRuns = node.styleRuns.map((run): StyleRun => {
-    const bound = runBindings(run)
-    let style = run.style
-    for (const field of NUMERIC_RUN_FIELDS) {
-      const variableId = bound[field]
-      if (!variableId) continue
-      const value = graph.resolveNumberVariableForNode(node.id, variableId)
-      if (value === undefined || !Number.isFinite(value)) continue
-      const scaled = isTextStyleLength(field) ? scaledThroughFloat32(value, levels()) : value
-      const next = boundNumberValue(field, scaled)
-      if (isEqual(style[field], next)) continue
-      style = { ...style, [field]: next }
-    }
-    return style === run.style ? run : { ...run, style }
-  })
-  const changed = styleRuns.some((run, index) => run !== node.styleRuns[index])
-  return changed ? { styleRuns } : {}
 }
 
 export function resolvedTextStyleBindings(
@@ -502,7 +453,7 @@ function resolvedOwnBindings(
   const own = layerBindingsInEffect(node, styles)
   return {
     ...resolvedNumbers(graph, node, own, styleBound),
-    ...resolvedValueBindings(graph, node),
+    ...resolvedValueBindings(graph, node, styles),
     ...resolvedRunBindings(graph, node, styles)
   }
 }

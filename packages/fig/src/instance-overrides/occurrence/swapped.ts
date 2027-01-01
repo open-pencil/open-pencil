@@ -107,7 +107,7 @@ function boundSizeFields(
   const placedFields = new Set(placedEntries.map(({ variableField }) => variableField))
   return new Set(
     variableConsumptionEntries(replacement)
-      .filter(({ variableData }) => referencesVariable(variableData?.dataType))
+      .filter(({ variableData }) => referencesVariable(variableData))
       .map(({ variableField }) => variableField)
       .filter((field) => !placedFields.has(field))
   )

@@ -35,6 +35,11 @@ export function linearVariableExpression(
   if (value.alias) return { multiplier: 1, reference: value.alias }
   if (typeof value.floatValue === 'number' && Number.isFinite(value.floatValue))
     return { multiplier: value.floatValue }
+  // Figma wraps the variable a face is bound to, by the style's name or by its weight.
+  if (value.fontStyleValue) {
+    const { asString, asFloat } = value.fontStyleValue
+    return linearVariableExpression(asString ?? asFloat, depth + 1)
+  }
   const expression = value.expressionValue
   return expression && expressionLinearValue(data, expression, depth)
 }
@@ -102,11 +107,17 @@ export function visitVariableReferences(
   depth = 0
 ): void {
   if (depth > MAX_EXPRESSION_DEPTH) throw new Error('Variable expression exceeds maximum depth')
-  if (data?.value?.alias) {
-    visit(data.value.alias, data)
+  const value = data?.value
+  if (!value) return
+  if (value.alias) {
+    visit(value.alias, data)
   }
-  for (const argument of data?.value?.expressionValue?.expressionArguments ?? []) {
-    visitVariableReferences(argument, visit, depth + 1)
+  for (const argument of [
+    ...(value.expressionValue?.expressionArguments ?? []),
+    value.fontStyleValue?.asString,
+    value.fontStyleValue?.asFloat
+  ]) {
+    if (argument) visitVariableReferences(argument, visit, depth + 1)
   }
 }
 

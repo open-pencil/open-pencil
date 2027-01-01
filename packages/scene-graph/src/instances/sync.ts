@@ -6,6 +6,7 @@ import type { SceneGraph } from '../graph'
 import { isOwnedSlotContent, ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColors, applyBoundPaintColorsIn } from '../variables/paints'
+import { layerBindingsInEffect } from '../variables/style-bindings'
 import { componentLayerAt, overriddenFields } from './addressing'
 import { adoptLayers, heldCopy } from './adopt'
 import {
@@ -50,7 +51,12 @@ import {
   NOTHING_PROTECTED,
   syncBindingFields
 } from './protection'
-import { copySyncedFields, resolveSyncedBindings, updateSyncedProps } from './synced-fields'
+import {
+  copySyncedFields,
+  resolveSyncedBindings,
+  styleBindingsOf,
+  updateSyncedProps
+} from './synced-fields'
 import { followVectorGeometry } from './vector-geometry'
 
 export interface MatchedCopy {
@@ -93,15 +99,37 @@ function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, un
 }
 
 /**
+ * Whether a copy's own binding of a field still decides it once the sync is done: not one its owner
+ * records as removed, nor a text's while the text style it then uses decides the field.
+ */
+function ownBindingDecides(
+  graph: SceneGraph,
+  { compChild, instChild }: MatchedCopy,
+  field: string,
+  overridden: ReadonlyMap<string, unknown>,
+  protectedField: (field: string) => boolean
+): boolean {
+  if (overridden.get(bindingOverrideField(field)) === null) return false
+  if (instChild.type !== 'TEXT') return true
+  const styled = protectedField('textStyleId') ? instChild : compChild
+  const recorded = overridden.get('textStyleId')
+  const textStyleId = typeof recorded === 'string' ? recorded : styled.textStyleId
+  const { type, boundVariables } = instChild
+  const own = { type, boundVariables, textStyleId }
+  return Object.hasOwn(layerBindingsInEffect(own, styleBindingsOf(graph)), field)
+}
+
+/**
  * Brings one copy's fields up to date with the layer it copies. An instance copy also takes the
  * component it shows. Returns whether its constraints placed it elsewhere than the layer.
  */
 export function syncCopy(
   graph: SceneGraph,
   context: CopyScope,
-  { compParent, instParent, compChild, instChild }: MatchedCopy,
+  matched: MatchedCopy,
   protectedField: (field: string) => boolean
 ): boolean {
+  const { compParent, instParent, compChild, instChild } = matched
   const driven = propertyDrivenFields(graph, instChild, compChild)
   const overridden = recordedAt(context, instChild)
   // A field its owner rebinds, as a record that arrived without the copy does, shows what the
@@ -114,7 +142,11 @@ export function syncCopy(
     driven.size === 0 && protectedField === NOTHING_PROTECTED
       ? NOTHING_PROTECTED
       : (key: string) =>
-          driven.has(key) || (isProtectedSyncField(instChild, key, protectedField) && !rebound(key))
+          driven.has(key) ||
+          (isProtectedSyncField(instChild, key, protectedField) &&
+            !rebound(key) &&
+            (protectedField(key) ||
+              ownBindingDecides(graph, matched, key, overridden, protectedField)))
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
   const shown = shownComponentId(graph, context.owner, copyPath(instChild), compChild)
@@ -188,7 +220,7 @@ export function syncCopy(
   })
   if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
-  const resolve = () => resolveSyncedBindings(graph, instChild, updates, kept)
+  const resolve = () => resolveSyncedBindings(graph, instChild, updates, kept, source)
   const resolvedText = instChild.type === 'TEXT' ? resolve() : undefined
   remeasureChangedText(updates, instChild)
   keepOwnContentSize(graph, updates, instChild, source, placement)

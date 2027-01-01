@@ -92,6 +92,25 @@ pub fn apply<'a>(
                     record.set_derived_text_data(None);
                 }
             }
+            (
+                Target::Field(field @ (Field::FontFamily | Field::FontStyle)),
+                BoundValue::Text(name),
+            ) => {
+                let Some(mut font) = record.font_name().cloned() else {
+                    continue;
+                };
+                let slot = if field == Field::FontFamily {
+                    &mut font.family
+                } else {
+                    &mut font.style
+                };
+                if slot != name {
+                    slot.clone_from(name);
+                    font.postscript.clear();
+                    record.set_font_name(Some(font));
+                    record.set_derived_text_data(None);
+                }
+            }
             (Target::Field(field), BoundValue::Length { value, .. }) => {
                 let length = Some(Number {
                     value: *value,

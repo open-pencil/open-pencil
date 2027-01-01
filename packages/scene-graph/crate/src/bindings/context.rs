@@ -221,13 +221,15 @@ fn variables_bound_by(document: &Document, record: &NodeChange, found: &mut Vec<
             let named = document.referenced(alias.guid.as_ref(), alias.asset_ref.as_deref());
             found.extend(named.as_ref().map(id_of));
         }
-        for argument in value
+        let arguments = value
             .expression_value
             .as_ref()
             .and_then(|expression| expression.expression_arguments.as_ref())
             .into_iter()
-            .flatten()
-        {
+            .flatten();
+        let face = value.font_style_value.as_deref().into_iter();
+        let face = face.flat_map(|face| [&face.as_string, &face.as_float]);
+        for argument in arguments.chain(face.flatten().map(|bound| &**bound)) {
             visit(document, argument, found);
         }
     }

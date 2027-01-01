@@ -146,16 +146,17 @@ export function extractBoundVariables(nc: NodeChange): Record<string, string> {
     Object.entries(bindings).filter(([field]) => !decidedByPaints(field))
   )
   for (const entry of variableConsumptionEntries(nc)) {
+    // A text style names a face bound by weight apart; a layer's stays under its font style.
     const binding =
-      resolveVariableConsumptionEntry(entry) ??
-      (nc.styleType === 'TEXT' ? resolveTextStyleConsumptionEntry(entry) : undefined)
+      (nc.styleType === 'TEXT' ? resolveTextStyleConsumptionEntry(entry) : undefined) ??
+      resolveVariableConsumptionEntry(entry)
     // A face binds by style or by weight, so the record's FONT_STYLE replaces the other one.
     if (binding)
       bindings = {
         ...omit(bindings, consumptionEntryFields(entry, nc.styleType === 'TEXT')),
         [binding.field]: binding.variableId
       }
-    else if (entry.variableField && !referencesVariable(entry.variableData?.dataType))
+    else if (entry.variableField && !referencesVariable(entry.variableData))
       bindings = omit(bindings, consumptionEntryFields(entry, nc.styleType === 'TEXT'))
   }
   nc.fillPaints?.forEach((paint, i) => {

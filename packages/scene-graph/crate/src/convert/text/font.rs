@@ -83,7 +83,7 @@ impl Face {
     }
 
     /// The weight and slant a face's name tells, as `SemiBold Italic`.
-    fn named(style: &str) -> Self {
+    pub(super) fn named(style: &str) -> Self {
         let lower = style.to_lowercase();
         let slant = [lower.find("italic"), lower.find("oblique")]
             .into_iter()

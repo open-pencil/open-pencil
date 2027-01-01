@@ -24,6 +24,7 @@ use serde::Serialize;
 
 use super::paint::{Fill, fills};
 use super::plugin_data::{self, Direction};
+use crate::bindings::Field;
 use crate::records::{finite, finite_or_zero};
 
 const DEFAULT_FONT_FAMILY: &str = "Inter";
@@ -138,6 +139,26 @@ fn saved_lines_height(record: &NodeChange) -> Option<f64> {
 }
 
 impl Text {
+    /// Shows the family or style a bound variable names, and says whether that changes the face
+    /// (`boundFace`). Another family has other optical sizes, so a size set for the old one no
+    /// longer applies.
+    pub(super) fn show_font(&mut self, field: Field, name: &str) -> bool {
+        match field {
+            Field::FontFamily if self.font_family != name => {
+                name.clone_into(&mut self.font_family);
+                self.optical_size_from_font_size = true;
+            }
+            Field::FontStyle if self.font_style.as_deref() != Some(name) => {
+                let face = font::Face::named(name);
+                self.font_style = Some(name.to_owned());
+                self.font_weight = face.weight;
+                self.italic = face.italic;
+            }
+            _ => return false,
+        }
+        true
+    }
+
     pub(super) fn of(record: &NodeChange, blobs: &Blobs<'_>) -> Self {
         let characters = record
             .text_data()

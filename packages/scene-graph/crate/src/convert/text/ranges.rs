@@ -11,7 +11,7 @@ use serde_with::skip_serializing_none;
 
 use super::font::{Face, FontFeature, FontVariation, features, variations};
 use super::values::{Length, decoration, decoration_length, letter_spacing, line_height};
-use crate::bindings::{consumption_entries, named_variable};
+use crate::bindings::{Field, consumption_entries, named_variable};
 use crate::convert::paint::{Fill, fills};
 use crate::convert::plugin_data;
 use crate::records::{Entries, id_of, set_id, style_id};
@@ -139,6 +139,26 @@ fn bound_variables(range: &NodeChange, kept: &KeptBindings) -> Option<Entries> {
 }
 
 impl TextStyle {
+    /// Shows the family or style a bound variable names on the range, as `Text::show_font` does.
+    pub(in crate::convert) fn show_font(&mut self, field: Field, name: &str) -> bool {
+        match field {
+            Field::FontFamily if self.font_family.as_deref() != Some(name) => {
+                self.font_family = Some(name.to_owned());
+                self.optical_size_from_font_size = Some(true);
+            }
+            Field::FontStyle
+                if self.font_style.as_ref().and_then(Option::as_deref) != Some(name) =>
+            {
+                let face = Face::named(name);
+                self.font_style = Some(Some(name.to_owned()));
+                self.font_weight = Some(face.weight);
+                self.italic = Some(face.italic);
+            }
+            _ => return false,
+        }
+        true
+    }
+
     fn of(range: &NodeChange, text: &NodeChange, kept: &KeptBindings) -> Self {
         let name = range.font_name();
         let face = name.map(|name| Face::saved(text, name));

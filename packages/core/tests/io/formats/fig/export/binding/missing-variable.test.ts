@@ -211,7 +211,7 @@ test('a rewritten text keeps the bindings its ranges hold to variables the file 
     entries.map((entry) => [entry.variableField, entry.variableData?.resolvedDataType]).sort()
   ).toEqual([
     ['FONT_SIZE', 'FLOAT'],
-    ['FONT_STYLE', 'STRING']
+    ['FONT_STYLE', 'FONT_STYLE']
   ])
   expect(new Set(aliasGuids(entries))).toEqual(new Set(guids))
 })

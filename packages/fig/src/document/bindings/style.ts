@@ -19,8 +19,16 @@ function shapedInResolvedMode(node: SceneNode, updates: Partial<SceneNode>): boo
   return sizeMoved && node.derivedTextGlyphs?.[0]?.fontSize === resolvedSize
 }
 
+/** Whether a range gets another font, whose letters the saved glyphs are not. */
+function changesRangeFont(node: SceneNode, { styleRuns }: Partial<SceneNode>): boolean {
+  return !!styleRuns?.some(({ style }, index) => {
+    const saved = node.styleRuns[index].style
+    return style.fontFamily !== saved.fontFamily || style.fontStyle !== saved.fontStyle
+  })
+}
+
 function keepingSavedTextLayout(node: SceneNode, updates: Partial<SceneNode>): Partial<SceneNode> {
-  if (!shapedInResolvedMode(node, updates)) {
+  if (!shapedInResolvedMode(node, updates) || changesRangeFont(node, updates)) {
     return updates
   }
   return {

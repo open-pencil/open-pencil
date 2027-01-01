@@ -27,6 +27,14 @@ fn number(value: &BoundValue) -> Option<f64> {
     }
 }
 
+/// The font names among a text style's values.
+fn fonts(values: &[(Field, BoundValue)]) -> impl Iterator<Item = (Field, &str)> {
+    values.iter().filter_map(|(field, value)| match value {
+        BoundValue::Text(name) if field.is_font() => Some((*field, name.as_str())),
+        _ => None,
+    })
+}
+
 impl TextStyle {
     /// Shows what the range's style binds, and says whether that changes the range.
     fn bind(&mut self, values: &[(Field, BoundValue)]) -> bool {
@@ -44,6 +52,29 @@ impl TextStyle {
             };
         }
         changed
+    }
+
+    /// Shows the fonts the range's style binds, or its own where it uses none the document holds.
+    fn bind_fonts(&mut self, bound: &LayerValues) -> bool {
+        let style = self.text_style_id.as_ref().and_then(Option::as_ref);
+        let mut styles = bound.range_styles.iter();
+        let styled = style.and_then(|style| styles.find(|(id, _)| id == style));
+        let fonts: Vec<(Field, &str)> = if let Some((_, values)) = styled {
+            fonts(values).collect()
+        } else {
+            let own = |field: Field| {
+                let variable = self.bound_variables.as_ref()?.get(field.name())?;
+                let mut names = bound.range_fonts.iter();
+                let (_, name) = names.find(|(known, _)| known == variable)?;
+                Some((field, name.as_str()))
+            };
+            let fields = [Field::FontFamily, Field::FontStyle];
+            fields.into_iter().filter_map(own).collect()
+        };
+        let shown = fonts
+            .into_iter()
+            .map(|(field, name)| self.show_font(field, name));
+        shown.fold(false, |changed, shows| changed | shows)
     }
 }
 
@@ -119,6 +150,7 @@ impl Layer {
         let changed = match (field, value) {
             (Field::Visible, BoundValue::Boolean(visible)) => put(&mut self.visible, *visible),
             (Field::Text, BoundValue::Text(text)) => put(&mut self.text.text, text.clone()),
+            (_, BoundValue::Text(name)) => self.text.show_font(field, name),
             (_, value) => number(value).is_some_and(|value| self.set_number(field, value)),
         };
         if !changed || self.node_type != Kind::Text {
@@ -134,7 +166,9 @@ impl Layer {
             | Field::Text
             | Field::FontSize
             | Field::LineHeight
-            | Field::LetterSpacing => self.forget_text_layout(),
+            | Field::LetterSpacing
+            | Field::FontFamily
+            | Field::FontStyle => self.forget_text_layout(),
             _ => {}
         }
     }
@@ -194,7 +228,7 @@ impl Layer {
             Field::LineHeight => {
                 return put(&mut self.text.line_height, Some(Length::pixels(value)));
             }
-            Field::Text | Field::Visible | Field::FontFamily => return false,
+            Field::Text | Field::Visible | Field::FontFamily | Field::FontStyle => return false,
         };
         put(slot, value)
     }
@@ -253,7 +287,14 @@ impl Layer {
             && glyphs
                 .first()
                 .is_some_and(|glyph| glyph.font_size == Some(resolved));
-        if changed && !shaped_resolved {
+        let mut other_font = false;
+        for (field, name) in fonts(&bound.text_style) {
+            other_font |= self.text.show_font(field, name);
+        }
+        for run in &mut self.text.style_runs {
+            other_font |= run.style.bind_fonts(bound);
+        }
+        if other_font || (changed && !shaped_resolved) {
             self.forget_text_layout();
         }
     }

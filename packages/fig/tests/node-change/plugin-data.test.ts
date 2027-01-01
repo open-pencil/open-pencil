@@ -55,6 +55,30 @@ describe('OpenPencil plugin data readers', () => {
     }
   })
 
+  test('a font style a record gives by name clears the variable the plugin data names', () => {
+    const wrapped = (asString: object) =>
+      extractBoundVariables(
+        withPluginValue(
+          OPEN_PENCIL_PLUGIN_DATA.boundVariables.key,
+          JSON.stringify({ fontStyle: 'VariableID:1:2' }),
+          {
+            parameterConsumptionMap: {
+              entries: [
+                {
+                  variableField: 'FONT_STYLE',
+                  variableData: { dataType: 'FONT_STYLE', value: { fontStyleValue: { asString } } }
+                }
+              ]
+            }
+          } as NodeChange
+        )
+      )
+    expect(wrapped({ dataType: 'STRING', value: { textValue: 'Bold' } })).toEqual({})
+    // An unresolved variable is still a binding.
+    const unresolved = { dataType: 'ALIAS', value: { alias: { assetRef: { key: 'k' } } } }
+    expect(wrapped(unresolved)).toEqual({ fontStyle: 'VariableID:1:2' })
+  })
+
   // A text style's face and paragraph fields use FONT_STYLE and PARAGRAPH_*, which a value that
   // is not a variable clears, as it clears a layer's own fields.
   test("a text style's face and paragraph bindings clear when its record holds plain values", () => {

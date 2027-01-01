@@ -17,7 +17,7 @@ use super::context::Context;
 use super::fields::{EffectProperty, Field, Target};
 use super::layers::{Overridden, layers};
 use super::locked_ratio::saved_side;
-use super::read::{is_unit, text_style_bindings};
+use super::read::{bindings, is_unit, text_style_bindings};
 use super::scales::{OPACITY_UNIT, Scales};
 use crate::convert::saved_path_box;
 use crate::records::id_of;
@@ -44,6 +44,9 @@ pub enum BoundValue {
     /// An effect's color, alpha included.
     Color(Color),
 }
+
+/// A text style's bindings of its fields, or a range's own of its font, with their values.
+type FieldValues = Vec<(Field, BoundValue)>;
 
 /// How far a 32-bit size in a file may be from the number it was saved from.
 const SIZE_NOISE: f64 = 1e-3;
@@ -93,9 +96,12 @@ pub struct LayerValues {
     /// The other values its own bindings give, by target, in the order they apply.
     pub values: Vec<(Target, BoundValue)>,
     /// The values its text style's bindings give, over its own of the same fields.
-    pub text_style: Vec<(Field, BoundValue)>,
-    /// The values the styles of ranges of its text give those ranges, by style.
-    pub range_styles: Vec<(Id, Vec<(Field, BoundValue)>)>,
+    pub text_style: FieldValues,
+    /// The values the styles of ranges of its text give those ranges, by style, one for each style
+    /// the document holds.
+    pub range_styles: Vec<(Id, FieldValues)>,
+    /// The font families and styles that ranges of its text bind themselves, by variable.
+    pub range_fonts: Vec<(Id, String)>,
     pub scales: Scales,
 }
 
@@ -199,21 +205,31 @@ impl Context<'_> {
         }
     }
 
+    /// The font family or style a variable names in the modes of a text (`boundFace`).
+    fn font(&self, occurrence: OccurrenceId, variable: &str) -> Option<String> {
+        match self.resolve_for(occurrence, variable)? {
+            Literal::String(name) if !name.is_empty() => Some(name),
+            _ => None,
+        }
+    }
+
     /// What a text style binds, resolved in the modes of a text using it, its lengths scaled with
-    /// the instance the text is in (`resolvedTextStyleBindings`).
-    fn style_values(&self, occurrence: OccurrenceId, style: &GUID) -> Vec<(Field, BoundValue)> {
-        let Some(style) = self.document.index.find_guid(style) else {
-            return Vec::new();
-        };
-        let style = self.record(style);
+    /// the instance the text is in (`resolvedTextStyleBindings`); `None` for a style the document
+    /// does not hold.
+    fn style_values(&self, occurrence: OccurrenceId, style: &GUID) -> Option<FieldValues> {
+        let style = self.record(self.document.index.find_guid(style)?);
         if style.style_type() != Some(&StyleType::Text) {
-            return Vec::new();
+            return None;
         }
         let bound = text_style_bindings(&style);
         let values = bound.iter().filter_map(|binding| {
             let Target::Field(field) = binding.target else {
                 return None;
             };
+            if field.is_font() {
+                let name = self.font(occurrence, &binding.variable)?;
+                return Some((field, BoundValue::Text(name)));
+            }
             if !field.is_numeric() {
                 return None;
             }
@@ -229,33 +245,62 @@ impl Context<'_> {
                 .is_finite()
                 .then(|| (field, field_value(field, value)))
         });
-        values.collect()
+        Some(values.collect())
     }
 
     /// What the style of a text binds, and what the styles of its ranges do
-    /// (`applyDocumentTextStyleBindings`).
+    /// (`applyDocumentTextStyleBindings`), with the fonts the text and its ranges bind
+    /// (`applyDocumentValueBindings`). While a text uses a style the document holds, its own
+    /// bindings of fonts wait, and a font an instance overrides keeps its own.
     fn text_styles(&self, occurrence: OccurrenceId, bound: &mut LayerValues) {
         let layer = self.layer(occurrence);
         if !layer.text {
             return;
         }
         let used = |record: &NodeChange| record.style_id_for_text()?.guid.clone();
-        if let Some(style) = used(&layer.record) {
-            bound.text_style = self.style_values(occurrence, &style);
+        let font_overridden = self.overridden_in_instance(occurrence, Overridden::Font);
+        let styled = used(&layer.record).and_then(|style| self.style_values(occurrence, &style));
+        if let Some(mut values) = styled {
+            values.retain(|(field, _)| !(font_overridden && field.is_font()));
+            bound.text_style = values;
+        } else if !font_overridden {
+            let own = layer.bindings.iter().filter_map(|binding| {
+                let Target::Field(field) = binding.target else {
+                    return None;
+                };
+                let name = field
+                    .is_font()
+                    .then(|| self.font(occurrence, &binding.variable))??;
+                Some((binding.target, BoundValue::Text(name)))
+            });
+            bound.values.extend(own);
         }
         let ranges = layer
             .record
             .text_data()
             .and_then(|text| text.style_override_table.as_ref());
-        for style in ranges.into_iter().flatten().filter_map(used) {
+        for range in ranges.into_iter().flatten() {
+            for binding in &bindings(range) {
+                let variable = &binding.variable;
+                if !matches!(binding.target, Target::Field(field) if field.is_font())
+                    || bound.range_fonts.iter().any(|(known, _)| known == variable)
+                {
+                    continue;
+                }
+                let name = self.font(occurrence, variable);
+                bound
+                    .range_fonts
+                    .extend(name.map(|name| (variable.clone(), name)));
+            }
+            let Some(style) = used(range) else {
+                continue;
+            };
             let id = id_of(&style);
             if bound.range_styles.iter().any(|(known, _)| *known == id) {
                 continue;
             }
             let values = self.style_values(occurrence, &style);
-            if !values.is_empty() {
-                bound.range_styles.push((id, values));
-            }
+            bound.range_styles.extend(values.map(|values| (id, values)));
         }
     }
 
@@ -407,6 +452,7 @@ pub fn bound_values(
             values: Vec::new(),
             text_style: Vec::new(),
             range_styles: Vec::new(),
+            range_fonts: Vec::new(),
             scales: Scales::of(passes.layer(occurrence)),
         };
         passes.numbers(occurrence, &mut bound);

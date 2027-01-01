@@ -3,15 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use open_pencil_fig::model::{
-    NodeChange, StyleType, VariableDataMapEntry, VariableField, VariableResolvedDataType,
-};
+use open_pencil_fig::model::{NodeChange, StyleType, VariableDataMapEntry, VariableField};
 use serde::Serialize;
 
 use super::plugin_data;
 use crate::bindings::{
-    Field, OPACITY_UNIT, PaintList, Scales, Target, bindings, consumption_entries, is_unit,
-    named_variable, names_variable,
+    Field, OPACITY_UNIT, PaintList, Scales, Target, bindings, binds_weight, consumption_entries,
+    is_unit, named_variable, names_variable,
 };
 use crate::records::Entries;
 
@@ -30,27 +28,24 @@ pub struct BoundFields {
 }
 
 /// The fields an entry speaks for: a layer's, and for a text style the face and paragraph fields
-/// too. `FONT_STYLE` stands for the face whether it binds by style or by weight, and the first is
-/// the one it binds.
+/// too. A text style's `FONT_STYLE` stands for the face whether it binds by style or by weight,
+/// and the first is the one it binds; a layer keeps either under its font style.
 fn entry_fields(entry: &VariableDataMapEntry, text_style: bool) -> Vec<&'static str> {
     let Some(kiwi) = &entry.variable_field else {
         return Vec::new();
     };
+    if text_style && *kiwi == VariableField::FontStyle {
+        return if binds_weight(entry) {
+            vec!["fontWeight", "fontStyle"]
+        } else {
+            vec!["fontStyle", "fontWeight"]
+        };
+    }
     if let Some(field) = Field::from_kiwi(kiwi) {
         return vec![field.name()];
     }
     match kiwi {
         _ if !text_style => Vec::new(),
-        VariableField::FontStyle => {
-            let weight = entry.variable_data.as_deref().is_some_and(|data| {
-                data.resolved_data_type == Some(VariableResolvedDataType::Float)
-            });
-            if weight {
-                vec!["fontWeight", "fontStyle"]
-            } else {
-                vec!["fontStyle", "fontWeight"]
-            }
-        }
         VariableField::ParagraphSpacing => vec!["paragraphSpacing"],
         VariableField::ParagraphIndent => vec!["paragraphIndent"],
         _ => Vec::new(),

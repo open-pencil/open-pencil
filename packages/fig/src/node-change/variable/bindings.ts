@@ -60,7 +60,8 @@ export const VARIABLE_BINDING_FIELDS: Record<string, string> = {
   fontSize: 'FONT_SIZE',
   letterSpacing: 'LETTER_SPACING',
   lineHeight: 'LINE_HEIGHT',
-  fontFamily: 'FONT_FAMILY'
+  fontFamily: 'FONT_FAMILY',
+  fontStyle: 'FONT_STYLE'
 }
 
 /**
@@ -76,10 +77,14 @@ const TEXT_STYLE_BINDING_FIELDS: Readonly<Record<string, string>> = {
   paragraphIndent: 'PARAGRAPH_INDENT'
 }
 
+/** Whether a FONT_STYLE entry binds a weight, a number, rather than a style's name. */
+function bindsWeight({ variableData: data }: VariableConsumptionEntry): boolean {
+  return data?.resolvedDataType === 'FLOAT' || data?.value?.fontStyleValue?.asFloat !== undefined
+}
+
 /** The text style field a record's entry binds where a layer's table has none. */
 function textStyleBindingField(entry: VariableConsumptionEntry): string | undefined {
-  if (entry.variableField === 'FONT_STYLE')
-    return entry.variableData?.resolvedDataType === 'FLOAT' ? 'fontWeight' : 'fontStyle'
+  if (entry.variableField === 'FONT_STYLE') return bindsWeight(entry) ? 'fontWeight' : 'fontStyle'
   if (entry.variableField === 'PARAGRAPH_SPACING') return 'paragraphSpacing'
   if (entry.variableField === 'PARAGRAPH_INDENT') return 'paragraphIndent'
   return undefined
@@ -93,10 +98,10 @@ export function consumptionEntryFields(
   entry: VariableConsumptionEntry,
   textStyle: boolean
 ): string[] {
+  if (textStyle && entry.variableField === 'FONT_STYLE') return ['fontStyle', 'fontWeight']
   const field = entry.variableField && VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
   if (field) return [field]
   if (!textStyle) return []
-  if (entry.variableField === 'FONT_STYLE') return ['fontStyle', 'fontWeight']
   const styleField = textStyleBindingField(entry)
   return styleField ? [styleField] : []
 }
@@ -131,9 +136,11 @@ export interface VariableConsumptionSource extends Record<string, unknown> {
  */
 const OPACITY_UNIT_PER_PERCENT = 0.01
 
-/** Only an alias or an expression carries a variable reference worth resolving. */
-export function referencesVariable(dataType: string | undefined): boolean {
-  return dataType === 'ALIAS' || dataType === 'EXPRESSION'
+/** Only an alias, a font style wrapping one, or an expression carries a reference to resolve. */
+export function referencesVariable(data: VariableConsumptionEntry['variableData']): boolean {
+  const face = data?.dataType === 'FONT_STYLE' ? data.value?.fontStyleValue : undefined
+  if (face) return [face.asString, face.asFloat].some((bound) => bound?.dataType === 'ALIAS')
+  return data?.dataType === 'ALIAS' || data?.dataType === 'EXPRESSION'
 }
 
 /** Stands for a consumption map a record leaves out, as a cache key. */
@@ -278,7 +285,7 @@ function singleTypeOfField(field: string): VariableType | undefined {
   if (isNumericVariableBindingField(field)) {
     return 'FLOAT'
   }
-  if (field === 'fontFamily') {
+  if (field === 'fontFamily' || field === 'fontStyle') {
     return 'STRING'
   }
   return undefined
@@ -425,6 +432,18 @@ function consumptionEntry(
     resolvedDataType: variable.type,
     value: { alias: variableAlias(graph, variable.id, ids) }
   }
+  if (variableField === 'FONT_STYLE') {
+    // Figma wraps a face's variable: a style's name as a string, a weight as a number.
+    const fontStyleValue = variable.type === 'FLOAT' ? { asFloat: alias } : { asString: alias }
+    return {
+      variableField,
+      variableData: {
+        dataType: 'FONT_STYLE',
+        resolvedDataType: 'FONT_STYLE',
+        value: { fontStyleValue }
+      }
+    }
+  }
   // Figma's layer panel tests a variable bound to visibility with IS_TRUTHY, and writes a number
   // or boolean bound to text content as STRINGIFY.
   let conversion: 'IS_TRUTHY' | 'STRINGIFY' | undefined
@@ -477,7 +496,7 @@ export function exportedVariableConsumptionEntries(
   const fields = new Set(Object.keys(node.boundVariables))
   // A field the saved record binds and the layer no longer does gets an entry that clears it.
   for (const entry of variableConsumptionEntries(effectiveFigmaRawNodeFields(node))) {
-    if (!referencesVariable(entry.variableData?.dataType)) continue
+    if (!referencesVariable(entry.variableData)) continue
     for (const field of consumptionEntryFields(entry, textStyle)) fields.add(field)
   }
   const entries = [...fields].flatMap((field) => {

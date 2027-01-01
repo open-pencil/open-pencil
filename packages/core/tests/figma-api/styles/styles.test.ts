@@ -549,15 +549,16 @@ describe('text style variable bindings', () => {
         .nodeChanges.find((record) => record.name === name)
         ?.parameterConsumptionMap?.entries?.map((entry) => [
           entry.variableField,
-          entry.variableData?.resolvedDataType
+          entry.variableData?.resolvedDataType,
+          ...Object.keys(entry.variableData?.value?.fontStyleValue ?? {})
         ])
     expect(written('By style')).toEqual([
       ['FONT_SIZE', 'FLOAT'],
-      ['FONT_STYLE', 'STRING'],
+      ['FONT_STYLE', 'FONT_STYLE', 'asString'],
       ['PARAGRAPH_SPACING', 'FLOAT'],
       ['PARAGRAPH_INDENT', 'FLOAT']
     ])
-    expect(written('By weight')).toEqual([['FONT_STYLE', 'FLOAT']])
+    expect(written('By weight')).toEqual([['FONT_STYLE', 'FONT_STYLE', 'asFloat']])
 
     const reopened = await parseFigFile(saved.slice().buffer)
     const bound = (name: string) => {
