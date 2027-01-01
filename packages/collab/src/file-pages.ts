@@ -441,7 +441,8 @@ export function settleFileLoad(
 
 /**
  * The new instances of a load whose components the room changed: those whose component, or a
- * component nested in it, took one of `touched`. The rest match the file, as the load built them.
+ * component nested in it, took one of `touched`. A component can sit inside another, whose
+ * instances show copies of its layers too. The rest match the file, as the load built them.
  */
 export function loadedInstancesToSync(
   graph: SceneGraph,
@@ -451,10 +452,14 @@ export function loadedInstancesToSync(
   const components = new Set<string>()
   const pending = [...touched]
   for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-    const component = graph.closest(id, (node) => node.type === 'COMPONENT')
-    if (!component || components.has(component.id)) continue
-    components.add(component.id)
-    appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
+    // The walk visits every ancestor; `closest` stops on a parent cycle in bad data.
+    graph.closest(id, (node) => {
+      if (node.type === 'COMPONENT' && !components.has(node.id)) {
+        components.add(node.id)
+        appendAll(pending, graph.instanceIndex.get(node.id) ?? [])
+      }
+      return false
+    })
   }
   return newInstances.filter((id) => {
     const node = graph.getNode(id)
