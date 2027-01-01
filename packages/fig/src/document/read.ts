@@ -46,7 +46,7 @@ import {
   type BindingReferenceDiagnostic
 } from './bindings/references'
 import { indexComponentSetVariants } from './component/set-variants'
-import { planComponentConstruction } from './components'
+import { planComponentConstruction, type RecordLayerState } from './components'
 import { DecodedMap } from './decoded-map'
 import {
   collectSceneDependencies,
@@ -568,14 +568,16 @@ function createScopedReader(
     planComponents(
       roots: readonly ReturnType<typeof interpreter.page>[],
       options: InterpretInstanceOptions = {},
-      isBuilt?: (id: string) => boolean
+      isBuilt?: (id: string) => boolean,
+      layerState?: (id: string) => RecordLayerState
     ) {
       return planComponentConstruction(
         roots,
         (id) => sourceInterpreter.component(id, options),
         index.sources,
         isBuilt,
-        (id) => closure.contentIds.has(id)
+        (id) => closure.contentIds.has(id),
+        layerState
       )
     },
     readComponent: sourceInterpreter.component

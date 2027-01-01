@@ -137,10 +137,15 @@ export function createFigDocumentSession(
   const loaded = new Set<string>(resume?.checkpoint.loadedPageIds)
   const edits = watchGraphEdits(state.graph, resume !== undefined)
   let recordInfo: FigArchiveRecordInfo | undefined
+  /** Whether a load made a layer for the record that is no longer in the graph. */
+  const isDeleted = (sourceId: string): boolean => {
+    const layerId = state.sources.get(sourceId)
+    return layerId !== undefined && !state.graph.getNode(layerId)
+  }
   const savedVariants = createSavedVariants({
     sets: () => archive.reader.componentSetVariants,
     layerOf: () => state.sources,
-    isBuilt: (id) => state.components.has(id),
+    isBuilt: (id) => state.components.has(id) || isDeleted(id),
     header: (id) => archive.reader.recordHeader(id)
   })
   /** The page a record sits on in the file. */
@@ -189,6 +194,9 @@ export function createFigDocumentSession(
     accept: () => void = () => undefined,
     onProgress?: () => void
   ): boolean => {
+    if (ids.some(isDeleted)) {
+      return false
+    }
     const pending = ids.filter((id) => !state.components.has(id))
     if (pending.length === 0) {
       return true
@@ -201,8 +209,7 @@ export function createFigDocumentSession(
       keepContainerOrder(state, reader, reader.dependencyClosure.ancestorIds, () =>
         materializeReader(reader, archive.blobs, sessionOptions, state, {
           edited: edits.edited,
-          onProgress,
-          loadedPageIds: loaded
+          onProgress
         })
       )
       accept()
@@ -267,16 +274,12 @@ export function createFigDocumentSession(
       const { contentIds, ancestorIds } = reader.dependencyClosure
       // On the internal canvas a switch may have built variants of a set before its page loads.
       const internalOnly = archive.reader.pages.find((page) => page.id === id)?.internalOnly
-      if (internalOnly && needsDeletedLayer(reader.dependencyClosure)) {
-        throw new Error(`Page ${id} nests a component that was deleted after the file opened`)
-      }
       const keptContainers = internalOnly ? [...contentIds, ...ancestorIds] : []
       loadPageTransaction(state, reader.dependencyClosure, () =>
         keepContainerOrder(state, reader, keptContainers, () => {
           materializeReader(reader, archive.blobs, sessionOptions, state, {
             edited: edits.edited,
-            onProgress,
-            loadedPageIds: loaded
+            onProgress
           })
           loaded.add(id)
         })

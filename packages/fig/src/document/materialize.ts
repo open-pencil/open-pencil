@@ -226,8 +226,6 @@ export interface PageLoad {
   /** The graph may hold edits made since the file loaded, which new instances must take. */
   edited: boolean
   onProgress?: () => void
-  /** Pages earlier loads read, where a main component deleted since is not built again. */
-  loadedPageIds?: ReadonlySet<string>
 }
 
 /** Materialize what a reader selected into a new graph, or into `previous` for a page load. */
@@ -248,7 +246,17 @@ export function materializeReader(
   const pages = reader.pages.map((page) => reader.readPage(page.id, readOptions))
   const state = previous ?? createAssemblyState(reader, options)
   forgetDeletedComponents(state)
-  const plan = reader.planComponents(pages, readOptions, (id) => state.components.has(id))
+  const plan = reader.planComponents(
+    pages,
+    readOptions,
+    (id) => state.components.has(id),
+    (id) => {
+      const layerId = state.sources.get(id)
+      if (layerId === undefined) return 'none'
+      const kept = state.graph.getNode(layerId) || state.graph.instanceIndex.get(layerId)?.size
+      return kept ? 'kept' : 'deleted'
+    }
+  )
   return state.graph.applyImportedStateDuring(
     () => materializeReaderInto(pages, plan, blobs, state, load),
     () => mintImportedId(state)
@@ -306,7 +314,7 @@ function assembleReader(
   plan: ComponentConstruction[],
   blobs: Uint8Array[],
   state: AssemblyState,
-  { edited, onProgress, loadedPageIds }: PageLoad,
+  { edited, onProgress }: PageLoad,
   layers: PassLayers
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
@@ -348,6 +356,8 @@ function assembleReader(
   }
   /** The grids layers were read as, by record, which the instances placed in them later refer to. */
   const grids = new Map<string, SavedGrid>()
+  /** Records this pass makes no layer for, as the layer that would hold theirs was deleted. */
+  const leftOut = new Set<string>()
   const createShells = (
     occurrence: InstanceOccurrence,
     parentId: string,
@@ -361,6 +371,12 @@ function assembleReader(
       const grid = savedGrid(occurrence.properties)
       if (grid) grids.set(occurrence.sourceId, grid)
       for (const child of occurrence.children) createShells(child, existingId, grid)
+      return
+    }
+    if (parentId !== graph.rootId && !graph.getNode(parentId)) {
+      leftOut.add(occurrence.sourceId)
+      // A layer moved out of a deleted one still takes what the file holds inside it.
+      for (const child of occurrence.children) createShells(child, parentId)
       return
     }
     const { nodeType, props, grid } = nodeChangeToLayer(
@@ -410,15 +426,17 @@ function assembleReader(
   }
   const buildComponent = (item: ComponentConstruction): void => {
     if (edited) reconcileOccurrenceStructure(item.occurrence, graph, components)
-    // A main component deleted from a loaded page, which instances this load places still use,
-    // is built on the internal page, where Figma keeps one for its instances. One whose page has
-    // not loaded yet goes back in its place, as any missing layer does.
+    // A main component deleted since the file loaded, by itself or with what held it, which
+    // instances this load places still use, is built on the internal page, where Figma keeps one
+    // for its instances.
     const deletedLayer = componentIds.get(item.sourceId)
+    const formerParentId =
+      sources.get(item.parentSourceId) ??
+      (leftOut.has(item.parentSourceId) ? sources.get(item.pageSourceId) : undefined)
     const deleted =
-      deletedLayer !== undefined &&
-      !graph.getNode(deletedLayer) &&
-      loadedPageIds?.has(item.pageSourceId) === true
-    const formerParentId = sources.get(item.parentSourceId)
+      (deletedLayer !== undefined && !graph.getNode(deletedLayer)) ||
+      leftOut.has(item.sourceId) ||
+      (formerParentId !== undefined && !graph.getNode(formerParentId))
     const parentId = deleted ? internalCanvas(graph).id : formerParentId
     if (!parentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
@@ -478,15 +496,24 @@ function assembleReader(
     onProgress?.()
     if (!components.has(item.sourceId)) buildComponent(item)
   }
+  /** Fills only the layers moved out of a container that was deleted. */
+  const populateDeleted = ({ sourceId, children }: InstanceOccurrence): void => {
+    if (!sources.has(sourceId) && !leftOut.has(sourceId))
+      throw new Error(`Missing source container ${sourceId}`)
+    for (const child of children) if (child.mainComponentId === null) populateInstances(child)
+  }
   const populateInstances = (occurrence: InstanceOccurrence): void => {
     if (occurrence.properties.type === 'SYMBOL') return
     const parentId = sources.get(occurrence.sourceId)
-    if (!parentId) throw new Error(`Missing source container ${occurrence.sourceId}`)
+    if (!parentId || !graph.getNode(parentId)) {
+      populateDeleted(occurrence)
+      return
+    }
     const ordered: string[] = []
     for (const child of occurrence.children) {
       if (MOTION_RECORD_TYPES.has(child.properties.type ?? '')) continue
-      if (edited) reconcileOccurrenceStructure(child, graph, components)
       if (child.mainComponentId !== null && !sources.has(child.sourceId)) {
+        if (edited) reconcileOccurrenceStructure(child, graph, components)
         onProgress?.()
         const materialized = materializeInstance(graph, parentId, child, componentIds, {
           blobs,

@@ -136,12 +136,91 @@ describe.each([
     ).not.toContain(componentId)
   })
 
-  test('refuses while that would build one deleted from a page no load has read in its place', async () => {
+  test('builds one deleted from a page no load has read there too, and not on that page', async () => {
     const { session, componentId, load } = await loadInternalAfterDeleting(2, resumed)
-    expect(load).toThrow('deleted')
-    expect(session.graph.getNode(componentId)).toBeUndefined()
+    load()
+    session.loadPage('1:2')
+    const { graph } = session
+    const internal = session.graphPageId('1:6') ?? ''
+    const page = session.graphPageId('1:2') ?? ''
+    expect(graph.getNode(componentId)?.parentId).toBe(internal)
+    expect(graph.getNode(componentId)?.deletedFrom).toEqual([page])
+    expect(graph.getChildren(page)).toEqual([])
   })
 })
+
+/**
+ * An internal page with a set of two variants and a card holding a frame around an instance of
+ * the first, which an instance of the card on the first page brings in without the second.
+ */
+const internalLibraryRecords: NodeChange[] = [
+  { guid: guid(0), type: 'DOCUMENT' },
+  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  {
+    guid: guid(2),
+    type: 'CANVAS',
+    internalOnly: true,
+    parentIndex: { guid: guid(0), position: '"' }
+  },
+  {
+    guid: guid(3),
+    type: 'FRAME',
+    name: 'Set',
+    isStateGroup: true,
+    parentIndex: { guid: guid(2), position: '!' }
+  },
+  { guid: guid(4), type: 'SYMBOL', name: 'Kind=A', parentIndex: { guid: guid(3), position: '!' } },
+  { guid: guid(5), type: 'SYMBOL', name: 'Kind=B', parentIndex: { guid: guid(3), position: '"' } },
+  { guid: guid(6), type: 'SYMBOL', name: 'Card', parentIndex: { guid: guid(2), position: '"' } },
+  { guid: guid(7), type: 'FRAME', name: 'Row', parentIndex: { guid: guid(6), position: '!' } },
+  {
+    guid: guid(8),
+    type: 'INSTANCE',
+    name: 'Use',
+    parentIndex: { guid: guid(7), position: '!' },
+    symbolData: { symbolID: guid(4) }
+  },
+  {
+    guid: guid(9),
+    type: 'INSTANCE',
+    parentIndex: { guid: guid(1), position: '!' },
+    symbolData: { symbolID: guid(6) }
+  }
+]
+
+describe.each([
+  ['live', false],
+  ['resumed', true]
+])(
+  'a %s session loading the internal page after layers built from it are deleted',
+  (_, resumed) => {
+    test.each([
+      ['a frame around an instance', ['1:7'], ['Set', 'Kind=A', 'Kind=B', 'Card']],
+      ['a variant nothing uses any more', ['1:7', '1:4'], ['Set', 'Kind=B', 'Card']],
+      ['a set with a variant not built yet', ['1:7', '1:3'], ['Card']]
+    ])('leaves out %s', async (__, deleted, names) => {
+      const bytes = await figArchiveOf(internalLibraryRecords)
+      const opened = createFigDocumentSession(bytes)
+      opened.loadPage('1:1')
+      const card = opened.layerOf('1:6') ?? ''
+      for (const id of deleted) opened.graph.deleteNode(opened.layerOf(id) ?? '')
+      const [placed] = opened.graph.getChildren(opened.graphPageId('1:1') ?? '')
+      opened.graph.syncInstance(placed.id)
+      const session = resumed
+        ? createFigDocumentSession(
+            bytes,
+            {},
+            { graph: opened.graph, checkpoint: opened.checkpoint() }
+          )
+        : opened
+      session.loadPage('1:2')
+      const { graph } = session
+      expect(namesUnder(graph, session.graphPageId('1:2') ?? '')).toEqual(names)
+      expect(graph.getChildren(card)).toEqual([])
+      expect(graph.getChildren(placed.id)).toEqual([])
+    })
+  }
+)
 
 /**
  * A component on the first page with a box, a group holding a dot, and an icon instance, used by
@@ -261,5 +340,36 @@ describe.each([
     expect(figCheckpointNewLayers(checkpoint)).toEqual(
       moved ? [rebuiltGroup.id, rebuiltDot.id] : []
     )
+  })
+})
+
+describe.each([
+  ['live', false],
+  ['resumed', true]
+])('a %s session after a variant is deleted and its page is read', (_, resumed) => {
+  test('neither builds the variant when asked for nor lists it as not built yet', async () => {
+    const bytes = await figArchiveOf(internalLibraryRecords)
+    const opened = createFigDocumentSession(bytes)
+    opened.loadPage('1:1')
+    const set = opened.layerOf('1:3') ?? ''
+    const variant = opened.layerOf('1:4') ?? ''
+    for (const id of ['1:7', '1:4']) opened.graph.deleteNode(opened.layerOf(id) ?? '')
+    const [placed] = opened.graph.getChildren(opened.graphPageId('1:1') ?? '')
+    opened.graph.syncInstance(placed.id)
+    opened.loadPage('1:2')
+    const session = resumed
+      ? createFigDocumentSession(
+          bytes,
+          {},
+          { graph: opened.graph, checkpoint: opened.checkpoint() }
+        )
+      : opened
+    let accepted = false
+    const built = session.loadComponents(['1:4'], () => {
+      accepted = true
+    })
+    expect([built, accepted]).toEqual([false, false])
+    expect(session.graph.getNode(variant)).toBeUndefined()
+    expect(session.savedVariants(set).filter(({ layerId }) => layerId === undefined)).toEqual([])
   })
 })

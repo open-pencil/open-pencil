@@ -196,6 +196,15 @@ function assertMaterializableType(
   }
 }
 
+/**
+ * Whether a component's layer can be the one a saved copy of `type` copies. It can have become
+ * another kind since the file loaded, such as a detached instance; the sync that follows a load
+ * into an edited graph brings the copy after it.
+ */
+function canCopy(layer: SceneNode | undefined, type: SceneNode['type']): boolean {
+  return layer?.type === type || layer?.source.editedFields.includes('type') === true
+}
+
 export function materializeInstance(
   graph: SceneGraph,
   parentId: string,
@@ -230,7 +239,7 @@ export function materializeInstance(
     }
     prepared.set(current, layer)
     const sourceChildId = sourceChildren.get(current)?.id
-    if (sourceChildId && graph.getNode(sourceChildId)?.type !== nodeType) {
+    if (sourceChildId && !canCopy(graph.getNode(sourceChildId), nodeType)) {
       throw new Error(`Invalid source child for ${current.sourceId}`)
     }
     if (current.mainComponentId !== null) {
@@ -341,7 +350,8 @@ export function materializeInstance(
 function recordSwappedCopy(graph: SceneGraph, node: SceneNode): void {
   if (node.type !== 'INSTANCE' || !isInstanceLayerId(node.id)) return
   const source = instanceLayerSource(graph, node)
-  if (source && source.componentId !== node.componentId)
+  // One copying a layer detached since the file loaded is no swap: it follows the layer.
+  if (source?.type === 'INSTANCE' && source.componentId !== node.componentId)
     setLayerOverride(graph, node, 'componentId', node.componentId)
 }
 

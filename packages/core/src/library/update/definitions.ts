@@ -15,6 +15,7 @@ import { resolvedReferences } from '@open-pencil/scene-graph/transfer'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { componentSyncOrder } from '#core/editor/components/sync'
+import { buildSavedVariants } from '#core/editor/components/variants/saved'
 import { bindLibraryRevision } from '#core/library/held'
 import {
   copyLibraryTrees,
@@ -299,6 +300,32 @@ function renameCopiedLayers(
 }
 
 /**
+ * Builds the variants the opened file holds of the sets to redraw. Those no instance uses are not
+ * built until asked for, and pairing would take them for variants the document lacks and copy
+ * them in again. One can bring other definitions it uses, sets among them. They come from the
+ * file, outside the edit the update is part of, so undoing it keeps them.
+ */
+function buildRedrawnSets(
+  graph: SceneGraph,
+  libraryId: string,
+  isRedrawn: (root: SceneNode) => boolean
+): void {
+  const seen = new Set<string>()
+  const nextSets = () =>
+    definitionRoots(graph, libraryId).filter(
+      (root) => root.type === 'COMPONENT_SET' && !seen.has(root.id) && isRedrawn(root)
+    )
+  graph.runOutsideEdits(() => {
+    for (let sets = nextSets(); sets.length > 0; sets = nextSets()) {
+      for (const { id } of sets) {
+        seen.add(id)
+        buildSavedVariants(graph, id)
+      }
+    }
+  })
+}
+
+/**
  * Brings a document's definitions of a library to a revision in place: each takes the revision's
  * layers and fields but keeps its layers' IDs, so its instances, the copies of those inside other
  * components, and all their overrides keep pointing at it. Its instances then sync in the order
@@ -316,11 +343,13 @@ export function updateLibraryDefinitions(
 ): LibraryDefinitionUpdate {
   const { libraryId, revisionId } = revision.manifest
   const pairs: DefinitionPair[] = []
+  const isOutdated = (root: SceneNode) => root.librarySource?.identity.revisionId !== revisionId
+  const isRedrawn = (root: SceneNode) =>
+    isOutdated(root) && (!assetKeys || assetKeys.has(assetOf(root)))
+  buildRedrawnSets(graph, libraryId, isRedrawn)
   const definitions = definitionRoots(graph, libraryId)
-  const outdated = definitions.filter(
-    (root) => root.librarySource?.identity.revisionId !== revisionId
-  )
-  const redrawn = assetKeys ? outdated.filter((root) => assetKeys.has(assetOf(root))) : outdated
+  const outdated = definitions.filter(isOutdated)
+  const redrawn = outdated.filter(isRedrawn)
   const { result, removed } = pairDefinitions(graph, revision, redrawn, pairs)
   result.behind = outdated.filter((root) => !redrawn.includes(root)).map(assetOf)
 

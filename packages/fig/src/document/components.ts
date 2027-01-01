@@ -12,6 +12,12 @@ export interface ComponentConstruction {
   occurrence: InstanceOccurrence
 }
 
+/**
+ * Whether a record's layer was never made, is kept, or was deleted. A deleted component that
+ * instances in the graph still show counts as kept: it has to be built again for them.
+ */
+export type RecordLayerState = 'none' | 'kept' | 'deleted'
+
 /** Resolve source ownership and dependency order without mutating a destination graph. */
 export function planComponentConstruction(
   roots: readonly InstanceOccurrence[],
@@ -23,7 +29,9 @@ export function planComponentConstruction(
    * Components the roots hold whole. A page read for other content keeps a definition that only
    * encloses that content, without its other layers; it is built once its own page is read.
    */
-  isWhole: (id: string) => boolean = () => true
+  isWhole: (id: string) => boolean = () => true,
+  /** What became of a record's layer, if an earlier pass made one. */
+  layerState: (id: string) => RecordLayerState = () => 'none'
 ): ComponentConstruction[] {
   const sources = index
   const pageComponents = new Map<string, InstanceOccurrence>()
@@ -78,6 +86,23 @@ export function planComponentConstruction(
     complete.add(id)
     pending.delete(id)
   }
-  for (const root of roots) visit(root)
+  /**
+   * The layers the roots hold themselves. A deleted one stays deleted with what was never built
+   * inside it, so a component there is built only for an instance elsewhere that uses it.
+   */
+  const visitRoot = (node: InstanceOccurrence, inDeleted: boolean): void => {
+    const state = layerState(node.sourceId)
+    const leftOut = state === 'deleted' || (inDeleted && state === 'none')
+    if (node.mainComponentId !== null) {
+      if (!leftOut) visit(node)
+      return
+    }
+    if (!leftOut && node.properties.type === 'SYMBOL' && isWhole(node.sourceId)) {
+      ensure(node.sourceId)
+      return
+    }
+    for (const child of node.children) visitRoot(child, leftOut)
+  }
+  for (const root of roots) visitRoot(root, false)
   return ordered
 }

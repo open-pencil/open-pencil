@@ -12,7 +12,7 @@ export interface SavedVariant {
   id: string
   name: string
   specs: VariantPropSpec[]
-  /** The layer a load built for it; none while it is only saved. */
+  /** The layer a load built for it, deleted since or not; none while it is only saved. */
   layerId: string | undefined
 }
 
@@ -42,6 +42,7 @@ export function indexComponentSetVariants(
 export function createSavedVariants(source: {
   sets: () => ReadonlyMap<string, readonly string[]>
   layerOf: () => ReadonlyMap<string, string>
+  /** Whether a load built the variant, deleted since or not. */
   isBuilt: (id: string) => boolean
   header: (id: string) => NodeChange | undefined
 }) {
