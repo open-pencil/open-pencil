@@ -10,8 +10,9 @@
     reason = "a profiling tool run by hand, which stops on a bad file and prints its timings"
 )]
 
-use std::fmt::{self, Write};
+use std::fmt::Debug;
 use std::hash::{DefaultHasher, Hasher};
+use std::io::{self, Write};
 use std::time::Instant;
 
 use open_pencil_fig::Document;
@@ -19,21 +20,36 @@ use open_pencil_scene_graph::bindings::bound_values;
 use open_pencil_scene_graph::convert::{bind_page, occurrence_layer};
 use open_pencil_scene_graph::tree::Tree;
 use open_pencil_scene_graph::variables::Variables;
+use serde::{Serialize, Serializer};
 
 /// Hashes what is written, so a digest needs no text in memory.
 struct Digest(DefaultHasher);
 
 impl Write for Digest {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0.write(text.as_bytes());
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
 
-fn digest(value: impl fmt::Debug) -> u64 {
+/// A digest of a value as it serializes, which how the crate keeps it in memory does not change.
+fn digest(value: &impl Serialize) -> u64 {
     let mut digest = Digest(DefaultHasher::new());
-    write!(digest, "{value:?}").unwrap();
+    serde_json::to_writer(&mut digest, value).unwrap();
     digest.0.finish()
+}
+
+/// A value with no serialized form of its own, as it prints.
+struct Printed<T>(T);
+
+impl<T: Debug> Serialize for Printed<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&format_args!("{:?}", self.0))
+    }
 }
 
 fn timed<T>(step: &str, run: impl FnOnce() -> T) -> T {
@@ -81,9 +97,9 @@ fn main() {
     println!(
         "{} layers, digests {:x} {:x} {:x} {:x}",
         tree.layers().len(),
-        digest(&layers),
-        digest(&details.links),
-        digest(&changed),
-        digest(&details.sources)
+        digest(&layers.raw),
+        digest(&details.links.raw),
+        digest(&Printed(changed)),
+        digest(&Printed(&details.sources))
     );
 }

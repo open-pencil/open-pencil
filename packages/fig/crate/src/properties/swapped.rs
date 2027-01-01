@@ -151,13 +151,20 @@ impl Records<'_> {
             _ => Vec::new(),
         };
         // Preparing drops a reference to a deleted style, so references compare as saved.
-        let (own, original) = (self.record(record)?, self.record(original)?);
+        let own = self.entry(Source::Record(record))?;
+        let original = self.entry(Source::Record(original))?;
         let reference = |node: &NodeChange, field: NodeField| {
             node.values().find(|value| value.field() == field).cloned()
         };
+        let saved_reference = |node: &Option<Rc<NodeChange>>, field| {
+            node.as_deref().and_then(|node| reference(node, field))
+        };
         for &field in styles::REFERENCES {
-            let saved = reference(&own, field);
-            if saved.is_some() && saved == reference(&original, field) && !fields.contains(&field) {
+            let saved = saved_reference(&own, field);
+            if saved.is_some()
+                && saved == saved_reference(&original, field)
+                && !fields.contains(&field)
+            {
                 fields.push(field);
             }
         }
