@@ -200,6 +200,34 @@ describe('reading token files', () => {
     expect(bundle.collections.map((collection) => collection.name)).toEqual(['../core', 'A', 'B'])
   })
 
+  test('a set enabled in any theme is never a separate source collection', () => {
+    const core = { unit: { $type: 'number', $value: 4 } }
+    const day = { gap: { $type: 'number', $value: '{unit}' } }
+    const a = {
+      group: 'A',
+      name: 'Light',
+      selectedTokenSets: { '../core': 'source', '../day': 'enabled' }
+    }
+    const b = { group: 'B', name: 'Base', selectedTokenSets: { '../core': 'enabled' } }
+    const themes = files({ 'A/$themes.json': [a], 'B/$themes.json': [b] })
+    const sets = files({ 'core.json': core, 'day.json': day })
+
+    for (const order of [themes, [...themes].reverse()]) {
+      const { bundle, plan: result } = plan([...order, ...sets])
+      const names = bundle.collections.map((collection) => collection.name)
+      expect(names.toSorted()).toEqual(['A', 'B'])
+      expect(result.collections[names.indexOf('A')].variables[0].values).toEqual([
+        { kind: 'alias', target: { kind: 'planned', collection: names.indexOf('B'), variable: 0 } }
+      ])
+    }
+
+    const selectedTokenSets = { core: 'enabled', './core': 'source' }
+    const bundle = readDesignTokens(
+      files({ '$themes.json': [{ name: 'Base', selectedTokenSets }], 'core.json': core })
+    )
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Themes'])
+  })
+
   test('an invalid loose file does not hide a set picked without its folder', () => {
     const bundle = readDesignTokens(
       files({
