@@ -9,7 +9,7 @@ describe('following a room’s updates', () => {
     const copy = new Y.Doc()
     const fields = ydoc.getMap<number>('fields')
     // A change made here as a load arrives, in a transaction Yjs runs right after the load's.
-    fields.observe((event, transaction) => {
+    fields.observe((_event, transaction) => {
       if (transaction.origin === 'load') fields.set('answer', 1)
     })
     const origins: unknown[] = []
