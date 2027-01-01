@@ -161,4 +161,22 @@ describe('room state', () => {
     Y.applyUpdateV2(peer, three)
     expect(sync(state, peer)).toBe('431052')
   })
+
+  test('takes a copy that grows it only within the budget, counting what the copy lacks', () => {
+    const [alice, bob] = [client(), client()]
+    const snapshot = alice.edit((text) => text.insert(0, 'a'.repeat(1_000)))
+    const state = roomStateFromSaved({ format: 'v2', update: snapshot }, [])
+    const late = bob.edit((text) => text.insert(0, 'b'.repeat(4_000)))
+    state.add(late)
+    const { bytes } = state
+    // Alice's copy holds edits still on their way, and fits the smaller budget without Bob's.
+    alice.edit((text) => text.insert(0, 'c'.repeat(6_000)))
+    const copy = Y.encodeStateAsUpdateV2(alice.document)
+    expect(copy.byteLength).toBeLessThan(8_000)
+    expect(state.compactWith(copy, { merge: false, budget: 8_000 })).toBeNull()
+    expect(state.bytes).toBe(bytes)
+    const taken = state.compactWith(copy, { merge: false, budget: 12_000 })
+    expect(taken).toEqual({ document: copy, left: [late] })
+    expect(state.bytes).toBe(copy.byteLength + late.byteLength)
+  })
 })
