@@ -1,4 +1,4 @@
-import { isEmptyObject, isEqual, omit, pickBy } from 'es-toolkit'
+import { omit } from 'es-toolkit'
 import * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -18,7 +18,12 @@ import {
   type SettledLoad
 } from './file-pages'
 import { hasLegacyInstanceLayers, migrateRoomInstanceLayers } from './instance-layers'
-import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
+import {
+  changedFieldsFromYjs,
+  decodeNodeFromYjs,
+  DOCUMENT_NODE_FIELDS,
+  syncEncodedNodeToYMap
+} from './node/codec'
 import type { YImages } from './remote-changes'
 import { FILE_LOAD_ORIGIN } from './saves'
 import {
@@ -281,6 +286,21 @@ export function createYjsGraphSync({
     }
   }
 
+  /** Holds a room layer this peer's file builds for the page that builds it; false for any other. */
+  function holdForFile(nodeId: string, ynode: Y.Map<unknown>): boolean {
+    const pageId = readPage(ynode)
+    if (!fileBuilds(nodeId, pageId)) return false
+    // The file builds it on the page it waited for, or on the room's while that is pending.
+    const waitsFor = waiting.pageOf(nodeId) ?? pageId
+    waiting.hold(nodeId, waitsFor)
+    // Placed on a page this peer has, a peer moved it off its own: the file says which.
+    if (!isPagePending(waitsFor)) waiting.locate(nodeId)
+    const ydoc = getYdoc()
+    const entries = readParentEntries(ynode)
+    if (ydoc && entries) sharedTreeOf(ydoc).tree.setLayer(nodeId, entries, readOrderKey(ynode))
+    return true
+  }
+
   /**
    * Applies a layer's own fields; `applySharedTree` places it in the tree afterwards. A new layer
    * the file builds, as a page this peer has not loaded from it yet holds it, waits for that page,
@@ -295,33 +315,21 @@ export function createYjsGraphSync({
     roomRoot: string | undefined,
     wait = true
   ): boolean {
-    const decoded = decodeNodeFromYjs(ynode)
-    // The document node's plugin data arrives entry by entry (`document/sync.ts`).
-    const props: ReturnType<typeof decodeNodeFromYjs> =
-      nodeId === roomRoot || nodeId === graph.rootId ? omit(decoded, DOCUMENT_NODE_FIELDS) : decoded
     const node = graph.getNode(nodeId)
+    // Before decoding, which a layer that waits for its page has no use for yet: reopening a
+    // document replays every layer of its pages.
+    if (!node && wait && holdForFile(nodeId, ynode)) return false
+    // The document node's plugin data arrives entry by entry (`document/sync.ts`).
+    const omitted = nodeId === roomRoot || nodeId === graph.rootId ? DOCUMENT_NODE_FIELDS : []
     if (node) {
       // Only what differs: joining a room replays every layer, and a layer that already reads the
-      // same is no change, so it neither marks the document unsaved nor costs a redraw. The text
-      // picture is a cache the decoder clears, so it goes along only with a real change.
-      const { textPicture, ...fields } = props
-      const changes = pickBy(fields, (value, key) => !isEqual(Reflect.get(node, key), value))
-      if (isEmptyObject(changes)) return false
-      graph.updateNode(nodeId, { ...changes, textPicture })
+      // same is no change, so it neither marks the document unsaved nor costs a redraw.
+      const changes = changedFieldsFromYjs(node, ynode, omitted)
+      if (!changes) return false
+      graph.updateNode(nodeId, changes)
       return true
     }
-    const pageId = readPage(ynode)
-    if (wait && fileBuilds(nodeId, pageId)) {
-      // The file builds it on the page it waited for, or on the room's while that is pending.
-      const waitsFor = waiting.pageOf(nodeId) ?? pageId
-      waiting.hold(nodeId, waitsFor)
-      // Placed on a page this peer has, a peer moved it off its own: the file says which.
-      if (!isPagePending(waitsFor)) waiting.locate(nodeId)
-      const ydoc = getYdoc()
-      const entries = readParentEntries(ynode)
-      if (ydoc && entries) sharedTreeOf(ydoc).tree.setLayer(nodeId, entries, readOrderKey(ynode))
-      return false
-    }
+    const props: ReturnType<typeof decodeNodeFromYjs> = omit(decodeNodeFromYjs(ynode), omitted)
     waiting.release(nodeId)
     const type = props.type
     if (!type) return false

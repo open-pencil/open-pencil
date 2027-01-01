@@ -1,5 +1,7 @@
 import { inflateSync } from 'fflate'
 
+import { isRecord } from '@open-pencil/std/records'
+
 import {
   decodeBinarySchema,
   compileSchema,
@@ -74,12 +76,7 @@ export function parseFigKiwiContainer(data: Uint8Array): FigKiwiPayload | null {
 }
 
 function isRuntimeMessage(value: unknown): value is RuntimeMessage {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !(value instanceof Uint8Array)
-  )
+  return isRecord(value) && !(value instanceof Uint8Array)
 }
 
 export interface FigKiwiDecodeResult {

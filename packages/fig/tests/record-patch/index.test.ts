@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
-import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
+import { parseFigBuffer, readStreamBytes, writeFigArchive } from '#fig/index'
 import {
   type FigRecordFieldPatch,
   figArchiveRecordInfo,
@@ -23,6 +23,7 @@ import {
   initCodec,
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
+import { buildFigKiwi } from '@open-pencil/kiwi/fig/container'
 import {
   ByteBuffer,
   compileSchema,
@@ -476,10 +477,7 @@ describe('writing the patched archive', () => {
   })
 
   test('writes a bare fig-kiwi file as an archive', async () => {
-    const bare = writeFigContainer({
-      schemaDeflated: deflateSync(getSchemaBytes()),
-      dataRaw: document()
-    })
+    const bare = buildFigKiwi(deflateSync(getSchemaBytes()), document())
     const written = parseFigBuffer(
       (await readStreamBytes(patchFigArchive(bare.slice().buffer, PATCH, input))).buffer
     )

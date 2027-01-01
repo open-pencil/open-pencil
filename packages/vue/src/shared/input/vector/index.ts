@@ -1,4 +1,5 @@
 import { isPastPointerDragThreshold } from '#vue/shared/input/drag-threshold'
+import { marqueeRect } from '#vue/shared/input/marquee'
 import type {
   DragEditHandle,
   DragEditMarquee,
@@ -349,12 +350,7 @@ export function handleNodeEditMarqueeMove(
 ) {
   const es = editor.getNodeEditState()
   if (!es) return
-  const marquee = {
-    x: Math.min(d.startX, cx),
-    y: Math.min(d.startY, cy),
-    width: Math.abs(cx - d.startX),
-    height: Math.abs(cy - d.startY)
-  }
+  const marquee = marqueeRect(d, cx, cy)
   const enclosed = new Set(editVerticesInRect(editor, marquee))
   const enclosedSegments = es.segments.flatMap((segment, index) =>
     enclosed.has(segment.start) && enclosed.has(segment.end) ? [index] : []

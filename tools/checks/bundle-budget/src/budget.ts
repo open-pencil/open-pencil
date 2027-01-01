@@ -3,9 +3,9 @@ import * as v from 'valibot'
 /**
  * What the editor's views load statically, gzipped: the bulk of startup, not all of it, as the
  * boot code before them and any dynamic import at startup are left out. Raise it only for a
- * deliberate cost, in round steps. It measured 3500 KiB on master and 3520 KiB once Settings
- * chose themes with a live preview (#3044), whose editor loads on demand, so 3600 leaves room for
- * the next few features.
+ * deliberate cost, in round steps. It measured 3401 KiB when frame headers and playing a frame in
+ * place were added (#3007) and 3500 once previews matched the canvas's boxes (#3226), so 3600 leaves
+ * room for the next few features.
  */
 export const STARTUP_BUDGET_KIB = 3600
 export const STARTUP_ENTRY = 'src/views/editor.ts'

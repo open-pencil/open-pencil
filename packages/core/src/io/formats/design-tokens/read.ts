@@ -92,6 +92,12 @@ const themesSchema = v.array(
     selectedTokenSets: v.optional(v.record(v.string(), v.string()), {})
   })
 )
+const themesFileSchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  themesSchema,
+  v.transform(($themes) => ({ $themes }))
+)
 const modeExtensionSchema = v.object({
   collection: v.optional(v.string()),
   mode: v.optional(v.string()),
@@ -142,6 +148,15 @@ export function documentTokens(parsed: Record<string, unknown>): ReadToken[] {
 /** `a/b/c.tokens.json` is `c`; `.tokens`, `.tokens.json`, and `.json` all go. */
 function baseName(path: string): string {
   return basename(path).replace(/\.tokens(\.json)?$|\.json$/i, '')
+}
+
+function isThemesFile(path: string): boolean {
+  return basename(path).toLowerCase() === '$themes.json'
+}
+
+/** Tokens Studio's `$metadata.json`, which lists the sets beside it and holds no tokens. */
+function isMetadataFile(path: string): boolean {
+  return basename(path).toLowerCase() === '$metadata.json'
 }
 
 /** The folder a picked file sits in, or `''` for a file picked on its own. */
@@ -260,43 +275,33 @@ function readResolver(reader: Reader, path: string, parsed: Document): ReadColle
   return collections
 }
 
-/**
- * Tokens Studio themes, as Penpot also exports them: each theme group a collection whose modes
- * are its themes, built from the sets each theme enables. Sets no theme enables, usually
- * primitives the themes refer to, become collections of their own.
- */
+/** Tokens Studio themes, as Penpot also exports them: one collection per group, one mode per theme. */
 function readThemes(
   themes: v.InferOutput<typeof themesSchema>,
-  setDocument: (name: string) => Record<string, unknown> | undefined
-): ReadCollection[] {
+  claimed: Set<string>,
+  resolve: (name: string, required: boolean) => { key: string; set: Document } | undefined
+) {
   const groups = new Map<string, ReadMode[]>()
-  const enabled = new Set<string>()
+  const sources = []
   for (const theme of themes) {
-    const sets = Object.entries(theme.selectedTokenSets)
-      .filter(([, state]) => state === 'enabled')
-      .map(([name]) => name)
-    for (const name of sets) enabled.add(name)
     const byPath = new Map<string, ReadToken>()
-    for (const name of sets)
-      for (const token of documentTokens(setDocument(name) ?? {}))
-        byPath.set(token.path.join('.'), token)
+    for (const [name, state] of Object.entries(theme.selectedTokenSets)) {
+      const resolved = resolve(name, state === 'enabled' || state === 'source')
+      if (!resolved) continue
+      const { key, set } = resolved
+      if (state !== 'enabled') {
+        sources.push({ name, key, set })
+        continue
+      }
+      claimed.add(key)
+      for (const token of documentTokens(set)) byPath.set(token.path.join('.'), token)
+    }
     const group = theme.group ?? 'Themes'
     const modes = groups.get(group) ?? []
     modes.push(mode(theme.name, [...byPath.values()], modes.length === 0))
     groups.set(group, modes)
   }
-  const referenced = new Set(
-    themes.flatMap((theme) =>
-      Object.keys(theme.selectedTokenSets).filter((name) => !enabled.has(name))
-    )
-  )
-  const collections: ReadCollection[] = [...referenced].map((name) => ({
-    name,
-    modes: [mode('Mode 1', documentTokens(setDocument(name) ?? {}), true)],
-    modeAttribute: undefined
-  }))
-  for (const [name, modes] of groups) collections.push({ name, modes, modeAttribute: undefined })
-  return collections
+  return { groups, sources, claimed }
 }
 
 /** Plain token files: grouped into collections by what they say or by folder, one mode per file. */
@@ -353,10 +358,16 @@ export function readDesignTokens(
   files: readonly DesignTokenSourceFile[],
   documents: readonly DesignTokenFile[] = []
 ): DesignTokenBundle {
+  // Only fall back to a file name when all picked paths are distinct and have no folders.
+  const paths = [...files, ...documents].map((file) => pickedPath(file.path))
+  const looseFiles = paths.every((path) => !folderOf(path)) && new Set(paths).size === paths.length
   const reader: Reader = { documents: new Map(), used: new Set(), issues: [] }
   for (const file of files) {
-    const result = v.safeParse(documentSchema, file.text)
-    if (result.success) reader.documents.set(pickedPath(file.path), result.output)
+    const path = pickedPath(file.path)
+    if (isMetadataFile(path)) continue
+    const schema = isThemesFile(path) ? themesFileSchema : documentSchema
+    const result = v.safeParse(schema, file.text)
+    if (result.success) reader.documents.set(path, result.output)
     else reader.issues.push({ kind: 'invalid-file', file: file.path })
   }
   // Documents already read, such as a DESIGN.md's tokens, join the files.
@@ -367,18 +378,42 @@ export function readDesignTokens(
     reader.used.add(path)
     appendAll(collections, readResolver(reader, path, parsed))
   }
+  // Standalone themes share set paths. Inline set names belong only to their document.
+  const claimedFiles = new Set<string>()
+  const batches = []
   for (const [path, parsed] of reader.documents) {
-    const themes = v.safeParse(themesSchema, baseName(path) === '$themes' ? parsed : parsed.$themes)
+    const themes = v.safeParse(themesSchema, parsed.$themes)
     if (reader.used.has(path) || !themes.success) continue
     reader.used.add(path)
-    const inline = baseName(path) !== '$themes'
-    const setDocument = (name: string) => {
-      if (inline) return isPlainObject(parsed[name]) ? parsed[name] : undefined
-      const setPath = resolveRef(path, `${name}.json`)
-      reader.used.add(setPath)
-      return reader.documents.get(setPath)
+    const inline = !isThemesFile(path)
+    const claimed = inline ? new Set<string>() : claimedFiles
+    const missing = new Set<string>()
+    const resolve = (name: string, required: boolean) => {
+      if (inline) return isPlainObject(parsed[name]) ? { key: name, set: parsed[name] } : undefined
+      const ref = `${name}.json`
+      const key = looseFiles ? findRef(reader, path, ref) : resolveRef(path, ref)
+      const set = reader.documents.get(key)
+      reader.used.add(key)
+      if (!set && required && !missing.has(key)) {
+        missing.add(key)
+        reader.issues.push({ kind: 'missing-file', file: key, from: path })
+      }
+      return set && { key, set }
     }
-    appendAll(collections, readThemes(themes.output, setDocument))
+    batches.push(readThemes(themes.output, claimed, resolve))
+  }
+  // Only after every theme has claimed its enabled sets can the remaining sources stand alone.
+  for (const { groups, sources, claimed } of batches) {
+    for (const { name, key, set } of sources) {
+      if (claimed.has(key)) continue
+      claimed.add(key)
+      collections.push({
+        name,
+        modes: [mode('Mode 1', documentTokens(set), true)],
+        modeAttribute: undefined
+      })
+    }
+    for (const [name, modes] of groups) collections.push({ name, modes, modeAttribute: undefined })
   }
   const remaining = [...reader.documents.keys()].filter((path) => !reader.used.has(path))
   appendAll(collections, readModeFiles(remaining, reader))

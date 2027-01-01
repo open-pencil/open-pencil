@@ -206,6 +206,9 @@ pub struct Collection {
     /// Deleted as Figma deletes a collection: layers bound to its variables still resolve them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    /// Whether publishing the file as a library leaves the collection out.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden_from_publishing: bool,
 }
 
 /// A variable and its value in each mode of its collection.

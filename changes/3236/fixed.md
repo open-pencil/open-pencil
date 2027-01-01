@@ -1,0 +1,1 @@
+- Importing a Tokens Studio folder keeps the theme groups from its `$themes.json` file.

@@ -432,7 +432,8 @@ function addEditableShape(ctx: ExportCtx, node: SceneNode, opacity: number): voi
       line: {
         color: hex(paint.color),
         width: Math.max(pt(ctx, stroke?.weight ?? node.height), 0.25),
-        transparency: transparency(opacity * paint.opacity * paint.color.a)
+        transparency: transparency(opacity * paint.opacity * paint.color.a),
+        dashType: common.line.dashType
       }
     })
   } else if (node.type === 'ELLIPSE') {
