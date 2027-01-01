@@ -23,6 +23,7 @@ const defaultNames = new Set([
   // Design JSX references variables but cannot create them, and `eval` names differ from Figma's.
   'list_variables',
   'create_collection',
+  'update_collection',
   'create_variable',
   'set_variable',
   'bind_variable',
