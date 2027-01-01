@@ -1,5 +1,6 @@
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { emptyBehaviour, withBehaviour, type Behaviour } from '@open-pencil/scene-graph/behaviours'
+import type { KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { componentSet, slot, standalone } from '@open-pencil/test-support/component-sets'
 import { solid } from '@open-pencil/test-support/paints'
 
@@ -353,6 +354,57 @@ export function textFieldGraph(): SceneGraph {
       ]
     })
   return graph
+}
+
+/**
+ * A frame seen in perspective that plays once, whose card turns in space and whose tag, turned at
+ * rest, turns and stretches: what the Motion library plays as one transform.
+ */
+export function turningMotionGraph(): { graph: SceneGraph; frameId: string } {
+  const graph = new SceneGraph()
+  const to = (from: number, value: number, operation: KeyframeTrack['operation']) => ({
+    operation,
+    keyframes: [from, value].map((each, index) => ({
+      time: index * 0.5,
+      value: { type: 'FLOAT' as const, value: each },
+      easing: { easing: 'LINEAR' as const }
+    }))
+  })
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Scene',
+    width: 400,
+    height: 200,
+    timeline: { duration: 0.6, autoplay: true, loop: false, muted: false },
+    scene3d: { perspective: 500, perspectiveOrigin: null, preserve3d: false, visible: true }
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    name: 'Card',
+    x: 40,
+    y: 50,
+    width: 120,
+    height: 90,
+    fills: [solid(0, 0.3, 1)],
+    keyframeTracks: {
+      'motion/rotationY': to(0, 55, 'SET'),
+      'motion/rotationX': to(0, -20, 'SET'),
+      'motion/translationZ': to(0, 40, 'SET')
+    }
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    name: 'Tag',
+    x: 260,
+    y: 70,
+    width: 80,
+    height: 40,
+    rotation: 20,
+    fills: [solid(1, 0, 0)],
+    keyframeTracks: {
+      'motion/rotation': to(0, -50, 'OFFSET'),
+      'motion/scaleX': to(1, 1.5, 'SCALE'),
+      'motion/translationY': to(0, 15, 'OFFSET')
+    }
+  })
+  return { graph, frameId: frame.id }
 }
 
 /**

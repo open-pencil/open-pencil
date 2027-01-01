@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 
+import { createSceneGeometry, motionAtPlayhead } from '@open-pencil/core/geometry'
 import { renderNodesToHTML } from '@open-pencil/core/io/formats/html'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -7,9 +8,12 @@ import {
   staggerPieceAt,
   staggerPieces,
   staggerSteps,
-  type Keyframe
+  type Keyframe,
+  type KeyframeTrack
 } from '@open-pencil/scene-graph/motion'
+import { NO_TURN } from '@open-pencil/scene-graph/transform3d'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { expect, test } from '../fixtures'
 
@@ -121,6 +125,64 @@ test('exported CSS plays a layer motion as the timeline draws it', async ({ page
         .soft(Math.abs(played[key] - drawn[key]) / range[key], `${key} at ${seconds}s`)
         .toBeLessThan(TOLERANCE)
     }
+  }
+})
+
+test('exported CSS turns a layer in space and moves its viewer as the timeline draws them', async ({
+  page
+}) => {
+  const graph = new SceneGraph()
+  const track = (operation: KeyframeTrack['operation'], ...keyframes: Keyframe[]) => ({
+    operation,
+    keyframes
+  })
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 400,
+    height: 300,
+    scene3d: { perspective: 600, perspectiveOrigin: null, preserve3d: false, visible: true },
+    keyframeTracks: { 'motion/perspective': track('SET', at(0, 300), at(1.5, 900)) }
+  })
+  const card = graph.createNode('RECTANGLE', frame.id, {
+    x: 120,
+    y: 90,
+    width: 160,
+    height: 100,
+    rotation: 10,
+    transform3d: { ...NO_TURN, rotateX: 20, backfaceVisible: true, visible: true },
+    transformOrigin: { x: { unit: 'PERCENT', value: 0 }, y: { unit: 'PERCENT', value: 50 } },
+    keyframeTracks: {
+      'motion/rotationY': track(
+        'SET',
+        at(0, 0),
+        at(1.2, 150, easingPreset('OUT_CUBIC')),
+        at(1.9, 20)
+      ),
+      'motion/translationZ': track('SET', at(0.3, 0), at(1.6, 80, easingPreset('INOUT_CUBIC'))),
+      'motion/rotation': track('OFFSET', at(0, 0), at(1, -60))
+    }
+  })
+  const { html } = await renderNodesToHTML(graph, [frame.id], { html: 'fragment' })
+  await page.setContent(`<body style="margin: 0">${html}</body>`)
+  for (let step = 0; step < 20; step++) {
+    const time = step / 10
+    const played = await page
+      .locator('[data-open-pencil-node-id]')
+      .nth(1)
+      .evaluate((element, ms) => {
+        for (const animation of document.getAnimations()) {
+          animation.pause()
+          animation.currentTime = ms
+        }
+        const { left, top, right, bottom } = element.getBoundingClientRect()
+        return [left, top, right, bottom]
+      }, time * 1000)
+    const view = motionAtPlayhead(graph, { frameId: frame.id, time, sceneVersion: 0 })
+    const corners = createSceneGeometry(graph, null, view).drawnCorners(card)
+    const xs = corners.map(({ x }) => x)
+    const ys = corners.map(({ y }) => y)
+    const drawn = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)]
+    for (const [at, edge] of drawn.entries())
+      expect.soft(Math.abs(played[at] - edge), `edge ${at} at ${time}s`).toBeLessThan(1)
   }
 })
 

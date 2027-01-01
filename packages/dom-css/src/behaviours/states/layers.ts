@@ -5,7 +5,7 @@ import {
 } from '#dom-css/export/projection'
 import { isShadowCarrier } from '#dom-css/shadow-carrier'
 import { scriptedStyle, whenSupported } from '#dom-css/supports'
-import type { DesignElement, DesignNode, DesignText } from '#dom-css/types'
+import type { LayerMotion, DesignElement, DesignNode, DesignText } from '#dom-css/types'
 import { omit } from 'es-toolkit/object'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -31,8 +31,17 @@ export interface VariantLayer {
   children: Array<VariantLayer | DesignText>
 }
 
-/** What Motion plays in place of the stylesheet: the animation and the layer's turn. */
-const MOTION_PLAYED = ['animation', 'transform', 'rotate']
+/** The values Motion writes as an element's whole `transform`. */
+const MOTION_TRANSFORMS = ['transform', 'x', 'y', 'rotate', 'scaleX', 'scaleY']
+
+/**
+ * What Motion plays in place of the stylesheet: the animation, and how the layer is turned where
+ * Motion writes its `transform`, which leaves the stylesheet's where it does not.
+ */
+function motionPlayed(motion: LayerMotion): string[] {
+  const turns = motion.rotate !== 0 || MOTION_TRANSFORMS.some((name) => name in motion.values)
+  return turns ? ['animation', 'transform', 'rotate'] : ['animation']
+}
 
 /** Where the set places a variant, which is not the component's own style. */
 export const PLACEMENT = ['position', 'left', 'top', 'right', 'bottom', 'inset']
@@ -230,7 +239,7 @@ export function stateElement(layer: VariantLayer): StateElement {
     // A layer the Motion library plays leaves its turn to Motion. No layer keeps a CSS
     // animation: a component plays motion with Motion, and writes no `@keyframes` for one to name.
     base: motion
-      ? omit(scriptedStyle(layer.element.inlineStyle, motion), MOTION_PLAYED)
+      ? omit(scriptedStyle(layer.element.inlineStyle, motion), motionPlayed(motion))
       : omit({ ...layer.element.inlineStyle }, ['animation', whenSupported('animation')]),
     rules: [],
     shader: layer.element.shader,

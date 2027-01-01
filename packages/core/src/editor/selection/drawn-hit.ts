@@ -41,7 +41,13 @@ export function drawnPoints(graph: SceneGraph, view: MotionView): DrawnPoint {
     }
     return known
   }
-  return (node, point) => {
+  const nodes = {
+    getNode(id: string) {
+      const node = graph.getNode(id)
+      return node && drawn.node(node)
+    }
+  }
+  const pointOn = (node: SceneNode, point: Vector): Vector => {
     if (!movedByView(node)) return point
     const local = drawn.toDrawnLocal(node, point)
     if (!local) return NOWHERE
@@ -52,4 +58,5 @@ export function drawnPoints(graph: SceneGraph, view: MotionView): DrawnPoint {
     }
     return Matrix.mapPoint(getWorldMatrix(node, graph), resting)
   }
+  return Object.assign(pointOn, { nodes })
 }

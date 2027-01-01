@@ -7,6 +7,7 @@ import {
 } from '@open-pencil/dom-css/export'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { Keyframe, KeyframeTrack } from '@open-pencil/scene-graph/motion'
+import { NO_TURN } from '@open-pencil/scene-graph/transform3d'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectElement } from '@open-pencil/test-support/dom-css'
 
@@ -55,7 +56,7 @@ describe('motion in CSS export', () => {
     ])
   })
 
-  test('moves, turns, and scales are the transform properties, the turn with the layer own', () => {
+  test("moves, turns, and scales are the transform properties, over the layer's own turn", () => {
     const { document, style } = exported({
       rotation: 15,
       keyframeTracks: {
@@ -64,12 +65,11 @@ describe('motion in CSS export', () => {
         'motion/scaleX': track('SCALE', at(0, 1), at(2, 2))
       }
     })
-    // The layer's own turn moves to `rotate`, so a scale goes along its turned sides.
-    expect(style.transform).toBeUndefined()
-    expect(style.rotate).toBe('15deg')
+    // The layer's own turn stays inside the scale, which shears it, as in Figma.
+    expect(style.transform).toBe('rotate(15deg)')
     const rules = document.keyframes?.join(' ') ?? ''
     expect(rules).toContain('translate: 100px 0px')
-    expect(rules).toContain('rotate: 105deg')
+    expect(rules).toContain('rotate: 90deg')
     expect(rules).toContain('scale: 2 1')
     expect(style.animation?.split(', ')).toHaveLength(3)
   })
@@ -80,9 +80,58 @@ describe('motion in CSS export', () => {
       flipX: true,
       keyframeTracks: { 'motion/rotation': track('OFFSET', at(0, 0), at(1, -90)) }
     })
-    expect(style.rotate).toBe('-15deg')
-    expect(style.transform).toBe('scaleX(-1)')
-    expect(document.keyframes?.join(' ')).toContain('rotate: 75deg')
+    expect(style.transform).toBe('rotate(-15deg) scaleX(-1)')
+    expect(document.keyframes?.join(' ')).toContain('rotate: 90deg')
+  })
+
+  test('a turn in space is the whole transform, each function named so it eases by itself', () => {
+    const { document, style } = exported({
+      rotation: 15,
+      transformOrigin: { x: { unit: 'PERCENT', value: 0 }, y: { unit: 'PERCENT', value: 50 } },
+      keyframeTracks: { 'motion/rotationY': track('SET', at(0, 0), at(2, 180)) }
+    })
+    expect(style.transform).toBe('rotate(15deg)')
+    const moment = (angle: number) =>
+      'transform: rotate(15deg) translate(-50%, 0%) ' +
+      `translateZ(0px) rotateX(0deg) rotateY(${angle}deg) rotateZ(0deg) translate(50%, 0%)`
+    const rules = document.keyframes?.join(' ') ?? ''
+    expect(rules).toContain(`0% { ${moment(0)}`)
+    expect(rules).toContain(`100% { ${moment(180)}`)
+  })
+
+  test('Motion moves a layer turned in space by one transform that keeps its turn', () => {
+    const { document, style } = exported({
+      transform3d: { ...NO_TURN, rotateX: 40, backfaceVisible: true, visible: true },
+      transformOrigin: { x: { unit: 'PERCENT', value: 0 }, y: { unit: 'PERCENT', value: 50 } },
+      keyframeTracks: { 'motion/translationX': track('OFFSET', at(0, 0), at(2, 100)) }
+    })
+    // The origin goes into the transform, which both CSS and Motion then play.
+    expect(style['transform-origin']).toBeUndefined()
+    const { motion } = expectElement(document.children[0])
+    expect(Object.keys(motion?.values ?? {})).toEqual(['transform'])
+    expect(motion?.values.transform?.keyframes.at(-1)).toBe(
+      'translate(100px, 0px) rotate(0deg) scale(1, 1) translate(-50%, 0%) ' +
+        'translateZ(0px) rotateX(40deg) rotateY(0deg) rotateZ(0deg) translate(50%, 0%)'
+    )
+  })
+
+  test('Motion moves a layer its own values cannot draw by one transform', () => {
+    const transformOf = (fields: Partial<SceneNode>) => {
+      const { motion } = expectElement(exported(fields).document.children[0])
+      return motion?.values.transform?.keyframes.at(-1)
+    }
+    const moves = { 'motion/translationX': track('OFFSET', at(0, 0), at(2, 9)) }
+    expect(transformOf({ keyframeTracks: moves })).toBeUndefined()
+    expect(transformOf({ flipX: true, keyframeTracks: moves })).toBe(
+      'translate(9px, 0px) rotate(0deg) scale(1, 1) scaleX(-1)'
+    )
+    const turnsAndScales = {
+      'motion/rotation': track('OFFSET', at(0, 0), at(2, -90)),
+      'motion/scaleX': track('SCALE', at(0, 1), at(2, 2))
+    }
+    expect(transformOf({ rotation: 15, keyframeTracks: turnsAndScales })).toBe(
+      'translate(0px, 0px) rotate(90deg) scale(2, 1) rotate(15deg)'
+    )
   })
 
   test('tracks writing one property in common share keyframes, sampled where CSS cannot ease', () => {

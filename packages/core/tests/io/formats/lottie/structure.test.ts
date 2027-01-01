@@ -16,6 +16,7 @@ import {
 
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
+import { NO_TURN } from '@open-pencil/scene-graph/transform3d'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -75,6 +76,27 @@ describe('structure', () => {
     expect(warnings.map((warning) => warning.code).toSorted()).toEqual([
       'unsupported-effect',
       'unsupported-feature'
+    ])
+  })
+
+  test('a layer turned in 3D, at rest or by its timeline, is reported as drawn flat', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph)
+    const box = { width: 20, height: 20, fills: [solid(0, 0, 0)] }
+    graph.createNode('RECTANGLE', frame.id, {
+      ...box,
+      name: 'At rest',
+      transform3d: { ...NO_TURN, rotateY: 40, backfaceVisible: true, visible: true }
+    })
+    graph.createNode('RECTANGLE', frame.id, {
+      ...box,
+      name: 'Turning',
+      keyframeTracks: { 'motion/rotationY': track(float(0), float(90)) }
+    })
+    const { warnings } = await lottieOf(graph, frame.id)
+    expect(warnings.map((warning) => 'feature' in warning && warning.feature)).toEqual([
+      '3D transform',
+      '3D transform'
     ])
   })
 })

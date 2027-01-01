@@ -194,3 +194,34 @@ test('a frame keeps how its timeline plays', () => {
   const scene = expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Scene'))
   expect(scene.timeline).toEqual({ duration: 3, autoplay: false, loop: false, muted: true })
 })
+
+/** The value one keyframe of a track under `variableField` holds, for the number a file keeps. */
+function readValue(variableField: string, stored: number) {
+  const changes = records().map((record) =>
+    record.name === 'Box'
+      ? {
+          ...record,
+          parameterConsumptionMap: {
+            entries: [{ variableField, variableData: animated(float(0), 20) }]
+          }
+        }
+      : record
+  ) as NodeChange[]
+  const first = changes.find((record) => record.type === 'KEYFRAME')
+  if (first) first.keyframeValue = { value: { floatValue: stored }, valueType: 'FLOAT' }
+  const { graph } = materializeDocument(changes)
+  const box = [...graph.getAllNodes()].find((node) => node.name === 'Box')
+  return Object.values(expectDefined(box, 'box').keyframeTracks)[0]?.keyframes[0]?.value
+}
+
+test('a file keeps turns in radians, clockwise on the plane (2027-01-02 capture)', () => {
+  const quarter = Math.fround(Math.PI / 2)
+  expect(readValue('MOTION_ROTATION', -quarter)).toEqual({ type: 'FLOAT', value: 90 })
+  for (const axis of ['X', 'Y', 'Z'])
+    expect(readValue(`TRANSFORM_3D_ROTATION_${axis}`, quarter)).toEqual({
+      type: 'FLOAT',
+      value: 90
+    })
+  for (const field of ['TRANSFORM_3D_TRANSLATION_Z', 'SCENE_3D_PERSPECTIVE'])
+    expect(readValue(field, 90)).toEqual({ type: 'FLOAT', value: 90 })
+})

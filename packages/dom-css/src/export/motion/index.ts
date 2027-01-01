@@ -15,7 +15,7 @@ import {
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { ownTurn, turnCSS, unturnedTransform } from '../turn'
+import { centredTransform } from '../turn'
 import { buildPlay, buildSteps } from './build'
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
@@ -99,9 +99,7 @@ function animationName(node: SceneNode): string {
 
 /**
  * Animates a projected layer as its frame's timeline plays it: CSS keyframes, collected for the
- * document, and its motion for exports that play it with the Motion library. A layer that turns
- * or scales takes its own turn as `rotate`, so the scale applies along its turned sides, as on
- * the canvas.
+ * document, and its motion for exports that play it with the Motion library.
  */
 export function animateElement(
   motion: MotionProjection,
@@ -207,22 +205,10 @@ function playTracks(
     style[whenSupported('animation')] = smoothed.animation
     appendAll(motion.keyframes, smoothed.keyframes)
   }
-  const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
-  // Motion turns and scales a layer about its centre, whatever origin its 3D transform has.
-  if (turns && Object.hasOwn(style, 'transform-origin')) {
-    style.transform = unturnedTransform(node)
+  // Motion turns and scales a layer about its centre, whatever origin its turn in space has.
+  if (Object.hasOwn(style, 'transform-origin')) {
+    style.transform = centredTransform(node)
     delete style['transform-origin']
-  }
-  if (
-    turns &&
-    node.rotation !== 0 &&
-    'transform' in style &&
-    style.transform.startsWith(turnCSS(node))
-  ) {
-    const rest = unturnedTransform(node)
-    if (rest) style.transform = rest
-    else delete style.transform
-    style.rotate = `${ownTurn(node)}deg`
   }
   style.animation = animated.animation
   appendAll(motion.keyframes, animated.keyframes)

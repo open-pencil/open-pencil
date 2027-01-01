@@ -1,12 +1,19 @@
 import type { LayerMotion, MotionEase } from '#dom-css/types'
+import { compact } from 'es-toolkit/array'
 import { camelCase } from 'es-toolkit/string'
 
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
-import { segmentSpring } from '@open-pencil/scene-graph/motion'
+import {
+  layerTracks,
+  motionTarget,
+  segmentSpring,
+  TURN_MOTION_FIELDS
+} from '@open-pencil/scene-graph/motion'
 import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
+import { isTilted } from '@open-pencil/scene-graph/transform3d'
 import { easingBezier } from '@open-pencil/scene-graph/variables'
 
-import { ownTurn } from '../turn'
+import { ownTurn, centredTransform } from '../turn'
 import { CSS_ANIMATION, trimContinuous } from './css'
 import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
 
@@ -30,6 +37,7 @@ export const MOTION_ANIMATION: AnimationTarget = {
     if (field === 'scale') return ['scaleX', 'scaleY']
     if (field === 'scaleX' || field === 'scaleY') return [field]
     // A trim is the dashes a drawing's stroked shapes take, as in CSS.
+    if (field === 'perspective') return ['perspective']
     if (field === 'trimStart' || field === 'trimEnd') return ['stroke-dasharray']
     return []
   },
@@ -47,6 +55,47 @@ export const MOTION_ANIMATION: AnimationTarget = {
   // A spring between keyframes is an easing function, which the plan need not sample.
   eases: () => true,
   continuous: trimContinuous
+}
+
+/**
+ * A layer's place, turn, and scale as one `transform`, for a layer the Motion library's own values
+ * would draw otherwise (`takesOneTransform`).
+ */
+const TRANSFORM_ANIMATION: AnimationTarget = {
+  ...MOTION_ANIMATION,
+  properties(field) {
+    if (field === 'perspective' || field.startsWith('trim')) return CSS_ANIMATION.properties(field)
+    return ['transform']
+  },
+  transform(node, layer) {
+    const values = CSS_ANIMATION.transform(node, layer)
+    const { x, y } = layer.transform
+    const scale = String(values.scale).replace(' ', ', ')
+    return {
+      transform: compact([
+        `translate(${round(x)}px, ${round(y)}px) rotate(${values.rotate}) scale(${scale})`,
+        centredTransform({ ...node, ...layer.fields }, true)
+      ]).join(' '),
+      'stroke-dasharray': values['stroke-dasharray'] ?? 'none'
+    }
+  }
+}
+
+/**
+ * Whether the Motion library's own values would draw a layer otherwise. It writes them as the whole
+ * of its `transform`, leaving out how the layer is mirrored, leant, or turned in space, and scales
+ * it after it turns, where the canvas scales it before.
+ */
+function takesOneTransform(node: SceneNode): boolean {
+  if (node.flipX || node.flipY || node.skew !== 0 || isTilted(node)) return true
+  const moved = new Set(
+    layerTracks(node).flatMap(([address]) => {
+      const target = motionTarget(address)
+      return target?.kind === 'motion' ? target.field : []
+    })
+  )
+  const scales = moved.has('scale') || moved.has('scaleX') || moved.has('scaleY')
+  return TURN_MOTION_FIELDS.some((field) => moved.has(field)) || (scales && moved.has('rotation'))
 }
 
 /** A share of the timeline a hold waits before it jumps, so the jump reads as one. */
@@ -88,11 +137,12 @@ export function layerMotion(options: {
   const { node, timeline, styleOf } = options
   const easingOf = options.easingOf ?? ((keyframe: Keyframe) => keyframe.easing)
   const { duration } = timeline
+  const oneTransform = takesOneTransform(node)
   const groups = layerAnimationPlan({
     node,
     duration,
     styleOf,
-    target: MOTION_ANIMATION,
+    target: oneTransform ? TRANSFORM_ANIMATION : MOTION_ANIMATION,
     easingOf: options.easingOf,
     plays: options.plays
   })
@@ -127,6 +177,7 @@ export function layerMotion(options: {
     loop: timeline.loop,
     autoplay: timeline.autoplay,
     values,
-    rotate: ownTurn(node)
+    // One `transform` holds the layer's own turn with the rest, in the element's style at rest.
+    rotate: oneTransform ? 0 : ownTurn(node)
   }
 }

@@ -17,7 +17,7 @@ import { staticVariableData } from '../variable/expression'
 import {
   EFFECT_MOTION_VARIABLE_FIELDS,
   PAINT_MOTION_VARIABLE_FIELDS,
-  PERCENT_ADDRESSES,
+  fileUnitsOf,
   VARIABLE_FIELD_BY_ADDRESS
 } from './fields'
 import { isKeyframeExpression } from './read'
@@ -38,8 +38,8 @@ const fileValue = (value: KeyframeValue | null): FileValue | null =>
   value && value.type !== 'PATH' ? value : null
 
 /** A value as a keyframe or an expression argument stores it, in the file's units. */
-function kiwiValue(value: FileValue, percent: boolean) {
-  if (value.type === 'FLOAT') return { floatValue: percent ? value.value * 100 : value.value }
+function kiwiValue(value: FileValue, units: number) {
+  if (value.type === 'FLOAT') return { floatValue: value.value * units + 0 }
   if (value.type === 'COLOR') return { colorValue: { ...value.value } }
   if (value.type === 'VECTOR') return { vectorValue: { ...value.value } }
   return { boolValue: value.value }
@@ -49,9 +49,9 @@ const DATA_TYPES = { FLOAT: 'FLOAT', COLOR: 'COLOR', VECTOR: 'VECTOR', BOOLEAN: 
 const VALUE_TYPES = { FLOAT: 'FLOAT', COLOR: 'COLOR', VECTOR: 'VECTOR', BOOLEAN: 'BOOL' } as const
 
 /** A plain value as an expression's argument. */
-function valueData(value: FileValue, percent: boolean): VariableDataEntry {
+function valueData(value: FileValue, units: number): VariableDataEntry {
   const type = DATA_TYPES[value.type]
-  return { value: kiwiValue(value, percent), dataType: type, resolvedDataType: type }
+  return { value: kiwiValue(value, units), dataType: type, resolvedDataType: type }
 }
 
 /**
@@ -118,7 +118,7 @@ export function trackRecords(
   context: SceneNodeToKiwiContext,
   trackGuid: GUID,
   track: KeyframeTrack,
-  percent: boolean,
+  units: number,
   localIdCounter: { value: number }
 ): KiwiNodeChange[] {
   const records: KiwiNodeChange[] = [
@@ -143,7 +143,7 @@ export function trackRecords(
       name: 'Keyframe',
       visible: true,
       ...(time !== 0 && { timelinePosition: BigInt(time) }),
-      keyframeValue: { value: kiwiValue(value, percent), valueType: VALUE_TYPES[value.type] },
+      keyframeValue: { value: kiwiValue(value, units), valueType: VALUE_TYPES[value.type] },
       easingData: easingToKiwi(keyframe.easing)
     })
   })
@@ -222,7 +222,7 @@ function wrapField(
 ): boolean {
   const first = fileValue(track.keyframes[0].value)
   if (!first) return false
-  const percent = PERCENT_ADDRESSES.has(address)
+  const units = fileUnitsOf(address)
   if (target.kind === 'node' || target.kind === 'motion') {
     const variableField = VARIABLE_FIELD_BY_ADDRESS.get(address)
     if (!variableField) return false
@@ -231,7 +231,7 @@ function wrapField(
     const entries = map.entries ?? []
     const bound = entries.find((entry) => entry.variableField === variableField)
     const data = animatedData(
-      (bound?.variableData as VariableDataEntry | undefined) ?? valueData(base, percent),
+      (bound?.variableData as VariableDataEntry | undefined) ?? valueData(base, units),
       DATA_TYPES[base.type],
       parameter
     )
@@ -249,7 +249,7 @@ function wrapField(
     const base = fileValue(motionBaseValue(node, target)) ?? first
     const key = PAINT_MOTION_VARIABLE_FIELDS[target.field]
     const bound = paint[key] as VariableDataEntry | undefined
-    paint[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], parameter)
+    paint[key] = animatedData(bound ?? valueData(base, 1), DATA_TYPES[base.type], parameter)
     return true
   }
   const effects = nc.effects ?? []
@@ -260,7 +260,7 @@ function wrapField(
   // A field the scene graph keeps nowhere takes the saved effect's own value as its base.
   const base = fileValue(motionBaseValue(node, target)) ?? recordValue(effect, key) ?? first
   const bound = effect[key] as VariableDataEntry | undefined
-  effect[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], parameter)
+  effect[key] = animatedData(bound ?? valueData(base, 1), DATA_TYPES[base.type], parameter)
   return true
 }
 
@@ -285,10 +285,7 @@ export function serializeKeyframeTracks(
     if (!target || target.kind === 'shape' || track.keyframes.length === 0) continue
     const trackGuid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
     if (!wrapField(node, nc, target, address, track, manualTrack(trackGuid))) continue
-    appendAll(
-      sink,
-      trackRecords(context, trackGuid, track, PERCENT_ADDRESSES.has(address), localIdCounter)
-    )
+    appendAll(sink, trackRecords(context, trackGuid, track, fileUnitsOf(address), localIdCounter))
   }
 }
 

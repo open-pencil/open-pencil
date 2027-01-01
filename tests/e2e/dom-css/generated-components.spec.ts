@@ -1,5 +1,8 @@
 import type { ViteDevServer } from 'vite'
 
+import { createSceneGeometry, motionAtPlayhead } from '@open-pencil/core/geometry'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
+
 import { serveComponent, serveLayerComponent } from '#tests/helpers/dom-css/components/app'
 import {
   disclosureGraph,
@@ -12,7 +15,8 @@ import {
   sliderGraph,
   switchGraph,
   tabsGraph,
-  textFieldGraph
+  textFieldGraph,
+  turningMotionGraph
 } from '#tests/helpers/dom-css/components/graphs'
 
 import { expect, test } from '../fixtures'
@@ -120,6 +124,35 @@ for (const framework of ['vue', 'react'] as const) {
         .toBe(true)
       // React takes SVG attributes in camelCase, so it warns of none.
       expect(warnings.filter((text) => /Invalid DOM property/.test(text))).toEqual([])
+    })
+
+    test('layers that turn in 3D, or turn and stretch, end where the timeline draws them', async ({
+      page
+    }, info) => {
+      const { graph, frameId } = turningMotionGraph()
+      server = await serveLayerComponent(graph, frameId, framework, info.outputPath('turning'))
+      await page.goto(server.resolvedUrls?.local[0] ?? '')
+      const view = motionAtPlayhead(graph, { frameId, time: 0.6, sceneVersion: 0 })
+      const [card] = graph.getChildren(frameId)
+      const corners = createSceneGeometry(graph, null, view).drawnCorners(card)
+      const xs = corners.map(({ x }) => x)
+      const ys = corners.map(({ y }) => y)
+      const edges = {
+        card: [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)],
+        // Stretched over its own turn of 20° and under the timeline's 50°, as Figma draws it.
+        tag: [253.25, 48.8, 346.75, 161.2]
+      }
+      for (const [name, drawn] of Object.entries(edges)) {
+        const strays = () =>
+          page.locator(`[class*="${name}"]`).evaluate((element, edges) => {
+            const root = element.parentElement?.getBoundingClientRect()
+            const { left, top, right, bottom } = element.getBoundingClientRect()
+            const [x, y] = [root?.left ?? 0, root?.top ?? 0]
+            const played = [left - x, top - y, right - x, bottom - y]
+            return edges.reduce((far, edge, at) => Math.max(far, Math.abs(played[at] - edge)), 0)
+          }, drawn)
+        await expect.poll(strays, { message: name }).toBeLessThan(1)
+      }
     })
 
     test("the default story's play function turns the switch on", async ({ page }, info) => {

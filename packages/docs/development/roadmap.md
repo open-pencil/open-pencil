@@ -141,7 +141,7 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 ### Product depth
 
 - Advanced prototyping: flows between screens with triggers, state, and logic, toward a prototype that is the working app, with AI/JSX-authorable interaction definitions, on top of the component behaviours, overlays, and transitions preview already runs.
-- Motion: 3D animation, your own reusable animation presets, and timelines that play from prototype interactions and drive shader inputs. Keyframes, timelines, Figma's presets, easing, playback, and export shipped in v0.18.0 ([Motion](/user-guide/motion)).
+- Motion: your own reusable animation presets, and timelines that play from prototype interactions and drive shader inputs. Keyframes, timelines, Figma's presets, easing, playback, and export shipped in v0.18.0 ([Motion](/user-guide/motion)).
 - Interactive shader layers: animated, pointer-reactive generative backgrounds as layers, with deterministic raster export.
 - Tables and data grids: structured rows, columns, headers, resizing, merged cells, and normal scene nodes inside cells.
 - Platform polish: Windows code signing and PWA support.

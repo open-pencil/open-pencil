@@ -246,7 +246,11 @@ function hitTestSpace(
   walk: HitWalk
 ): SceneNode | null {
   const passes = (each: SceneNode) => each.internalOnly || (each.locked && !walk.locked)
-  for (const { node, holders } of spaceLayersAt(graph, root, { x: px, y: py })) {
+  const drawn = walk.drawn?.nodes ?? graph
+  const stored = (each: SceneNode) => graph.getNode(each.id) ?? each
+  for (const layer of spaceLayersAt(drawn, drawn.getNode(root.id) ?? root, { x: px, y: py })) {
+    const node = stored(layer.node)
+    const holders = layer.holders.map(stored)
     if (holders.some(passes) || (node !== root && passes(node))) continue
     let hit: SceneNode | null
     if (sharesSpace(node)) {

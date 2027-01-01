@@ -2,6 +2,13 @@
 import { computed } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import {
+  keyableAddress,
+  layerTracks,
+  TURN_MOTION_FIELDS,
+  type KeyableField
+} from '@open-pencil/scene-graph/motion'
+import { NO_PERSPECTIVE } from '@open-pencil/scene-graph/transform3d'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
@@ -12,7 +19,7 @@ import { motionPanelStyles } from './ui'
 
 /**
  * A layer's fields at the playhead, as Figma's Motion panel shows them: where it is, how it turns
- * and scales, its size, and its look. Changing one keys it at the playhead.
+ * and scales, its size, and its look, with its turn in space once it has one. Changing one keys it at the playhead.
  */
 const { node } = defineProps<{ node: SceneNode }>()
 const { messages } = useMotionLabels()
@@ -25,7 +32,57 @@ interface Row {
   fields: MotionPanelFieldSpec[]
 }
 
-const sections = computed<{ key: string; label: string; rows: Row[] }[]>(() => {
+interface Section {
+  key: string
+  label: string
+  rows: Row[]
+}
+
+const space = useMessages('panels/depth')
+
+/**
+ * The layer's turn in space and the perspective of a frame, each once it has one or keys one, as
+ * Figma keeps them with a layer's effects. A turn kept as functions has no angles to key.
+ */
+const spaceSections = computed<Section[]>(() => {
+  const text = space.value
+  const tracks = new Set(layerTracks(node).map(([address]) => address))
+  const keys = (field: KeyableField) => tracks.has(keyableAddress(field))
+  const row = (field: KeyableField, label: string, suffix?: string, min?: number): Row => ({
+    key: field,
+    label,
+    fields: [{ field, label, suffix, min }]
+  })
+  const turns = node.transform3d?.type === 'FIXED_ORDER' || TURN_MOTION_FIELDS.some(keys)
+  const seen = (node.scene3d?.perspective ?? NO_PERSPECTIVE) >= 0 || keys('perspective')
+  return [
+    ...(turns
+      ? [
+          {
+            key: 'transform-3d',
+            label: text.transform,
+            rows: [
+              row('rotationX', text.rotationX, '°'),
+              row('rotationY', text.rotationY, '°'),
+              row('rotationZ', text.rotationZ, '°'),
+              row('translationZ', text.depth)
+            ]
+          }
+        ]
+      : []),
+    ...(seen
+      ? [
+          {
+            key: 'perspective',
+            label: text.perspective,
+            rows: [row('perspective', text.perspective, undefined, 0)]
+          }
+        ]
+      : [])
+  ]
+})
+
+const sections = computed<Section[]>(() => {
   const text = messages.value
   return [
     {
@@ -85,7 +142,8 @@ const sections = computed<{ key: string; label: string; rows: Row[] }[]>(() => {
           fields: [{ field: 'cornerRadius', label: text.cornerRadius, min: 0 }]
         }
       ]
-    }
+    },
+    ...spaceSections.value
   ]
 })
 </script>

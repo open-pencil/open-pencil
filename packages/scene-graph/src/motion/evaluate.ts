@@ -5,10 +5,11 @@ import type { Easing, SceneNode } from '../types'
 import { isEasing } from '../variables/easing'
 import { liveVariable } from '../variables/motion'
 import { effectFieldValue } from './effects'
-import { motionFieldRest, motionTarget, type MotionTarget } from './fields'
+import { motionTarget, type MotionTarget } from './fields'
 import { layerTracks, staggerEnd } from './presets'
 import { segmentProgress } from './segment'
 import { mixShapes } from './shape'
+import { motionFieldBase } from './space'
 import { hasMotion } from './timeline'
 import type { Keyframe, KeyframeTrack, KeyframeValue } from './types'
 
@@ -116,7 +117,7 @@ function effectBase(node: SceneNode, target: Extract<MotionTarget, { kind: 'effe
 
 /**
  * The value a track's field has when nothing animates it: the layer's own, or a motion field's
- * rest. Null for a field the layer does not have, such as a paint past its last.
+ * rest (`motionFieldBase`). Null for a field the layer does not have, such as a paint past its last.
  */
 export function motionBaseValue(node: SceneNode, target: MotionTarget): KeyframeValue | null {
   if (target.kind === 'shape')
@@ -126,7 +127,7 @@ export function motionBaseValue(node: SceneNode, target: MotionTarget): Keyframe
     const value = field === 'counterAxisSpacing' ? counterAxisSpacingOf(node) : node[field]
     return { type: 'FLOAT', value }
   }
-  if (target.kind === 'motion') return motionFieldRest(target.field)
+  if (target.kind === 'motion') return motionFieldBase(node, target.field)
   if (target.kind === 'paint') return paintBase(node, target)
   return effectBase(node, target)
 }

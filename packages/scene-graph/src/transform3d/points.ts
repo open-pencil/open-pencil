@@ -9,7 +9,11 @@ import { drawnPlace, isDrawnTilted, pointOnDrawnLayer, type DrawnPlace } from '.
  * Where a canvas point falls on a layer as it rests, for a point on the layer where it is drawn:
  * the same spot of it, so a layer drawn moved, turned, or resized is hit where it is drawn.
  */
-export type DrawnPoint = (node: SceneNode, point: Vector) => Vector
+export interface DrawnPoint {
+  (node: SceneNode, point: Vector): Vector
+  /** The layers as they are drawn, where that is not as the graph has them, for their depth. */
+  nodes?: Pick<SceneGraph, 'getNode'>
+}
 
 /** Where no layer is: what a point falls on for a layer that does not show. */
 const NOWHERE: Vector = { x: Number.NaN, y: Number.NaN }

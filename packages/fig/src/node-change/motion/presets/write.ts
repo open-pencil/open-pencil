@@ -436,13 +436,7 @@ export function serializeMotionPresets(
       }
       const trackGuid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
       if (address !== null && !bindPresetTrack(node, nc, address, local, guid, trackGuid)) return
-      const [trackRecord, ...keyframes] = trackRecords(
-        context,
-        trackGuid,
-        local,
-        false,
-        localIdCounter
-      )
+      const [trackRecord, ...keyframes] = trackRecords(context, trackGuid, local, 1, localIdCounter)
       sink.push({
         ...trackRecord,
         parentIndex: { guid, position: context.fractionalPosition(position) }

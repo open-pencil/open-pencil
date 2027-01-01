@@ -7,7 +7,7 @@ import { isTilted, layerTilt, type LayerTilt } from '@open-pencil/scene-graph/tr
 
 import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
 
-import { layerMotionMatrix, turnsOrScales } from './layer-motion'
+import { drawnLayers, layerMotionMatrix, turnsOrScales } from './layer-motion'
 import type { RenderOverlays } from './renderer/skia'
 
 /**
@@ -77,7 +77,7 @@ export function drawnTilt(
 ): LayerTilt | null {
   if (!isTilted(node)) return null
   const projected = projectedNode(node, overlays.rotationPreview)
-  return layerTilt(graph, projected, drawnLocalMatrix(projected, overlays))
+  return layerTilt(drawnLayers(graph, overlays), projected, drawnLocalMatrix(projected, overlays))
 }
 
 /** A layer's matrix in its parent's axes, as a presentation or a playing timeline draws it. */

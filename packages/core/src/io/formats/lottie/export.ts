@@ -16,6 +16,7 @@ import {
   hasMotion,
   keyframeEasing,
   layerMotionAt,
+  isTurnMotionField,
   layerTracks,
   motionTarget,
   motionTimeline,
@@ -23,6 +24,7 @@ import {
 } from '@open-pencil/scene-graph/motion'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { isTilted } from '@open-pencil/scene-graph/transform3d'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { followDrawnPath } from '#core/canvas/layer-motion'
@@ -174,6 +176,12 @@ function warnUnsupported(ctx: ExportContext, node: SceneNode): void {
     ctx.warn(node, 'blend mode', `The ${node.blendMode} blend mode is drawn as normal.`)
   if (node.motionPresets.some((preset) => preset.kind === 'text_stagger'))
     ctx.warn(node, 'text stagger', 'Text staggers are not exported to Lottie yet.')
+  const turns = layerTracks(node).some(([address]) => {
+    const target = motionTarget(address)
+    return target?.kind === 'motion' && isTurnMotionField(target.field)
+  })
+  if (turns || isTilted(node))
+    ctx.warn(node, '3D transform', 'A 3D transform is not exported to Lottie; the layer lies flat.')
 }
 
 /** The easings of the keyframes a stretch ends at, which may draw the motion through it. */
