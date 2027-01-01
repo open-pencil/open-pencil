@@ -81,6 +81,7 @@ function appendInternalResources(context: InternalResourceContext): void {
     context.nodeIdToGuid,
     context.assignedGuidValues
   )
+  const recordOptions = figExportRecordOptions(context)
   for (let index = 0; index < sharedStyleNodes.length; index++) {
     appendAll(
       nodeChanges,
@@ -91,19 +92,7 @@ function appendInternalResources(context: InternalResourceContext): void {
         context.localIdCounter,
         graph,
         context.blobs,
-        {
-          nodeIdToGuid: context.nodeIdToGuid,
-          fontDigestMap: context.fontDigestMap,
-          varIdToGuid: context.varIdToGuid,
-          assignedGuidValues: context.assignedGuidValues,
-          componentPropertyDefinitionsById: context.componentPropertyDefinitionsById,
-          modeIdToGuid: context.modeIdToGuid,
-          propertyIdToGuid: context.propertyIdToGuid,
-          propertyCopyGuids: context.propertyCopyGuids,
-          gridTrackIds: context.gridTrackIds,
-          pluginDataOverrides: context.pluginDataOverrides,
-          runtime: context.runtime
-        }
+        recordOptions
       )
     )
   }
