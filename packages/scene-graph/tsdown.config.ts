@@ -33,7 +33,7 @@ export default defineConfig(
       gradient: './src/gradient.ts',
       'group-bounds': './src/group-bounds.ts',
       guides: './src/guides.ts',
-      'hit-test': './src/hit-test.ts',
+      'hit-test': './src/hit-test/index.ts',
       'icons/index': './src/icons/index.ts',
       images: './src/images.ts',
       'instances/index': './src/instances/index.ts',

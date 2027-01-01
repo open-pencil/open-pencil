@@ -2,6 +2,7 @@
   "add": "Добавить 3D-эффект",
   "transform": "3D-трансформация",
   "perspective": "Перспектива",
+  "preserve": "Сохранять 3D",
   "rotationX": "Поворот по X",
   "rotationY": "Поворот по Y",
   "rotationZ": "Поворот по Z",

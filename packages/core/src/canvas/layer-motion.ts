@@ -14,7 +14,7 @@ export function heldBackByMotion(node: SceneNode, overlays: RenderOverlays): boo
 }
 
 /** A layer as a playing timeline draws it at the moment: with the fields its keyframes change. */
-function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNode {
+export function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNode {
   const animated = overlays.motion?.get(node.id)
   return animated ? { ...node, ...animated.fields } : node
 }

@@ -51,9 +51,12 @@ export function useDepthControls() {
   const preview = useNodePreview(editor)
 
   const turned = computed(() => nodes.value.flatMap(({ transform3d }) => transform3d ?? []))
-  const seen = computed(() =>
-    nodes.value.flatMap(({ scene3d }) => (scene3d && scene3d.perspective >= 0 ? scene3d : []))
+  const scenes = computed(() =>
+    nodes.value.flatMap(({ scene3d }) =>
+      scene3d && (scene3d.perspective >= 0 || scene3d.preserve3d) ? scene3d : []
+    )
   )
+  const seen = computed(() => scenes.value.filter(({ perspective }) => perspective >= 0))
   const every = (takes: (node: SceneNode) => boolean) =>
     nodes.value.length > 0 && nodes.value.every(takes)
   const canTurn = computed(() => every(takesTransform3d))
@@ -121,8 +124,10 @@ export function useDepthControls() {
   return {
     canTurn,
     canHoldPerspective,
-    /** Whether any selected layer has a transform, or a perspective for its layers. */
+    /** Whether any selected layer has a transform. */
     hasTransform: computed(() => turned.value.length > 0),
+    /** Whether any gives its layers a perspective or a space to share. */
+    hasScene: computed(() => scenes.value.length > 0),
     hasPerspective: computed(() => seen.value.length > 0),
     /** Whether a transform is in an order the fields cannot show, as imported CSS can be. */
     isFreeform: computed(() => turned.value.some(({ type }) => type === 'FREEFORM')),
@@ -137,7 +142,9 @@ export function useDepthControls() {
       () => shared(seen.value.map(({ perspective }) => perspective)) ?? NEW_PERSPECTIVE
     ),
     transformVisible: computed(() => turned.value.some(({ visible }) => visible)),
-    perspectiveVisible: computed(() => seen.value.some(({ visible }) => visible)),
+    perspectiveVisible: computed(() => scenes.value.some(({ visible }) => visible)),
+    /** Whether the layers in every one cover one another by depth. */
+    preserve3d: computed(() => scenes.value.every(({ preserve3d }) => preserve3d)),
     backfaceVisible: computed(() => turned.value.every(({ backfaceVisible }) => backfaceVisible)),
 
     addTransform: () => apply(({ transform3d }) => ({ transform3d: transform3d ?? NEW_TRANSFORM })),
@@ -155,7 +162,9 @@ export function useDepthControls() {
     previewOrigin,
 
     addPerspective: () => apply(withScene({ perspective: NEW_PERSPECTIVE, visible: true })),
-    removePerspective: () => apply(withScene({ perspective: NO_PERSPECTIVE, visible: true })),
+    removePerspective: () =>
+      apply(withScene({ perspective: NO_PERSPECTIVE, preserve3d: false, visible: true })),
+    setPreserve3d: (preserve3d: boolean) => apply(withScene({ preserve3d })),
     setPerspectiveVisible: (visible: boolean) => apply(withScene({ visible })),
     previewPerspective: (perspective: number) => preview3d(withScene({ perspective })),
 

@@ -2,6 +2,7 @@
   "add": "3D効果を追加",
   "transform": "3D変形",
   "perspective": "遠近感",
+  "preserve": "3Dを維持",
   "rotationX": "X軸の回転",
   "rotationY": "Y軸の回転",
   "rotationZ": "Z軸の回転",

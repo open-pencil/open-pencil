@@ -222,6 +222,7 @@ ja:panels/behaviours.behaviourAddVariants
 ja:panels/depth.add
 ja:panels/depth.originX
 ja:panels/depth.originY
+ja:panels/depth.preserve
 ja:panels/depth.rotationX
 ja:panels/depth.rotationY
 ja:panels/depth.rotationZ
@@ -487,6 +488,7 @@ zh-cn:panels/behaviours.behaviourAddVariants
 zh-cn:panels/depth.add
 zh-cn:panels/depth.originX
 zh-cn:panels/depth.originY
+zh-cn:panels/depth.preserve
 zh-cn:panels/depth.rotationX
 zh-cn:panels/depth.rotationY
 zh-cn:panels/depth.rotationZ

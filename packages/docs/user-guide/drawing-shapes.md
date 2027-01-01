@@ -87,6 +87,8 @@ Click the turning cube next to **Effects**, then choose **3D transform**. Its se
 
 For nearer edges to look larger, select the frame that holds the layer and add **Perspective** the same way. Smaller numbers look more dramatic.
 
+Turn on **Preserve 3D** there to let the frame's layers share one space, as the sides of a cube do: nearer layers cover farther ones, and layers that cross cut through each other. As in Figma and CSS, the frame then clips nothing and shows no opacity, blend mode, or effects of its own.
+
 A tilted layer keeps its place in the layout. Resize it with the fields in the Design panel: its handles are hidden while it is tilted.
 
 ## Draw a Frame

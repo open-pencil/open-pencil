@@ -1,8 +1,9 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import type { DrawnPoint } from '@open-pencil/scene-graph/hit-test'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { isTilted, type DrawnPoint } from '@open-pencil/scene-graph/transform3d'
+import { isTilted } from '@open-pencil/scene-graph/transform3d'
 
 import type { MotionView } from '#core/geometry/motion'
 import { createSceneGeometry } from '#core/geometry/scene'

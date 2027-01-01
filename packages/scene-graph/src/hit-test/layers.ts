@@ -1,17 +1,18 @@
-import { hitsConnectorLine } from './connectors/hit'
-import { getWorldMatrix, isTransformed } from './coordinate'
-import { showsDrawnLayers } from './generated'
-import type { SceneGraph } from './graph'
-import { paintOrder } from './layout/stacking'
-import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
-import Matrix from './matrix'
-import { clipsChildren } from './node-defaults'
-import { hitsShape, strokeReach } from './outline/hit'
-import { paintShows } from './paints/shows'
-import type { Vector } from './primitives'
-import { pathTo } from './transform3d/drawn'
-import { tiltedPoints, type DrawnPoint } from './transform3d/points'
-import type { SceneNode, NodeType } from './types'
+import { hitsConnectorLine } from '../connectors/hit'
+import { getWorldMatrix, isTransformed } from '../coordinate'
+import { showsDrawnLayers } from '../generated'
+import type { SceneGraph } from '../graph'
+import { paintOrder } from '../layout/stacking'
+import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from '../masks'
+import Matrix from '../matrix'
+import { clipsChildren } from '../node-defaults'
+import { hitsShape, strokeReach } from '../outline/hit'
+import { paintShows } from '../paints/shows'
+import type { Vector } from '../primitives'
+import { hasOwnPlane, joinsSpace, pathTo, sharesSpace } from '../transform3d/drawn'
+import { spaceLayersAt } from '../transform3d/planes'
+import { tiltedPoints, type DrawnPoint } from '../transform3d/points'
+import type { SceneNode, NodeType } from '../types'
 
 const CONTAINER_TYPES = new Set<NodeType>([
   'CANVAS',
@@ -28,7 +29,7 @@ const CONTAINER_TYPES = new Set<NodeType>([
   'SPEC'
 ])
 /** What holds a deck's slides: never selected from the canvas, and no target of a drop. */
-const SLIDE_HOLDER_TYPES = new Set<NodeType>(['SLIDE_ROW', 'SLIDE_GRID'])
+export const SLIDE_HOLDER_TYPES = new Set<NodeType>(['SLIDE_ROW', 'SLIDE_GRID'])
 const OPAQUE_CONTAINER_TYPES = new Set<NodeType>(['COMPONENT', 'INSTANCE'])
 
 /** Whether a container's own paints show, so its empty area is drawn (`paintShows`). */
@@ -66,7 +67,7 @@ function hasTransformedAncestor(
 }
 
 /** Whether the point lies in the node's box, grown by `pad` canvas units on every side. */
-function containsPoint(
+export function containsPoint(
   px: number,
   py: number,
   node: SceneNode,
@@ -124,7 +125,12 @@ function walkOf(
 }
 
 /** The point a walk tests `node` at: where the click falls on it as it rests. */
-function on(walk: Pick<HitWalk, 'drawn'>, node: SceneNode, px: number, py: number): Vector {
+export function pointOn(
+  walk: Pick<HitWalk, 'drawn'>,
+  node: SceneNode,
+  px: number,
+  py: number
+): Vector {
   return walk.drawn ? walk.drawn(node, { x: px, y: py }) : { x: px, y: py }
 }
 
@@ -154,7 +160,7 @@ function hitTestTransparentContainer(
   if (child.type === 'GROUP') {
     // A group fits its layers, so a padded click on one at its edge falls just outside it. Its
     // resting box says nothing of where a timeline draws its layers, so those are asked each.
-    const at = on(walk, child, px, py)
+    const at = pointOn(walk, child, px, py)
     if (!walk.drawn && !containsPoint(at.x, at.y, child, graph, walk.transformCache, walk.pad))
       return null
     // A group has no area of its own, as in Figma: between its layers the click falls through to
@@ -166,13 +172,20 @@ function hitTestTransparentContainer(
   const childHit = hitTestChildren(graph, px, py, child.id, walk)
   if (childHit) return standIn(child, childHit, true)
 
-  const at = on(walk, child, px, py)
-  if (
-    containsPoint(at.x, at.y, child, graph, walk.transformCache) &&
-    takesEmptyArea(graph, child, walk)
-  )
-    return child
-  return null
+  return hitsOwnArea(graph, px, py, child, walk)
+}
+
+/** A container whose own area, between its layers, takes the point. */
+function hitsOwnArea(
+  graph: SceneGraph,
+  px: number,
+  py: number,
+  node: SceneNode,
+  walk: HitWalk
+): SceneNode | null {
+  const at = pointOn(walk, node, px, py)
+  const inside = containsPoint(at.x, at.y, node, graph, walk.transformCache)
+  return inside && takesEmptyArea(graph, node, walk) ? node : null
 }
 
 /**
@@ -211,7 +224,7 @@ function insideMasks(
   return childIds.slice(run.start, run.maskedStart).some((id) => {
     const mask = graph.nodes.get(id)
     if (!mask) return false
-    const at = on(walk, mask, px, py)
+    const at = pointOn(walk, mask, px, py)
     if (!CONTAINER_TYPES.has(mask.type)) {
       return hitsLeaf(graph, at.x, at.y, asMaskShape(mask), walk.transformCache, 0)
     }
@@ -219,6 +232,33 @@ function insideMasks(
     const drawn: HitWalk = { ...walk, deep: true, pad: 0, locked: true }
     return hitTestChildren(graph, px, py, mask.id, drawn) !== null
   })
+}
+
+/**
+ * The nearest layer under the point among those that share a container's 3D space, where paint
+ * order says only which of two in one plane is on top.
+ */
+function hitTestSpace(
+  graph: SceneGraph,
+  px: number,
+  py: number,
+  root: SceneNode,
+  walk: HitWalk
+): SceneNode | null {
+  const passes = (each: SceneNode) => each.internalOnly || (each.locked && !walk.locked)
+  for (const { node, holders } of spaceLayersAt(graph, root, { x: px, y: py })) {
+    if (holders.some(passes) || (node !== root && passes(node))) continue
+    let hit: SceneNode | null
+    if (sharesSpace(node)) {
+      hit = hitTestPlane(graph, px, py, node, walk) ?? hitsOwnArea(graph, px, py, node, walk)
+      // The container reports its own area itself, which hides what is behind it.
+      if (hit === root) return null
+    } else {
+      hit = hitTestChild(graph, px, py, node, walk)
+    }
+    if (hit) return holders.find((holder) => holder.locked || !walk.deep) ?? hit
+  }
+  return null
 }
 
 /** The topmost layer under the point among a container's children. */
@@ -231,14 +271,24 @@ function hitTestChildren(
 ): SceneNode | null {
   const parent = graph.nodes.get(parentId)
   if (!parent) return null
-  const { transformCache, pad } = walk
-
+  if (sharesSpace(parent)) return hitTestSpace(graph, px, py, parent, walk)
   if (clipsChildren(parent)) {
-    const at = on(walk, parent, px, py)
-    if (!containsPoint(at.x, at.y, parent, graph, transformCache)) return null
+    const at = pointOn(walk, parent, px, py)
+    if (!containsPoint(at.x, at.y, parent, graph, walk.transformCache)) return null
   }
+  return hitTestPlane(graph, px, py, parent, walk)
+}
 
+/** The topmost layer under the point among a container's children drawn in its own plane. */
+function hitTestPlane(
+  graph: SceneGraph,
+  px: number,
+  py: number,
+  parent: SceneNode,
+  walk: HitWalk
+): SceneNode | null {
   const order = paintOrder(parent)
+  const shared = sharesSpace(parent)
   const runAt = maskRunCursor(graph, order)
   // Each run's masks are tested once per query, however many siblings they mask.
   const covered = new Map<MaskRun, boolean>()
@@ -259,28 +309,37 @@ function hitTestChildren(
     if (!child || child.internalOnly || !child.visible || (child.locked && !walk.locked)) continue
     // Where its masks cut a layer away, a click falls through to what lies under it (Figma, live).
     if (!inside(run)) continue
-    const at = on(walk, child, px, py)
-    if (CONTAINER_TYPES.has(child.type)) {
-      if (OPAQUE_CONTAINER_TYPES.has(child.type) && !walk.deep) {
-        // A plain click takes an instance or component anywhere in its box, with a fill or
-        // without, as in Figma.
-        if (containsPoint(at.x, at.y, child, graph, transformCache)) return child
-        continue
-      }
-      const hit = hitTestTransparentContainer(graph, px, py, child, walk)
-      if (hit) return hit
-      continue
-    }
-
-    if (child.type === 'CONNECTOR') {
-      if (hitsConnectorLine(graph, child, at.x, at.y, pad)) return child
-      continue
-    }
-    if (hitsLeaf(graph, at.x, at.y, child, transformCache, pad)) return child
-    if (hitsRender(graph, px, py, child, walk)) return child
+    if (shared && joinsSpace(graph, child) && hasOwnPlane(graph, child)) continue
+    const hit = hitTestChild(graph, px, py, child, walk)
+    if (hit) return hit
   }
 
   return null
+}
+
+/** What the point hits of one layer: the layer, or one inside it. */
+function hitTestChild(
+  graph: SceneGraph,
+  px: number,
+  py: number,
+  child: SceneNode,
+  walk: HitWalk
+): SceneNode | null {
+  const { transformCache, pad } = walk
+  const at = pointOn(walk, child, px, py)
+  if (CONTAINER_TYPES.has(child.type)) {
+    // A plain click takes an instance or component anywhere in its box, with a fill or without,
+    // as in Figma.
+    if (!OPAQUE_CONTAINER_TYPES.has(child.type) || walk.deep)
+      return hitTestTransparentContainer(graph, px, py, child, walk)
+    return containsPoint(at.x, at.y, child, graph, transformCache) ? child : null
+  }
+  if (child.type === 'CONNECTOR')
+    return hitsConnectorLine(graph, child, at.x, at.y, pad) ? child : null
+  const hits =
+    hitsLeaf(graph, at.x, at.y, child, transformCache, pad) ||
+    hitsRender(graph, px, py, child, walk)
+  return hits ? child : null
 }
 
 /**
@@ -371,7 +430,7 @@ function frameChildAt(
     if (child.locked && !locked) continue
     // A board, such as a top-level frame in a section, keeps its empty area as background.
     if (opensByItself(graph, child, framesOpen) && !ownsItsEmptyArea(graph, child)) continue
-    const at = on({ drawn }, child, px, py)
+    const at = pointOn({ drawn }, child, px, py)
     if (containsPoint(at.x, at.y, child, graph, transformCache)) return child
   }
   return null
@@ -507,91 +566,6 @@ export function hitTestOpenContainer(
 export function isPointInNode(graph: SceneGraph, nodeId: string, px: number, py: number): boolean {
   const node = graph.nodes.get(nodeId)
   if (!node) return false
-  const at = on({ drawn: tiltedPoints(graph) }, node, px, py)
+  const at = pointOn({ drawn: tiltedPoints(graph) }, node, px, py)
   return containsPoint(at.x, at.y, node, graph, new Map())
-}
-
-/** Which layers take a drop, and which are only looked through, as in Figma. */
-interface DropRules {
-  takes: (node: SceneNode) => boolean
-  passThrough: ReadonlySet<NodeType>
-}
-
-const LAYER_TARGETS = new Set<NodeType>(['FRAME', 'SECTION', 'COMPONENT', 'INSTANCE', 'SLIDE'])
-const COMPONENT_TARGETS = new Set<NodeType>(['FRAME', 'SECTION', 'INSTANCE', 'SLIDE'])
-
-function dropRules(options: DropTargetOptions): DropRules {
-  const { componentSetIds } = options
-  if (!componentSetIds) {
-    return {
-      takes: (node) => LAYER_TARGETS.has(node.type),
-      passThrough: new Set([...SLIDE_HOLDER_TYPES, 'GROUP', 'COMPONENT_SET'])
-    }
-  }
-  // Components never go into other components, and a set only takes back its own variants.
-  return {
-    takes: (node) =>
-      COMPONENT_TARGETS.has(node.type) ||
-      (node.type === 'COMPONENT_SET' && componentSetIds.has(node.id)),
-    passThrough: new Set([...SLIDE_HOLDER_TYPES, 'GROUP'])
-  }
-}
-
-function dropTargetIn(
-  graph: SceneGraph,
-  parent: SceneNode,
-  excludeIds: ReadonlySet<string>,
-  rules: DropRules,
-  holds: (node: SceneNode) => boolean
-): SceneNode | null {
-  // A clipped-away part of a child is not under the cursor.
-  if (clipsChildren(parent) && !holds(parent)) return null
-
-  const order = paintOrder(parent)
-  for (let i = order.length - 1; i >= 0; i--) {
-    const childId = order[i]
-    if (excludeIds.has(childId)) continue
-    const child = graph.nodes.get(childId)
-    if (!child || child.internalOnly || !child.visible || child.locked) continue
-    const target = rules.takes(child)
-    if (!target && !rules.passThrough.has(child.type)) continue
-
-    const deeper = dropTargetIn(graph, child, excludeIds, rules, holds)
-    if (deeper) return deeper
-    if (target && holds(child)) return child
-  }
-
-  return null
-}
-
-export interface DropTargetOptions {
-  /**
-   * Set when the dropped layers are all main components: the component sets they come from.
-   * Components then go only into frames, sections, instances, and those sets.
-   */
-  componentSetIds?: ReadonlySet<string>
-}
-
-/**
- * The topmost unlocked frame, section, component, or instance under the point, in its rotated
- * shape and inside its clipping ancestors. Groups and component sets are looked through but never
- * returned, except that a set takes dropped components; locked layers and their contents are
- * skipped.
- */
-export function hitTestDropTarget(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  excludeIds: ReadonlySet<string>,
-  scopeId?: string,
-  options: DropTargetOptions = {}
-): SceneNode | null {
-  const scope = graph.nodes.get(scopeId ?? graph.rootId)
-  if (!scope) return null
-  const transformCache = new Map<string, boolean>()
-  const drawn = tiltedPoints(graph)
-  return dropTargetIn(graph, scope, excludeIds, dropRules(options), (node) => {
-    const at = on({ drawn }, node, px, py)
-    return containsPoint(at.x, at.y, node, graph, transformCache)
-  })
 }

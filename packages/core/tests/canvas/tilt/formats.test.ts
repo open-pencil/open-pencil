@@ -87,6 +87,18 @@ test('an SVG holds a layer in perspective as a picture, where the page draws it'
   expect(pixels.at(pixels.width / 2, pixels.height / 2)).toEqual([255, 0, 0, 128])
 })
 
+test('an SVG holds layers that cover one another by depth as one picture', async () => {
+  const { graph, frame, svg } = card(-1)
+  const space = { ...expectDefined(frame.scene3d, 'scene'), preserve3d: true }
+  graph.updateNode(frame.id, { scene3d: space, fills: [solid(0, 0, 1)], opacity: 0.5 })
+  const image = expectDefined(/<image[^>]*>/.exec(await svg(frame.id))?.[0], 'image')
+  const href = expectDefined(/href="([^"]*)"/.exec(image)?.[1], 'href')
+  const pixels = decodePNG(ck, expectDefined(parseDataURL(href), 'data URL').bytes)
+  // The card's right half is behind the frame, and the space leaves the frame's opacity out.
+  expect(pixels.at(190, 100)).toEqual([255, 0, 0, 255])
+  expect(pixels.at(210, 100)).toEqual([0, 0, 255, 255])
+})
+
 test('without a renderer, an SVG draws perspective as nearly as a transform can', () => {
   const { graph, pageId, frame } = card(400)
   const svg = expectDefined(renderNodesToSVG(graph, pageId, [frame.id]), 'SVG')

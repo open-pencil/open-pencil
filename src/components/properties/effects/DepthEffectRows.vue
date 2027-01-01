@@ -119,7 +119,7 @@ function commitOrigin(axis: 'x' | 'y', value: number, unit?: string) {
     </label>
   </DepthEffectRow>
   <DepthEffectRow
-    v-if="depth.hasPerspective.value"
+    v-if="depth.hasScene.value"
     data-property="perspective-3d"
     :label="messages.perspective"
     :visible="depth.perspectiveVisible.value"
@@ -129,7 +129,7 @@ function commitOrigin(axis: 'x' | 'y', value: number, unit?: string) {
     @remove="depth.removePerspective"
   >
     <template #icon><icon-lucide-scan-eye class="size-3 text-muted" /></template>
-    <PanelGrid :columns="2">
+    <PanelGrid v-if="depth.hasPerspective.value" :columns="2">
       <NumberField
         :inherit-binding="false"
         :aria-label="messages.perspective"
@@ -143,5 +143,14 @@ function commitOrigin(axis: 'x' | 'y', value: number, unit?: string) {
         <template #icon><icon-lucide-scan-eye class="size-3" /></template>
       </NumberField>
     </PanelGrid>
+    <label class="flex cursor-pointer items-center gap-2 text-xs text-surface">
+      <AppCheckbox
+        :model-value="depth.preserve3d.value"
+        :ariaLabel="messages.preserve"
+        data-property="preserve-3d"
+        @update:model-value="depth.setPreserve3d($event === true)"
+      />
+      {{ messages.preserve }}
+    </label>
   </DepthEffectRow>
 </template>

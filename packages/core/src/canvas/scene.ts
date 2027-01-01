@@ -6,6 +6,7 @@ import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
+import { inItsSpace, sharesSpace } from '@open-pencil/scene-graph/transform3d'
 
 import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
 import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-bounds'
@@ -41,6 +42,7 @@ import {
 } from './renderer/visual-bounds'
 import { drawShaderEffectFrame } from './shader-effect'
 import { isolatesInnerShadows, renderLayerShadows } from './shadows/render'
+import { renderSpace } from './space'
 import {
   isPathTextWithStrokeGeometry,
   paintNodeStrokes,
@@ -80,9 +82,13 @@ function isCulled(
   absX: number,
   absY: number,
   frame: Mat3 | null,
-  preview?: RenderOverlays['rotationPreview']
+  overlays: RenderOverlays
 ): boolean {
   if (hasOverflowPathTextPaint(node)) return false
+  // A layer a timeline turns or scales may reach past its box, and one holding a layer a timeline
+  // moves may reach past its stored subtree, so neither is culled by them.
+  if (turnsOrScales(node, overlays) || holdsMovingLayer(graph, node, overlays)) return false
+  const preview = overlays.rotationPreview
   const own = r.renderedBounds.ownAxes(graph, node, preview)
   const bounds =
     frame || isTransformed(projectedNode(node, preview))
@@ -189,10 +195,11 @@ function renderChildIds(
   absY: number,
   frame: Mat3 | null
 ): void {
+  const { planes } = overlays
   renderMaskedChildIds(
     r,
     canvas,
-    childIds,
+    planes ? childIds.filter((id) => !planes.has(id)) : childIds,
     (childId) => {
       const child = graph.getNode(childId)
       return child && isVisibleMask(child) ? child.maskType : null
@@ -374,28 +381,29 @@ export function renderNode(
 ): void {
   const found = graph.getNode(nodeId)
   if (!found || !drawsNode(graph, found, overlays)) return
+  const parentWorld = () => parentFrame ?? Matrix.translated(parentAbsX, parentAbsY)
+  if (drawExportPicture(r, canvas, found, parentWorld)) return
+  const plane = overlays.planes?.get(nodeId)
+  if (sharesSpace(found) && !plane) {
+    renderSpace(r, canvas, graph, found, overlays, (id, planeOverlays) =>
+      r.renderNode(canvas, graph, id, planeOverlays, parentAbsX, parentAbsY, parentFrame)
+    )
+    return
+  }
   const node = drawnNode(
     r,
-    stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found,
+    inItsSpace(stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found),
     overlays
   )
-  const tilt = drawnTilt(graph, node, overlays)
+  const tilt = plane ?? drawnTilt(graph, node, overlays)
   if (tilt && !tilt.shows) return
-  const parentWorld = () => parentFrame ?? Matrix.translated(parentAbsX, parentAbsY)
-  if (drawExportPicture(r, canvas, node, parentWorld)) return
   const frame = tiltedFrame(tilt, parentFrame, parentAbsX, parentAbsY)
   r.drawCounts.nodes++
   const moved = layerMotionOffset(node, overlays) // culled and placed where a presentation draws it
   const absX = parentAbsX + node.x + moved.x
   const absY = parentAbsY + node.y + moved.y
 
-  // A layer a timeline turns or scales may reach past its box, and one holding a layer a timeline
-  // moves may reach past its stored subtree, so neither is culled by them.
-  if (
-    !turnsOrScales(node, overlays) &&
-    !holdsMovingLayer(graph, node, overlays) &&
-    isCulled(r, graph, node, absX, absY, movedFrame(frame, moved), overlays.rotationPreview)
-  ) {
+  if (isCulled(r, graph, node, absX, absY, movedFrame(frame, moved), overlays)) {
     r.drawCounts.culled++
     return
   }

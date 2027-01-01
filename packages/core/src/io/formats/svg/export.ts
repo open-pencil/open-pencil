@@ -39,7 +39,7 @@ import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
-import { drawnPlace } from '@open-pencil/scene-graph/transform3d'
+import { drawnPlace, inItsSpace } from '@open-pencil/scene-graph/transform3d'
 import { hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -292,7 +292,8 @@ function layerPaint(
   return { fillAttr: fill.color, fillOpacity: fill.opacity, strokeAttrs }
 }
 
-function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
+function drawNode(source: SceneNode, ctx: SVGExportContext): SVGNode | null {
+  const layer = inItsSpace(source)
   const tilt = ownTilt(layer, getNodeLocalMatrix(layer), ctx)
   if (tilt?.kind === 'hidden') return null
   if (tilt?.kind === 'picture') {
@@ -386,13 +387,13 @@ export interface SVGExportOptions {
  */
 function renderOnPage(layer: SceneNode, origin: Mat3, ctx: SVGExportContext): SVGNode | null {
   const centre = { x: layer.width / 2, y: layer.height / 2 }
-  const tilt = svgTilt(drawnPlace(ctx.graph, layer), centre, ctx)
+  const tilt = svgTilt(layer, drawnPlace(ctx.graph, layer), centre, ctx)
   if (tilt.kind === 'hidden') return null
   if (tilt.kind === 'transform') {
     return renderPlaced({ ...layer, transform3d: null }, tilt.matrix, origin, ctx)
   }
   const fromPage = Matrix.invert(origin)
-  return fromPage && named(layer, ctx, () => layerPicture(layer, fromPage, ctx))
+  return fromPage && named(layer, ctx, () => layerPicture(inItsSpace(layer), fromPage, ctx))
 }
 
 /** A layer drawn at `world`, without the layers around it, in a drawing that starts at `origin`. */

@@ -2,6 +2,7 @@
   "add": "3D 효과 추가",
   "transform": "3D 변형",
   "perspective": "원근감",
+  "preserve": "3D 유지",
   "rotationX": "X축 회전",
   "rotationY": "Y축 회전",
   "rotationZ": "Z축 회전",

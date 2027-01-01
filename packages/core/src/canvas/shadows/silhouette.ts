@@ -192,7 +192,7 @@ function strokeOverflow(node: SceneNode): number {
   return overflow
 }
 
-function isOpaquePaint(paint: Fill): boolean {
+export function isOpaquePaint(paint: Fill): boolean {
   return (
     paint.visible &&
     paint.type === 'SOLID' &&

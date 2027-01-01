@@ -31,9 +31,15 @@ export interface LayerTilt {
   shows: boolean
 }
 
-/** Whether a layer has a 3D transform that applies. */
-export function isTilted(node: Pick<SceneNode, 'transform3d'>): boolean {
-  return node.transform3d?.visible === true
+/**
+ * Whether a layer has a 3D transform that moves it. One of all zeros leaves it in the plane it is
+ * in, as in Figma.
+ */
+export function isTilted({ transform3d }: Pick<SceneNode, 'transform3d'>): boolean {
+  if (!transform3d?.visible) return false
+  if (transform3d.type === 'FREEFORM') return transform3d.functions.length > 0
+  const { translateZ, rotateX, rotateY, rotateZ } = transform3d
+  return translateZ !== 0 || rotateX !== 0 || rotateY !== 0 || rotateZ !== 0
 }
 
 function originIn(origin: TransformOrigin | null, node: SceneNode): Vector {
@@ -42,6 +48,43 @@ function originIn(origin: TransformOrigin | null, node: SceneNode): Vector {
     return unit === 'PIXELS' ? value : (value / 100) * size
   }
   return { x: along('x', node.width), y: along('y', node.height) }
+}
+
+/** Whether a container's layers keep their depth, so they cover one another and cross by it. */
+export function sharesSpace({ scene3d }: Pick<SceneNode, 'scene3d'>): boolean {
+  return scene3d?.preserve3d === true
+}
+
+/**
+ * A container as it is drawn: one whose layers share its space has no opacity, blending, or
+ * effects, as in Figma. They would flatten it. Nor does it clip (`clipsChildren`).
+ */
+export function inItsSpace(node: SceneNode): SceneNode {
+  if (!sharesSpace(node)) return node
+  const plain = node.opacity === 1 && node.effects.length === 0
+  if (plain && (node.blendMode === 'PASS_THROUGH' || node.blendMode === 'NORMAL')) return node
+  return { ...node, opacity: 1, blendMode: 'PASS_THROUGH', effects: [] }
+}
+
+/**
+ * Whether a layer of a shared space lies in a plane of its own, painted after the one its
+ * container and the flat layers in it make: turned itself, or holding one that is.
+ */
+export function hasOwnPlane(nodes: Nodes, node: SceneNode): boolean {
+  if (isTilted(node) || sharesSpace(node)) return true
+  return node.childIds.some((id) => {
+    const child = nodes.getNode(id)
+    return child !== undefined && child.visible && hasOwnPlane(nodes, child)
+  })
+}
+
+/** Whether a container's layers lie in planes of their own, so they are drawn by their depth. */
+export function holdsPlanes(nodes: Nodes, node: SceneNode): boolean {
+  if (!sharesSpace(node)) return false
+  return node.childIds.some((id) => {
+    const child = nodes.getNode(id)
+    return child?.visible && joinsSpace(nodes, child) && hasOwnPlane(nodes, child)
+  })
 }
 
 /** Whether a layer masks its siblings or is masked by one. */
@@ -72,26 +115,88 @@ function perspectiveOn(nodes: Nodes, node: SceneNode): Mat4 | null {
   return aboutPoint(perspectiveFrom(scene.perspective), x, y)
 }
 
+/** Whether a layer turns in the space its container's other layers turn in, kept in depth. */
+export function joinsSpace(nodes: Nodes, node: SceneNode): boolean {
+  const parent = node.parentId ? nodes.getNode(node.parentId) : undefined
+  return parent !== undefined && sharesSpace(parent) && !isInMaskRun(nodes, parent, node)
+}
+
+/** Where a layer's matrix in its parent's axes comes from, for one drawn elsewhere than it rests. */
+export type LayerPlacement = (node: SceneNode) => Mat3
+
+/**
+ * A container is not drawn edge-on, but what it holds is, so its matrix keeps this much of an area
+ * for theirs to be taken from it: under what counts as edge-on, and far over rounding.
+ */
+const KEPT_AREA = EDGE_ON / 4
+
+function offEdge(matrix: Mat4): Mat4 {
+  if (Math.abs(determinant3(flattened(matrix))) > KEPT_AREA) return matrix
+  const nudge = transformInSpace({
+    type: 'FREEFORM',
+    functions: [
+      { type: 'ROTATE_X', angle: (KEPT_AREA * 180) / Math.PI },
+      { type: 'ROTATE_Y', angle: (KEPT_AREA * 180) / Math.PI }
+    ],
+    backfaceVisible: true,
+    visible: true
+  })
+  return multiplySpace(matrix, nudge)
+}
+
+/**
+ * A layer's own axes in space, in the axes of the parent of the outermost container whose space it
+ * joins, or of its own parent when it joins none.
+ */
+export function spaceMatrix(
+  nodes: Nodes,
+  node: SceneNode,
+  placeOf: LayerPlacement = getNodeLocalMatrix
+): Mat4 {
+  const steps = [planeInSpace(placeOf(node))]
+  if (node.transform3d && isTilted(node)) {
+    const origin = originIn(node.transformOrigin, node)
+    steps.push(aboutPoint(transformInSpace(node.transform3d), origin.x, origin.y))
+  }
+  // Perspective leaves a flat layer as it is, but not what rises from it in its space.
+  if (isTilted(node) || sharesSpace(node)) {
+    const perspective = perspectiveOn(nodes, node)
+    if (perspective) steps.unshift(perspective)
+  }
+  const parent = node.parentId ? nodes.getNode(node.parentId) : undefined
+  if (parent && joinsSpace(nodes, node)) steps.unshift(spaceMatrix(nodes, parent, placeOf))
+  const matrix = multiplySpace(...steps)
+  return sharesSpace(node) ? offEdge(matrix) : matrix
+}
+
+/** Whether the plane `matrix` puts a layer in shows, given its own 3D transform. */
+export function planeShows(node: SceneNode, matrix: Mat4): boolean {
+  const area = determinant3(flattened(matrix))
+  const facesAway = area * determinant4(matrix) < 0
+  const hidesBack = isTilted(node) && node.transform3d?.backfaceVisible === false
+  return Math.abs(area) > EDGE_ON && !(hidesBack && facesAway)
+}
+
 /**
  * How a layer's 3D transform changes where it is drawn, or null for one without. `placed` is the
  * layer's matrix in its parent's axes, where a timeline draws it elsewhere than its own fields do.
  */
 export function layerTilt(nodes: Nodes, node: SceneNode, placed?: Mat3): LayerTilt | null {
-  const { transform3d } = node
-  if (!transform3d?.visible) return null
+  if (!isTilted(node)) return null
   const place = placed ?? getNodeLocalMatrix(node)
   const unplace = Matrix.invert(place)
   if (!unplace) return { matrix: Matrix.identity(), shows: false }
-  const origin = originIn(node.transformOrigin, node)
-  const turned = aboutPoint(transformInSpace(transform3d), origin.x, origin.y)
-  const perspective = perspectiveOn(nodes, node)
-  const inParent = multiplySpace(...(perspective ? [perspective] : []), planeInSpace(place), turned)
-  const matrix = Matrix.multiply(flattened(inParent), unplace)
-  const area = determinant3(matrix)
-  const facesAway = area * determinant4(turned) < 0
+  const placeOf = (each: SceneNode) => (each === node ? place : getNodeLocalMatrix(each))
+  const matrix = spaceMatrix(nodes, node, placeOf)
+  const inParent = Matrix.multiply(flattened(matrix), unplace)
+  const parent = node.parentId ? nodes.getNode(node.parentId) : undefined
+  const around =
+    parent && joinsSpace(nodes, node)
+      ? Matrix.invert(flattened(spaceMatrix(nodes, parent, placeOf)))
+      : null
   return {
-    matrix,
-    shows: Math.abs(area) > EDGE_ON && (transform3d.backfaceVisible || !facesAway)
+    matrix: around ? Matrix.multiply(around, inParent) : inParent,
+    shows: planeShows(node, matrix)
   }
 }
 
@@ -127,13 +232,19 @@ export function drawnPlace(nodes: Nodes, node: SceneNode): DrawnPlace {
   if (!isDrawnTilted(nodes, node)) return { matrix: getWorldMatrix(node, nodes), shows: true }
   let matrix = Matrix.identity()
   let shows = true
+  // Whether what holds the space a layer is in shows: a container turned away hides only its plane.
+  let spaceShows = true
   for (const layer of pathTo(nodes, node)) {
+    const joins = joinsSpace(nodes, layer)
+    if (!joins) spaceShows = shows
     const tilt = layerTilt(nodes, layer)
-    if (tilt) {
-      matrix = Matrix.multiply(matrix, tilt.matrix)
+    if (tilt) matrix = Matrix.multiply(matrix, tilt.matrix)
+    matrix = Matrix.multiply(matrix, getNodeLocalMatrix(layer))
+    if (joins && hasOwnPlane(nodes, layer)) {
+      shows = spaceShows && planeShows(layer, spaceMatrix(nodes, layer))
+    } else if (tilt) {
       shows &&= tilt.shows
     }
-    matrix = Matrix.multiply(matrix, getNodeLocalMatrix(layer))
   }
   return { matrix, shows }
 }

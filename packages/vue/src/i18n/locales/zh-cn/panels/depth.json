@@ -2,6 +2,7 @@
   "add": "添加 3D 效果",
   "transform": "3D 变换",
   "perspective": "透视",
+  "preserve": "保留 3D",
   "rotationX": "X 轴旋转",
   "rotationY": "Y 轴旋转",
   "rotationZ": "Z 轴旋转",

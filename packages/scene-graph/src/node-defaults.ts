@@ -432,10 +432,13 @@ export const CLIPPING_TYPES: ReadonlySet<NodeType> = new Set<NodeType>([
 /**
  * Whether a layer clips its children: a frame, component, component set or instance with clip
  * content on. A section or group has no such setting in Figma and never clips, whatever an import
- * left in `clipsContent` (Figma desktop, live).
+ * left in `clipsContent` (Figma desktop, live). Nor does one whose layers share its 3D space,
+ * which clipping would flatten.
  */
-export function clipsChildren(node: Pick<SceneNode, 'type' | 'clipsContent'>): boolean {
-  return node.clipsContent && CLIPPING_TYPES.has(node.type)
+export function clipsChildren(
+  node: Pick<SceneNode, 'type' | 'clipsContent'> & Partial<Pick<SceneNode, 'scene3d'>>
+): boolean {
+  return node.clipsContent && CLIPPING_TYPES.has(node.type) && !node.scene3d?.preserve3d
 }
 
 export const CONTAINER_TYPES = new Set<NodeType>([

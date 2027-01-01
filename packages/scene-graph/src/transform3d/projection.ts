@@ -17,15 +17,18 @@ export function projectedPoint(matrix: Mat3, point: Vector): Vector | null {
 }
 
 /** The part of a polygon in front of the viewer, in the polygon's own axes; empty when none is. */
-export function inFrontOfViewer(matrix: Mat3, polygon: readonly Vector[]): Vector[] {
+export const inFrontOfViewer = (matrix: Mat3, polygon: readonly Vector[]): Vector[] =>
+  keptSide(polygon, (point) => depthAt(matrix, point) - NEAREST_DEPTH)
+
+/** The part of a polygon where `sideOf`, which is even across the plane, is not negative. */
+export function keptSide(polygon: readonly Vector[], sideOf: (point: Vector) => number): Vector[] {
   const kept: Vector[] = []
   for (const [index, from] of polygon.entries()) {
     const to = polygon[(index + 1) % polygon.length]
-    const fromDepth = depthAt(matrix, from) - NEAREST_DEPTH
-    const toDepth = depthAt(matrix, to) - NEAREST_DEPTH
-    if (fromDepth >= 0) kept.push(from)
-    if (fromDepth >= 0 !== toDepth >= 0) {
-      const share = fromDepth / (fromDepth - toDepth)
+    const [start, end] = [sideOf(from), sideOf(to)]
+    if (start >= 0) kept.push(from)
+    if (start >= 0 !== end >= 0) {
+      const share = start / (start - end)
       kept.push({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share })
     }
   }

@@ -3,6 +3,7 @@ export const depthPanelMessageDefaults = {
   add: 'Add 3D effect',
   transform: '3D transform',
   perspective: 'Perspective',
+  preserve: 'Preserve 3D',
   rotationX: 'X rotation',
   rotationY: 'Y rotation',
   rotationZ: 'Z rotation',
