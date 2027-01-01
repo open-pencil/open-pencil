@@ -145,6 +145,13 @@ describe("a vector's saved stroke", () => {
 })
 
 describe("a stroke beside a vector's regions", () => {
+  const straight = (ends: [start: number, end: number][]): VectorNetwork['segments'] =>
+    ends.map(([start, end]) => ({
+      start,
+      end,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 }
+    }))
   const stroked = (stroke: Partial<Stroke>, vectorNetwork: VectorNetwork) =>
     svgOf((graph, pageId) => [
       graph.createNode('VECTOR', pageId, {
@@ -191,26 +198,19 @@ describe("a stroke beside a vector's regions", () => {
   })
 
   test('keeps its own weight on a border they share, as one translucent shape', () => {
-    const still = { x: 0, y: 0 }
-    const ends = [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 0],
-      [1, 4],
-      [4, 5],
-      [5, 2]
-    ]
     const svg = stroked(
       { align: 'INSIDE', opacity: 0.5 },
       {
         vertices: [...square(0, 0, 20), { x: 40, y: 0 }, { x: 40, y: 20 }],
-        segments: ends.map(([start, end]) => ({
-          start,
-          end,
-          tangentStart: still,
-          tangentEnd: still
-        })),
+        segments: straight([
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 0],
+          [1, 4],
+          [4, 5],
+          [5, 2]
+        ]),
         regions: [
           { windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] },
           { windingRule: 'NONZERO', loops: [[4, 5, 6, 1]] }
@@ -218,10 +218,44 @@ describe("a stroke beside a vector's regions", () => {
       }
     )
     expect(svg).toMatch(/<g opacity="0.5" clip-path="url\(#clip\d+\)">/)
-    const [shared, single] = paths(svg).slice(-2)
-    expect(shared).toBe('<path d="M20 0L20 20" fill="none" stroke="#000000" stroke-width="2"/>')
-    expect(single).toContain('stroke-width="4"')
-    expect(single).not.toContain('stroke-opacity')
+    const line = 'fill="none" stroke="#000000"'
+    expect(paths(svg).slice(-2)).toEqual([
+      `<path d="M0 0L20 0L40 0L40 20L20 20L0 20L0 0ZM20 0L20 20" ${line} stroke-width="2"/>`,
+      `<path d="M0 0L20 0L40 0L40 20L20 20L0 20L0 0Z" ${line} stroke-width="4"/>`
+    ])
+  })
+
+  test('ends a border at a junction where a shared one goes on, as on the canvas', () => {
+    // A square with a smaller one in its top left corner, sharing that corner's borders.
+    const svg = stroked(
+      { align: 'OUTSIDE' },
+      {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 20, y: 0 },
+          { x: 40, y: 0 },
+          { x: 40, y: 40 },
+          { x: 0, y: 40 },
+          { x: 0, y: 20 },
+          { x: 20, y: 20 }
+        ],
+        segments: straight([
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [4, 5],
+          [5, 0],
+          [1, 6],
+          [6, 5]
+        ]),
+        regions: [
+          { windingRule: 'NONZERO', loops: [[0, 1, 2, 3, 4, 5]] },
+          { windingRule: 'NONZERO', loops: [[0, 6, 7, 5]] }
+        ]
+      }
+    )
+    expect(paths(svg).at(-1)).toContain('d="M20 0L40 0L40 40L0 40L0 20M20 0L20 20L0 20"')
   })
 
   test('stays centred when dashed, as on the canvas', () => {

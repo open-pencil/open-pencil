@@ -4,11 +4,12 @@ import {
   drawsStroke,
   vectorStrokeMode
 } from '@open-pencil/scene-graph/geometry'
+import { containsByWinding, shapeOutline } from '@open-pencil/scene-graph/outline'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
-import { addStrokeRunToPath, strokeRuns, svgPathSink } from '@open-pencil/scene-graph/paths'
+import { svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
-import { regionsPerSegment } from '#core/canvas/strokes/regions'
+import { regionBorders } from '#core/canvas/strokes/regions'
 import { isOpenVector } from '#core/vector/connectivity'
 
 import { booleanOutlines } from './boolean/outline'
@@ -25,6 +26,9 @@ import {
 import { outlineClips, type FillOutline } from './regions'
 
 type Attrs = Record<string, string | number | undefined>
+
+/** How far a flattened curve may stray from the curve when telling whether a region fills a gap. */
+const FLATTENING = 0.05
 
 /** The band a text's stroke fills, and the glyphs an inside or outside stroke keeps to a side of. */
 export interface SVGTextStroke {
@@ -200,14 +204,22 @@ function vectorStrokeSide(
   return keptToSide(stroke, bounds, outlines, ctx)
 }
 
-/** The segments whose number of regions `bounds` accepts, chained as the canvas strokes them. */
-function borderPath(network: VectorNetwork, bounds: (regions: number) => boolean): string {
-  const counts = regionsPerSegment(network)
-  const segments = network.segments.filter((_, index) => bounds(counts[index]))
-  const parts: string[] = []
-  const sink = svgPathSink(parts, round)
-  for (const run of strokeRuns(segments)) addStrokeRunToPath(sink, run, segments, network.vertices)
-  return parts.join('')
+/** The path data of a stroke beside a vector's regions, by how many times its weight it draws. */
+function borderPaths(
+  node: SceneNode,
+  network: VectorNetwork,
+  outlines: readonly FillOutline[]
+): { d: string; widths: number }[] {
+  // One region's outline keeps its rounded corners.
+  if (network.regions.length === 1) return [{ d: outlines.map(({ d }) => d).join(''), widths: 2 }]
+  const areas = shapeOutline(node, FLATTENING)?.areas ?? []
+  const isFilled = (x: number, y: number) =>
+    areas.some(({ contours, windingRule }) => containsByWinding(contours, windingRule, { x, y }))
+  return regionBorders(network, true, isFilled).map(({ widths, trace }) => {
+    const parts: string[] = []
+    trace(svgPathSink(parts, round))
+    return { d: parts.join(''), widths }
+  })
 }
 
 /**
@@ -233,17 +245,19 @@ export function sidedRegionStroke(
   const box = computeAccurateBounds(network)
   const side = vectorStrokeSide(node, box, stroke, outlines, ctx)
   const line = { fill: 'none', ...strokeAttrs, 'stroke-linecap': undefined }
-  const doubled = { ...line, 'stroke-width': round(stroke.weight * 2) }
-  const shared = borderPath(network, (regions) => regions > 1)
-  // One path, so a translucent stroke paints where regions touch only once.
-  if (!shared) return [svg('path', { d: outlines.map(({ d }) => d).join(''), ...doubled, ...side })]
-  const opaque = { 'stroke-opacity': undefined }
-  const single = borderPath(network, (regions) => regions === 1)
+  const borders = borderPaths(node, network, outlines).map(({ d, widths }) => ({
+    d,
+    ...line,
+    'stroke-width': round(stroke.weight * widths)
+  }))
+  if (borders.length === 1) return [svg('path', { ...borders[0], ...side })]
+  // Opaque paths in a translucent group, so the stroke paints where they overlap only once.
   return [
-    svgElement('g', { opacity: strokeAttrs['stroke-opacity'], ...side }, [
-      svg('path', { d: shared, ...line, ...opaque }),
-      ...(single ? [svg('path', { d: single, ...doubled, ...opaque })] : [])
-    ])
+    svgElement(
+      'g',
+      { opacity: strokeAttrs['stroke-opacity'], ...side },
+      borders.map((border) => svg('path', { ...border, 'stroke-opacity': undefined }))
+    )
   ]
 }
 

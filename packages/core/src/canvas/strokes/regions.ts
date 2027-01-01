@@ -7,7 +7,8 @@ import {
   addStrokeRunToPath,
   leavingDirection,
   segmentsByVertex,
-  strokeRuns
+  strokeRuns,
+  type PathSink
 } from '@open-pencil/scene-graph/paths'
 
 import { unitedPath } from '#core/canvas/paths/union'
@@ -17,13 +18,12 @@ import { getStrokeCapEntity, getStrokeJoinEntity } from './draw'
 
 type Stroke = SceneNode['strokes'][0]
 type Partners = Map<number, Map<number, number>>
-type FillTest = (x: number, y: number) => boolean
+export type FillTest = (x: number, y: number) => boolean
 
 const GAP_PROBE_DISTANCE = 0.25
 const MAX_CELLS_PER_FILL = 16
 
-/** How many regions each segment bounds. */
-export function regionsPerSegment(network: VectorNetwork): number[] {
+function regionsPerSegment(network: VectorNetwork): number[] {
   const counts = network.segments.map(() => 0)
   for (const region of network.regions) {
     for (const index of new Set(region.loops.flat())) {
@@ -152,30 +152,50 @@ function outlinePartners(network: VectorNetwork, counts: number[], isFilled: Fil
   return partners
 }
 
-function strokedSegments(
-  r: SkiaRenderer,
+function traceSegments(
+  sink: PathSink,
   network: VectorNetwork,
   members: number[],
-  partners: Partners,
-  options: Parameters<Path['makeStroked']>[0]
-): Path | null {
-  if (members.length === 0) {
-    return null
-  }
+  partners: Partners
+): void {
   const local = new Map(members.map((segment, index) => [segment, index]))
   const segments = members.map((index) => network.segments[index])
   const runs = strokeRuns(segments, (vertex, from) => {
     const partner = partners.get(vertex)?.get(members[from])
     return partner === undefined ? undefined : local.get(partner)
   })
-  const builder = new r.ck.PathBuilder()
-  for (const run of runs) {
-    addStrokeRunToPath(builder, run, segments, network.vertices)
-  }
-  const centerline = builder.detachAndDelete()
-  const outline = centerline.makeStroked(options)
-  centerline.delete()
-  return outline
+  for (const run of runs) addStrokeRunToPath(sink, run, segments, network.vertices)
+}
+
+/** Borders of a network's regions stroked together, at `widths` times the stroke's weight. */
+export interface RegionBorders {
+  widths: 1 | 2
+  trace: (sink: PathSink) => void
+}
+
+/**
+ * The borders a stroke on a network's regions follows, `sided` for one kept inside or outside
+ * them. Figma strokes a segment several regions share at its own weight, even on a stroke taking
+ * a side.
+ */
+export function regionBorders(
+  network: VectorNetwork,
+  sided: boolean,
+  isFilled: FillTest
+): RegionBorders[] {
+  const counts = regionsPerSegment(network)
+  const partners = outlinePartners(network, counts, isFilled)
+  const indexes = network.segments.map((_, index) => index)
+  const bounding = indexes.filter((index) => counts[index] > 0)
+  const ownedByOne = indexes.filter((index) => counts[index] === 1)
+  const anyShared = ownedByOne.length < bounding.length
+  const plain = !sided || anyShared ? bounding : []
+  const doubled = sided ? ownedByOne : []
+  const borders = (widths: 1 | 2, members: number[]): RegionBorders[] =>
+    members.length > 0
+      ? [{ widths, trace: (sink) => traceSegments(sink, network, members, partners) }]
+      : []
+  return [...borders(1, plain), ...borders(2, doubled)]
 }
 
 function mergedNonzero(r: SkiaRenderer, outlines: Path[]): Path {
@@ -189,7 +209,6 @@ function mergedNonzero(r: SkiaRenderer, outlines: Path[]): Path {
   return path
 }
 
-// Figma strokes a segment several regions share at its own weight, even on a stroke taking a side.
 export function regionStrokeOutline(
   r: SkiaRenderer,
   node: SceneNode,
@@ -198,29 +217,24 @@ export function regionStrokeOutline(
   stroke: Stroke,
   sided: boolean
 ): Path | null {
-  const counts = regionsPerSegment(network)
   let fillTest: FillTest | null = null
   const isFilled: FillTest = (x, y) => {
     fillTest ??= indexedFillTest(fills)
     return fillTest(x, y)
   }
-  const partners = outlinePartners(network, counts, isFilled)
-  const options = (width: number) => ({
-    width,
+  const options = {
     miter_limit: node.strokeMiterLimit,
     cap: getStrokeCapEntity(r, 'NONE'),
     join: getStrokeJoinEntity(r, stroke.join ?? 'MITER')
+  }
+  const outlines = regionBorders(network, sided, isFilled).flatMap(({ widths, trace }) => {
+    const builder = new r.ck.PathBuilder()
+    trace(builder)
+    const centerline = builder.detachAndDelete()
+    const outline = centerline.makeStroked({ ...options, width: stroke.weight * widths })
+    centerline.delete()
+    return outline ?? []
   })
-  const indexes = network.segments.map((_, index) => index)
-  const bounding = indexes.filter((index) => counts[index] > 0)
-  const ownedByOne = indexes.filter((index) => counts[index] === 1)
-  const anyShared = ownedByOne.length < bounding.length
-  const plain = !sided || anyShared ? bounding : []
-  const doubled = sided ? ownedByOne : []
-  const outlines = [
-    strokedSegments(r, network, plain, partners, options(stroke.weight)),
-    strokedSegments(r, network, doubled, partners, options(stroke.weight * 2))
-  ].filter((outline) => outline !== null)
   // Skia's stroke outlines all wind the same way, so one nonzero path fills their overlaps once;
   // a PathOps union of them costs several times the whole render on large networks.
   return outlines.length > 1 ? mergedNonzero(r, outlines) : (outlines[0] ?? null)
