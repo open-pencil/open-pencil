@@ -60,15 +60,17 @@ export function nextSyncWakeDelay(jobs: OutboxJob[], now = Date.now()): number |
   return nextAt === PARKED_ATTEMPT_AT ? null : Math.max(250, nextAt - now)
 }
 
+/**
+ * Whether the provider refused `error`'s request until the person repairs access: by its status,
+ * as S3 and Cloud report theirs, or by its words when it never got an answer to take one from.
+ */
 function isPermanentError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
+  if ('status' in error && typeof error.status === 'number' && error.status > 0) {
+    return error.status === 401 || error.status === 403
+  }
   const msg = error.message.toLowerCase()
-  return (
-    msg.includes('403') ||
-    msg.includes('401') ||
-    msg.includes('access denied') ||
-    msg.includes('invalid access key')
-  )
+  return msg.includes('access denied') || msg.includes('invalid access key')
 }
 
 /** The document `job` belongs to, as its copy names it, and where it is stored. */

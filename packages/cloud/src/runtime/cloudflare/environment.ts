@@ -44,13 +44,13 @@ function configEnvironment(env: CloudflareCloudEnvironment): CloudEnvironment {
   }
 }
 
+/** Logs errors from before a config parsed, which has no error tracking to send them to. */
+const logOnly = createLoggingErrorReporter(writeWorkersLogLine)
+
 /**
  * Reads the deployment TOML once per isolate: its config and services signing key stay the same for the
  * Worker's lifetime. A failure is not kept, so the next request tries again.
  */
-/** Logs errors from before a config parsed, which has no error tracking to send them to. */
-const logOnly = createLoggingErrorReporter(writeWorkersLogLine)
-
 export function cloudflareCloudSetup(source: string) {
   let prepared: Promise<PreparedCloudflareCloud> | null = null
   /** Set once an attempt's config parses, so its later setup steps that fail can be reported. */

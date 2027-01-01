@@ -1,0 +1,1 @@
+- A changed document no longer shows as saved when its first edits have left the undo history and every other edit is undone.

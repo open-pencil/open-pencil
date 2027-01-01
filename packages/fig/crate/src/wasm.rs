@@ -176,7 +176,7 @@ pub extern "C" fn layers() -> u32 {
 }
 
 /// What the last expansion could not resolve, by `which`: unresolved property layers, derived
-/// entries, structural layers, loops, missing components, swaps on non-instances.
+/// entries, structural layers, loops, missing components, swaps on non-instances, layers too deep.
 #[unsafe(no_mangle)]
 pub extern "C" fn unresolved(which: u32) -> u32 {
     STATE.with_borrow(|state| {
@@ -188,6 +188,7 @@ pub extern "C" fn unresolved(which: u32) -> u32 {
             3 => unresolved.loops,
             4 => unresolved.missing_components,
             5 => unresolved.swaps_on_non_instances,
+            6 => unresolved.too_deep,
             _ => NONE,
         }
     })
@@ -233,7 +234,8 @@ fn write_properties(root: Root, first: u32, count: u32) -> i32 {
             };
             return -1;
         };
-        let values = match document.properties(&expansion) {
+        let records = document.records();
+        let values = match records.properties(&expansion) {
             Ok(values) => values,
             Err(cause) => {
                 *error = cause.to_string();

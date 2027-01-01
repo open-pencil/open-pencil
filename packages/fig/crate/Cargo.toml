@@ -25,7 +25,8 @@ rawzip = "0.5"
 rustc-hash = "2"
 # Vectors indexed by the record and occurrence ids, so a position of one cannot index the other.
 typed-index-collections = "3"
-serde = { version = "1", features = ["derive"] }
+# Records share their nested messages (`rc`).
+serde = { version = "1", features = ["derive", "rc"] }
 serde_bytes = "0.11"
 serde_json = { version = "1", optional = true }
 # The Zstandard decoder alone, without `unsafe` (no `simd`), and the error type it returns.

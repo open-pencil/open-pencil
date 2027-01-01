@@ -1,3 +1,4 @@
+import { staticPropertyKey } from '#oxlint-plugin/support/ast'
 import { defineRule } from '@oxlint/plugins'
 import type { ESTree } from '@oxlint/plugins'
 import { compact } from 'es-toolkit/array'
@@ -142,22 +143,16 @@ function canonicalType(node: TypeNode | null | undefined): string {
   }
 }
 
-function propertyKeyName(key: ESTree.PropertyKey): string | null {
-  if (key.type === 'Identifier') return key.name
-  if (key.type === 'Literal') return String(key.value)
-  return null
-}
-
 function canonicalMember(member: ESTree.TSSignature): string | null {
   if (member.type === 'TSIndexSignature') {
     const keyType = member.parameters[0]?.typeAnnotation.typeAnnotation
     return `index:${canonicalType(keyType)}:${canonicalType(member.typeAnnotation.typeAnnotation)}`
   }
   if (member.type !== 'TSPropertySignature') return null
-  const name = propertyKeyName(member.key)
-  if (!name) return null
+  const name = staticPropertyKey(member.key)
+  if (name === null || name === '') return null
   const optional = member.optional ? '?' : ''
-  return `prop:${name}${optional}:${canonicalType(member.typeAnnotation?.typeAnnotation)}`
+  return `prop:${String(name)}${optional}:${canonicalType(member.typeAnnotation?.typeAnnotation)}`
 }
 
 function canonicalMembers(members: readonly ESTree.TSSignature[] | undefined): string {

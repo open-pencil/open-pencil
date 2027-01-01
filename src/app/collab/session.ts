@@ -5,6 +5,7 @@ import type * as Y from 'yjs'
 
 import {
   deriveRoomStatus,
+  followUpdates,
   openCollabRoom,
   type CollabAction,
   type JoinCollabRoom,
@@ -108,7 +109,17 @@ export interface RoomSessionOptions {
 }
 
 function openIndexedDBCopy(roomId: string, ydoc: Y.Doc): RoomSavedCopy {
-  return new IndexeddbPersistence(`op-room-${roomId}`, ydoc)
+  const copy = new IndexeddbPersistence(`op-room-${roomId}`, ydoc)
+  // What the copy itself loads is not stored again.
+  ydoc.off('update', copy._storeUpdate)
+  const stop = followUpdates(ydoc, 'update', (origin) => origin !== copy, copy._storeUpdate)
+  return {
+    whenSynced: copy.whenSynced,
+    destroy: () => {
+      stop()
+      return copy.destroy()
+    }
+  }
 }
 
 type CursorState = { x: number; y: number; pageId: string; zoom: number }

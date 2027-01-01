@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 
-import { appPreferences } from '@/app/settings/preferences/store'
+import { appPreferences, storedPreferences } from '@/app/settings/preferences/store'
 
 import { resolveWarmTabs } from './limit'
 
@@ -9,8 +9,8 @@ export const warmTabs = computed({
   get: () => resolveWarmTabs(appPreferences.value.tabs.warmEditors),
   set: (value: number) => {
     appPreferences.value = {
-      ...appPreferences.value,
-      tabs: { ...appPreferences.value.tabs, warmEditors: resolveWarmTabs(value) }
+      ...storedPreferences(),
+      tabs: { ...storedPreferences().tabs, warmEditors: resolveWarmTabs(value) }
     }
   }
 })

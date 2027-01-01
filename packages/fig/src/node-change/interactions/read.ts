@@ -24,6 +24,7 @@ import { float32Decimal } from '../basics'
 import { easingFromAction, variableOf } from '../slides/motion'
 import { guidSchema, motionEntries, variableDataSchema } from '../slides/schema'
 import { variableValueFromKiwi } from '../variable/value'
+import { isLinkChange } from './merge'
 
 type RawRecord = Record<string, unknown>
 
@@ -318,6 +319,35 @@ export function savedInteractions(records: unknown): SavedInteraction[] {
         record
       }
     ]
+  })
+}
+
+function linkTargets(actions: unknown): string[] {
+  return (Array.isArray(actions) ? actions : []).flatMap((action) => {
+    const link = v.safeParse(linkSchema, action)
+    return link.success ? (targetOf(link.output) ?? []) : []
+  })
+}
+
+function variantTargets(actions: readonly InteractionAction[]): string[] {
+  return actions.flatMap((action) => {
+    if (action.type === 'CONDITIONAL')
+      return action.blocks.flatMap((block) => variantTargets(block.actions))
+    return action.type === 'LINK' && action.navigation === 'CHANGE_TO' && action.targetId !== null
+      ? [action.targetId]
+      : []
+  })
+}
+
+/**
+ * The variants a record's interactions change instances to. An instance's claim that only
+ * changes a link does not say what the link does, so whatever it names is included.
+ */
+export function changeToTargets(records: unknown): string[] {
+  return savedInteractions(records).flatMap((interaction) => {
+    if (interaction.removed) return []
+    if (isLinkChange(interaction.record)) return linkTargets(interaction.record.actions)
+    return variantTargets(readInteraction(interaction).actions)
   })
 }
 

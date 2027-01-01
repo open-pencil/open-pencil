@@ -1,4 +1,5 @@
 import {
+  assertOpenableRecords,
   bytesStream,
   figCheckpointRecords,
   readStreamBytes,
@@ -25,6 +26,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { figCompressionLevel } from '#core/io/formats/fig/compression'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
+import { requestOriginalArchive } from '#core/kiwi/fig/population/client'
 import { figArchive } from '#core/kiwi/fig/session/archive/access'
 import {
   hasPendingReaderPages,
@@ -32,7 +34,6 @@ import {
   populateReaderExport,
   readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
-import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
 import { compressFigCanvas } from './compress'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
@@ -99,6 +100,7 @@ function appendInternalResources(context: InternalResourceContext): void {
           modeIdToGuid: context.modeIdToGuid,
           propertyIdToGuid: context.propertyIdToGuid,
           propertyCopyGuids: context.propertyCopyGuids,
+          gridTrackIds: context.gridTrackIds,
           pluginDataOverrides: context.pluginDataOverrides,
           runtime: context.runtime
         }
@@ -140,7 +142,7 @@ export async function exportFigFileStream(
   const repeatsRecords = (await figArchive(sourceGraph)?.info())?.repeatsRecords === true
   const originalArchive =
     reuseArchive && !dropsComments && !repairedLoops && !repeatsRecords
-      ? await originalFigArchive(sourceGraph)
+      ? await requestOriginalArchive(sourceGraph)
       : null
   if (originalArchive) {
     const reused = options.documentName
@@ -264,6 +266,8 @@ async function writeFigFile(
     )
     appendAll(nodeChanges, keyframeRecords)
   }
+
+  assertOpenableRecords(nodeChanges)
 
   const msg: Record<string, unknown> = {
     type: 'NODE_CHANGES',

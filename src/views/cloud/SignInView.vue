@@ -7,7 +7,12 @@ import type { CloudSocialProvider } from '@open-pencil/cloud/client'
 
 import { usePortal } from '@/app/cloud-portal/context'
 import { usePortalFailureMessages } from '@/app/cloud-portal/failure'
-import { continuationPath, continuationURL, portalURL } from '@/app/cloud-portal/navigation'
+import {
+  continuationPath,
+  continuationURL,
+  portalURL,
+  twoStepRoute
+} from '@/app/cloud-portal/navigation'
 import { pairingPathFor, pairsAgents } from '@/app/cloud-portal/pairing'
 import PortalSignIn from '@/components/cloud-portal/auth/PortalSignIn.vue'
 
@@ -85,7 +90,7 @@ async function submit(input: { name: string; email: string; password: string }) 
       return
     }
     if (result.value === 'two-step') {
-      await router.push({ name: 'two-factor', query: { redirect: redirect.value } })
+      await router.push(twoStepRoute(redirect.value))
       return
     }
     await portal.refreshAccount()

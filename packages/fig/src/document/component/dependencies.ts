@@ -5,6 +5,7 @@ import {
   symbolDataOf,
   type ComponentPropAssignment
 } from '#fig/instance-overrides/types'
+import { changeToTargets } from '#fig/node-change/interactions/read'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
@@ -58,6 +59,15 @@ export function componentDependencies(
       | ComponentPropAssignment[]
       | undefined) ?? [])
       assignment(value)
+  })
+  return dependencies
+}
+
+/** The layers a node's interactions, or an instance's claims on them, change instances to. */
+export function changeToDependencies(node: NodeChange): ReadonlySet<string> {
+  const dependencies = new Set<string>()
+  forEachOverrideRecord(node, (source) => {
+    for (const id of changeToTargets(source.prototypeInteractions)) dependencies.add(id)
   })
   return dependencies
 }

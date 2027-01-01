@@ -6,11 +6,11 @@
 
 use std::borrow::Cow;
 
-use open_pencil_fig::Document;
-use open_pencil_fig::expand::{Expansion, OccurrenceId};
+use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{GUID, NodeChange, Paint, StyleType};
 use open_pencil_fig::properties::{Properties, scaled_length, scaled_through};
 use serde::Serialize;
+use typed_index_collections::TiVec;
 
 use super::context::Context;
 use super::fields::{EffectProperty, Field, Target};
@@ -18,6 +18,7 @@ use super::layers::{Overridden, layers};
 use super::locked_ratio::saved_side;
 use super::read::{is_unit, text_style_bindings};
 use super::scales::{OPACITY_UNIT, Scales};
+use crate::convert::saved_path_box;
 use crate::records::id_of;
 use crate::variables::text::{variable_text, variable_truthy};
 use crate::variables::{Color, Id, Literal, Variables};
@@ -115,6 +116,17 @@ impl LayerValues {
 }
 
 impl Context<'_> {
+    /// The side a size binding's value is compared with: for a text on a path, its path's box's,
+    /// which OpenPencil saves apart from the box it grew to the lettering (`boundSide`).
+    fn bound_side(&self, record: &NodeChange, field: Field) -> f64 {
+        let path = self.blobs().and_then(|blobs| saved_path_box(record, blobs));
+        match path {
+            Some(path) if field == Field::Width => path.width,
+            Some(path) => path.height,
+            None => saved_side(record, field),
+        }
+    }
+
     /// Bound numbers in the mode of each variable's collection, in scene units
     /// (`applyDocumentLayoutBindings`).
     fn numbers(&self, occurrence: OccurrenceId, bound: &mut LayerValues) {
@@ -168,7 +180,7 @@ impl Context<'_> {
                 bound.values.push((binding.target, value));
                 continue;
             }
-            if same_size(saved_side(&layer.record, field), value) {
+            if same_size(self.bound_side(&layer.record, field), value) {
                 if field == Field::Width {
                     bound.kept.width = false;
                 } else {
@@ -377,17 +389,15 @@ fn shown_color(paint: &Paint, color: Color) -> Option<BoundValue> {
         })
 }
 
-/// What each layer of an expansion takes from the variables bound on it, in the modes it is in, by
-/// occurrence, as the reader's document binding passes give it.
+/// What each layer of an expansion takes from the variables bound on it, in the modes it is in, as
+/// the reader's document binding passes give it.
 pub fn bound_values(
-    document: &Document,
-    expansion: &Expansion<'_>,
     properties: &Properties<'_>,
     variables: &Variables,
-) -> open_pencil_fig::Result<Vec<LayerValues>> {
-    let layers = layers(document, expansion, properties)?;
-    let passes = Context::new(document, variables, properties, layers);
-    let occurrences = expansion.occurrences.keys();
+) -> open_pencil_fig::Result<TiVec<OccurrenceId, LayerValues>> {
+    let layers = layers(properties)?;
+    let passes = Context::new(properties.records(), variables, layers);
+    let occurrences = properties.expansion().occurrences.keys();
     let values = occurrences.map(|occurrence| {
         let mut bound = LayerValues {
             occurrence,

@@ -5,6 +5,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import { cloneNodeProps, type NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import { isOwnedSlotContent } from '../slots/frames'
+import { textCacheInvalidationChanges } from '../text/picture'
 import type { SceneNode } from '../types'
 import {
   resolvedNumericBindings,
@@ -30,6 +31,7 @@ import {
   type OverridePath
 } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
+import { hasOwnContent, referencesWithoutOwnContent } from './own-content'
 import { applySyncedStrokeLines } from './synced-fields'
 
 /**
@@ -117,7 +119,11 @@ export function createCopy(
   // A layer its owner overrides, such as one a swap or a variant switch carried overrides to,
   // shows them from the start.
   const { layers } = context.owner.instanceOverrides
-  if (layers.size > 0 && path.length > 0) {
+  const ownContent = hasOwnContent(source)
+  if (ownContent) {
+    props.componentPropertyReferences = referencesWithoutOwnContent(source)
+  }
+  if ((layers.size > 0 || ownContent) && path.length > 0) {
     // Where the copy will sit, so the assignments around it are found before it exists.
     const placed = { ...source, id, parentId: targetParent.id }
     const driven = propertyDrivenFields(graph, placed, source)
@@ -145,6 +151,9 @@ export function createCopy(
     if (driven.size > 0) Object.assign(recorded, assignedFieldValues(graph, placed, source))
     remeasureChangedText(recorded, source)
     Object.assign(props, recorded)
+    if (recorded.text !== undefined) {
+      Object.assign(props, textCacheInvalidationChanges(source, { text: recorded.text }))
+    }
     // Other modes change what every binding resolves to, not only the new ones.
     if (recorded.variableModes && !isEqual(recorded.variableModes, scaled.variableModes)) {
       const bound = props.boundVariables ?? scaled.boundVariables

@@ -5,6 +5,7 @@ import type { DesignNode, DesignStyleDeclaration } from '../types'
 import { borderWidths } from './css'
 import type { FieldCSS } from './paint-style'
 import { becomeContainingBlock } from './position'
+import { fixesSize } from './size'
 
 const px = (value: number) => `${value}px`
 
@@ -28,6 +29,9 @@ export interface PaddingExtra {
   overlap: Sides
 }
 
+/** The share of a frame's spare room that comes before content aligned so; none at the start. */
+const ALIGNED_SHARE: Partial<Record<string, number>> = { CENTER: 0.5, MAX: 1 }
+
 const NO_EXTRA: PaddingExtra = { stroke: NO_SIDES, overlap: NO_SIDES }
 
 /** A padding side changed by a stroke's room, never below zero, then grown by an overlap. */
@@ -40,19 +44,48 @@ function adjusted(value: string, literal: number, stroke: number, overlap: numbe
 }
 
 /**
+ * A frame's padding by side, fitted to an axis older Figma auto layout (`shrinksPastPadding`) fixes
+ * at less than its padding. A CSS box is never smaller than its padding, which would draw such a
+ * frame larger than it is, so the padding gives way where the frame's alignment keeps its content
+ * in place, as far as that is inside the frame.
+ */
+function fittedPadding(graph: SceneGraph, node: SceneNode, preview: boolean): Sides {
+  const fit = (axis: 'width' | 'height', start: number, end: number): [number, number] => {
+    const size = node[axis]
+    if (!node.shrinksPastPadding || start + end <= size) return [start, end]
+    if (!fixesSize(graph, node, axis, preview)) return [start, end]
+    const row = node.layoutMode === 'HORIZONTAL'
+    const align = row === (axis === 'width') ? node.primaryAxisAlign : node.counterAxisAlign
+    const share = ALIGNED_SHARE[align] ?? 0
+    const mirrored = axis === 'width' && flowDirection(graph, node) === 'RTL'
+    const origin = start + (mirrored ? 1 - share : share) * (size - start - end)
+    const kept = Math.min(Math.max(origin, 0), size)
+    return [kept, size - kept]
+  }
+  const [left, right] = fit('width', node.paddingLeft, node.paddingRight)
+  const [top, bottom] = fit('height', node.paddingTop, node.paddingBottom)
+  return { top, right, bottom, left }
+}
+
+/**
  * A frame's padding, each side changed by `extra`: room a stroke takes or gives back, and the
  * overlap a negative gap takes back at the end. Sides compare by their CSS, so a token and a
  * literal of the same size stay separate.
  */
 export function addPadding(
   style: DesignStyleDeclaration,
+  graph: SceneGraph,
   node: SceneNode,
   css: FieldCSS,
+  preview: boolean,
   extra: PaddingExtra = NO_EXTRA
 ): void {
-  const [top, right, bottom, left] = PADDING_SIDES.map(([field, side]) =>
-    adjusted(css(field, px(node[field])), node[field], extra.stroke[side], extra.overlap[side])
-  )
+  const fitted = fittedPadding(graph, node, preview)
+  const [top, right, bottom, left] = PADDING_SIDES.map(([field, side]) => {
+    const size = fitted[side]
+    const value = size === node[field] ? css(field, px(size)) : px(size)
+    return adjusted(value, size, extra.stroke[side], extra.overlap[side])
+  })
   const zero = px(0)
   if ([top, right, bottom, left].every((value) => value === zero)) return
 
@@ -154,6 +187,21 @@ export function addOverlapMargin(
 }
 
 /**
+ * Whether a frame draws its first child on top of the next ones where they overlap, one placed out
+ * of the flow or ones under a negative gap. CSS paints them in document order, which the page keeps,
+ * so `z-index` turns it around within a stacking context of the frame's own.
+ */
+export function stacksFirstOnTop(graph: SceneGraph, node: SceneNode): boolean {
+  if (!node.itemReverseZIndex || node.layoutMode === 'NONE') return false
+  const shown = graph.getChildren(node.id).filter(({ visible }) => visible)
+  if (shown.length < 2) return false
+  return (
+    flowOverlap(graph, node) > 0 ||
+    shown.some(({ layoutPositioning }) => layoutPositioning === 'ABSOLUTE')
+  )
+}
+
+/**
  * Keeps each child in a frame's flow above the siblings before it that it may overlap, one placed
  * out of the flow or one under a negative gap, taking the children in document order. CSS paints
  * what is positioned over what is not, whatever their order, so such a child is positioned too.
@@ -162,7 +210,16 @@ export function flowPaintOrder(
   graph: SceneGraph,
   frame: SceneNode
 ): (child: SceneNode, projected: DesignNode | null) => void {
-  if (frame.layoutMode === 'NONE' || frame.itemReverseZIndex) return () => undefined
+  if (frame.layoutMode === 'NONE') return () => undefined
+  if (stacksFirstOnTop(graph, frame)) {
+    let above = frame.childIds.length
+    return (_child, projected) => {
+      above -= 1
+      if (above > 0 && projected?.type === 'element')
+        (projected.inlineStyle ??= {})['z-index'] = String(above)
+    }
+  }
+  if (frame.itemReverseZIndex) return () => undefined
   const overlaps = flowOverlap(graph, frame) > 0
   let covered = false
   return (child, projected) => {

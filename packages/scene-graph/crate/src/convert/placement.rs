@@ -1,7 +1,7 @@
 //! Where a record places its layer: its size, and the position, rotation, skew, and mirroring its
 //! transform holds (`convertFigmaTransformProps`, `localTransformFromWorld`).
 
-use kurbo::{Affine, Point};
+use kurbo::{Affine, Point, Rect, Size};
 use open_pencil_fig::model::{Matrix, NodeChange, NodeType};
 use serde::Serialize;
 
@@ -50,6 +50,10 @@ fn skew_of_axis((x, y): (f64, f64), turn: f64) -> f64 {
 }
 
 impl Placement {
+    pub(crate) fn size(&self) -> Size {
+        Size::new(self.width, self.height)
+    }
+
     /// The layer's own axes in its parent's; a line turns about its start, any other layer about
     /// its center.
     pub(crate) fn matrix(&self, line: bool) -> Affine {
@@ -77,6 +81,29 @@ impl Placement {
             matrix *= skewed(self.skew.to_radians(), pivot);
         }
         matrix
+    }
+
+    /// The placement of a layer that covers `bounds` of its own axes instead, turned and mirrored as
+    /// it was: what it draws there stays put in its parent (`placedInOwnAxes`).
+    pub(crate) fn covering(&self, bounds: Rect, line: bool) -> Self {
+        let sized = Self {
+            x: 0.0,
+            y: 0.0,
+            width: bounds.width(),
+            height: bounds.height(),
+            ..*self
+        };
+        let origin = if self.is_turned() {
+            // It turns about its center, which moves with its size.
+            self.matrix(line) * bounds.origin() - sized.turn(line).translation()
+        } else {
+            Point::new(self.x + bounds.x0, self.y + bounds.y0)
+        };
+        Self {
+            x: origin.x,
+            y: origin.y,
+            ..sized
+        }
     }
 
     /// Whether its axes are not its parent's.

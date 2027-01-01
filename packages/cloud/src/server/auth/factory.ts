@@ -434,9 +434,6 @@ export function createBetterAuthAdapter(
       })
       return answer
     },
-    async banUser(headers, userId, reason) {
-      await auth.api.banUser({ headers, body: { userId, banReason: reason } })
-    },
     async unbanUser(headers, userId) {
       await auth.api.unbanUser({ headers, body: { userId } })
     },

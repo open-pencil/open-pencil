@@ -9,7 +9,7 @@ import { claimsEveryBinding, overriddenBindingField } from './overrides'
  */
 export function instanceMainComponent(
   graph: SceneGraph,
-  instance: SceneNode
+  instance: Pick<SceneNode, 'componentId'>
 ): SceneNode | undefined {
   const seen = new Set<string>()
   let current = instance.componentId ? graph.getNode(instance.componentId) : undefined

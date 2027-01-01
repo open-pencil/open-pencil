@@ -22,6 +22,14 @@ export interface UndoEntry<C = unknown> {
 /** A step in the history, which always has its id. */
 export type UndoStep<C = unknown> = UndoEntry<C> & { id: string }
 
+/** Both stacks of a history, oldest step first, with what it takes to carry on from them. */
+export interface UndoStacks<S> {
+  undo: readonly S[]
+  redo: readonly S[]
+  /** The newest step trimmed from the history, whose state undoing every step left leads to. */
+  trimmedId?: string
+}
+
 /**
  * Why committed history changed: a new step, a change joining the newest step, a run that came
  * back to where it started taking its step away, undo, redo, clearing it, or loading steps kept
@@ -44,6 +52,13 @@ export interface UndoManagerOptions<C> {
   isEmpty?: (change: C) => boolean
   limit?: number
   /**
+   * Roughly how many bytes of memory a change keeps. Without it, history is bounded by its number
+   * of steps alone.
+   */
+  sizeOf?: (change: C) => number
+  /** How many bytes, by `sizeOf`, history keeps before it forgets its oldest steps. */
+  sizeLimit?: number
+  /**
    * Called after recording, joining, undoing, redoing, clearing, or loading committed history, with
    * which, and with the step recorded, joined, undone, or redone.
    */
@@ -63,6 +78,12 @@ export interface UndoManagerOptions<C> {
 /** How many edits undo keeps by default. */
 export const DEFAULT_HISTORY_LIMIT = 200
 
+/**
+ * How many bytes of changes undo keeps by default. A step that redraws a screen holds every layer
+ * it removed and added, so 200 of them would outweigh the document itself many times over.
+ */
+export const DEFAULT_HISTORY_SIZE_LIMIT = 256 * 1024 * 1024
+
 export class UndoManager<C = unknown> {
   private undoStack: UndoStep<C>[] = []
   private redoStack: UndoStep<C>[] = []
@@ -73,7 +94,12 @@ export class UndoManager<C = unknown> {
   private lastEdit = 0
   private drafts = 0
   private readonly settlers = new Set<() => void>()
+  /** As in `UndoStacks`. */
+  private trimmedId: string | undefined
+  private readonly sizes = new WeakMap<UndoStep<C>, number>()
   private readonly limit: number
+  private readonly sizeLimit: number
+  private readonly sizeOf: ((change: C) => number) | undefined
   private readonly applyChange: (change: C, side: UndoSide) => void
   private readonly merge: ((previous: C, next: C) => C | null) | undefined
   private readonly isEmpty: ((change: C) => boolean) | undefined
@@ -83,6 +109,8 @@ export class UndoManager<C = unknown> {
 
   constructor(options: UndoManagerOptions<C>) {
     this.limit = options.limit ?? DEFAULT_HISTORY_LIMIT
+    this.sizeLimit = options.sizeLimit ?? DEFAULT_HISTORY_SIZE_LIMIT
+    this.sizeOf = options.sizeOf
     this.applyChange = options.apply
     this.merge = options.merge
     this.isEmpty = options.isEmpty
@@ -207,6 +235,7 @@ export class UndoManager<C = unknown> {
   clear(): void {
     this.undoStack = []
     this.redoStack = []
+    this.trimmedId = undefined
     this.discardBatches()
     this.onChange?.('clear')
   }
@@ -229,6 +258,8 @@ export class UndoManager<C = unknown> {
     if (!last) return false
     // The step keeps its identity, so callers that hold it still find it in the history.
     this.append(last.changes, entry.changes)
+    this.sizes.delete(last)
+    this.trimHistory()
     this.onChange?.('join', last)
     return true
   }
@@ -366,6 +397,15 @@ export class UndoManager<C = unknown> {
     return this.undoStack.at(-1 - depth)
   }
 
+  /**
+   * The id of the step that left the document as it is now, so a caller can tell when undo or redo
+   * returns to a state it knew. Once every step left is undone, that is the newest step trimmed;
+   * undefined means nothing was recorded before this state.
+   */
+  get currentStepId(): string | undefined {
+    return this.undoStack.at(-1)?.id ?? this.trimmedId
+  }
+
   /** The entry `depth` steps below the top of the redo stack, the next one Redo applies at 0. */
   peekRedo(depth = 0): UndoStep<C> | undefined {
     return this.redoStack.at(-1 - depth)
@@ -375,8 +415,8 @@ export class UndoManager<C = unknown> {
    * Both stacks, oldest step first, for a caller that keeps or inspects the history. They are the
    * live steps: copy them before changing them.
    */
-  get stacks(): { undo: readonly UndoStep<C>[]; redo: readonly UndoStep<C>[] } {
-    return { undo: this.undoStack, redo: this.redoStack }
+  get stacks(): UndoStacks<UndoStep<C>> {
+    return { undo: this.undoStack, redo: this.redoStack, trimmedId: this.trimmedId }
   }
 
   /**
@@ -384,11 +424,12 @@ export class UndoManager<C = unknown> {
    * stored copy takes back its history; batches in progress are dropped. The steps must describe
    * the document as it is now: the newest undo step its last edit, the newest redo step the next.
    */
-  load(stacks: { undo: readonly UndoEntry<C>[]; redo: readonly UndoEntry<C>[] }): void {
+  load(stacks: UndoStacks<UndoEntry<C>>): void {
     this.batches = []
+    this.trimmedId = stacks.trimmedId
     this.undoStack = stacks.undo.map((step) => withId(step))
     this.redoStack = stacks.redo.map((step) => withId(step))
-    this.trimUndoStack()
+    this.trimHistory()
     this.onChange?.('load')
   }
 
@@ -435,14 +476,64 @@ export class UndoManager<C = unknown> {
       this.undoStack.push(withId(entry))
     }
     this.redoStack = []
-    this.trimUndoStack()
+    this.trimHistory()
     this.onChange?.('record', this.undoStack.at(-1))
   }
 
-  private trimUndoStack(): void {
-    if (!Number.isFinite(this.limit) || this.limit <= 0) return
-    const overflow = this.undoStack.length - this.limit
-    if (overflow > 0) this.undoStack.splice(0, overflow)
+  /**
+   * Forgets the oldest undo steps past either limit, then the Redo steps furthest away that still
+   * do not fit the size limit. The newest undo step, or with none the next Redo step, stays however
+   * large.
+   */
+  private trimHistory(): void {
+    const overflow = Math.max(this.stepOverflow(), this.sizeOverflow())
+    if (overflow > 0) this.trimmedId = this.undoStack.splice(0, overflow).at(-1)?.id
+    this.redoStack.splice(0, this.redoOverflow())
+  }
+
+  private stepOverflow(): number {
+    if (!Number.isFinite(this.limit) || this.limit <= 0) return 0
+    return this.undoStack.length - this.limit
+  }
+
+  private get hasSizeLimit(): boolean {
+    return this.sizeOf !== undefined && Number.isFinite(this.sizeLimit) && this.sizeLimit > 0
+  }
+
+  /** How many of the oldest undo steps do not fit the size limit beside the newer ones and Redo. */
+  private sizeOverflow(): number {
+    if (!this.hasSizeLimit) return 0
+    let size = 0
+    for (const step of this.redoStack) size += this.stepSize(step)
+    for (let index = this.undoStack.length - 1; index >= 0; index--) {
+      size += this.stepSize(this.undoStack[index])
+      if (size > this.sizeLimit) return Math.min(index + 1, this.undoStack.length - 1)
+    }
+    return 0
+  }
+
+  /** How many of the furthest Redo steps do not fit the size limit beside the nearer ones and undo. */
+  private redoOverflow(): number {
+    if (!this.hasSizeLimit) return 0
+    const removable = this.undoStack.length > 0 ? this.redoStack.length : this.redoStack.length - 1
+    let size = 0
+    for (const step of this.undoStack) size += this.stepSize(step)
+    for (let index = this.redoStack.length - 1; index >= 0; index--) {
+      size += this.stepSize(this.redoStack[index])
+      if (size > this.sizeLimit) return Math.min(index + 1, removable)
+    }
+    return 0
+  }
+
+  /** What `step` keeps by `sizeOf`, measured once until a change joins it. */
+  private stepSize(step: UndoStep<C>): number {
+    let size = this.sizes.get(step)
+    if (size === undefined) {
+      size = 0
+      for (const change of step.changes) size += this.sizeOf?.(change) ?? 0
+      this.sizes.set(step, size)
+    }
+    return size
   }
 }
 

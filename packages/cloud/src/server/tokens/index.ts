@@ -1,11 +1,9 @@
 export {
   contractTokenRoutes,
-  declaredTokenRoute,
   grantReach,
   grantReaches,
   refuseTokenRoute,
   scopesAllow,
-  tokenRoute,
   tokenRoutes,
   type ContractTokenRoute,
   type GrantReach,

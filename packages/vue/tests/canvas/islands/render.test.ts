@@ -47,6 +47,19 @@ function withGlobals<T>(globals: Record<string, unknown>, run: () => T): T {
 }
 
 describe('preview island elements', () => {
+  // Vue compares styles by identity, and setting them again is most of what a change costs.
+  test('a layer that looks the same keeps the style it was rendered with', () => {
+    const styled = (color: string): DesignElement => ({
+      ...element('div', {}),
+      inlineStyle: { color }
+    })
+    const kept = { ...context, styles: new Map() }
+    const style = (color: string) => renderElement(kept, styled(color), 'Box').props?.style
+    const red = style('red')
+    expect(style('red')).toBe(red)
+    expect(style('blue')).toEqual({ color: 'blue' })
+  })
+
   // The shadcn/ui kit links its "View in Shadcn" labels to the docs; following one in preview
   // must not take the editor away from the document.
   test("a text's link opens in a new tab", () => {

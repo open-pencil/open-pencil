@@ -179,3 +179,31 @@ describe('describe text contrast', () => {
     expect(describeTextOnBackground('#949494', '#FFFFFF', 24, 400, 1, largeRun)).toEqual([])
   })
 })
+
+describe('describe issue severity', () => {
+  function severitiesNamed(name: string): (string | undefined)[] {
+    const { figma, graph } = setupToolTest()
+    const row = figma.createFrame()
+    row.name = name
+    row.resize(200, 60)
+    row.layoutMode = 'HORIZONTAL'
+    graph.updateNode(row.id, { primaryAxisSizing: 'FIXED', primaryAxisAlign: 'SPACE_BETWEEN' })
+    for (let i = 0; i < 2; i++) {
+      const child = figma.createRectangle()
+      child.name = name
+      child.resize(150, 20)
+      row.appendChild(child)
+    }
+    graph.updateNode(row.id, { strokes: [{ ...VISIBLE_STROKE, visible: false }] })
+    const result = getTool('describe').execute(figma, { id: row.id }) as ToolResult
+    return ((result.issues ?? []) as DescribedIssue[]).map((issue) => issue.severity)
+  }
+
+  test('does not depend on what the layers are called', () => {
+    const plain = severitiesNamed('Menu')
+    expect(plain).toEqual(expect.arrayContaining(['info', 'warning']))
+    expect(plain).not.toContain('error')
+    expect(severitiesNamed('Overflow menu')).toEqual(plain)
+    expect(severitiesNamed('Invisible uppercase at')).toEqual(plain)
+  })
+})

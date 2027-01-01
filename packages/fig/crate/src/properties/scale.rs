@@ -1,6 +1,8 @@
 //! Distances an instance's uniform scale multiplies (`packages/fig/src/instance-overrides/scale/`).
 
-use crate::model::{NodeChange, Number, NumberUnits, Vector};
+use crate::model::{
+    GUIDGridTrackSizeMap, GridTrackSizingType, NodeChange, Number, NumberUnits, Vector, unshared,
+};
 
 /// A length times an instance's scale, as Figma computes it: both at single precision, and the
 /// product rounded to single precision, as a file stores it. Figma multiplies at every instance
@@ -64,6 +66,22 @@ fn times_decoration(number: Option<&mut Number>, factor: f64) {
     }
 }
 
+/// The fixed tracks of a grid; the others share room or fit their layers (`scaleTrackSizes`).
+fn times_fixed_tracks(sizes: Option<&mut GUIDGridTrackSizeMap>, factor: f64) {
+    let tracks = sizes.into_iter().flat_map(|sizes| &mut sizes.entries);
+    for track in tracks
+        .flatten()
+        .filter_map(|entry| unshared(&mut entry.track_size))
+    {
+        let sizings = [&mut track.min_sizing, &mut track.max_sizing];
+        for sizing in sizings.into_iter().filter_map(unshared) {
+            if sizing.r#type == Some(GridTrackSizingType::Fixed) {
+                times(&mut sizing.value, factor);
+            }
+        }
+    }
+}
+
 /// A record's length field, by its accessor.
 type Length = fn(&mut NodeChange) -> Option<&mut f64>;
 
@@ -71,7 +89,7 @@ type Length = fn(&mut NodeChange) -> Option<&mut f64>;
 /// leaving its size and position to the page-wide replay.
 pub fn scale(props: &mut NodeChange, factor: f64) {
     scale_text(props, factor);
-    let lengths: [Length; 13] = [
+    let lengths: [Length; 15] = [
         NodeChange::stroke_weight_mut,
         NodeChange::corner_radius_mut,
         NodeChange::rectangle_top_left_corner_radius_mut,
@@ -85,12 +103,16 @@ pub fn scale(props: &mut NodeChange, factor: f64) {
         NodeChange::stack_vertical_padding_mut,
         NodeChange::stack_padding_right_mut,
         NodeChange::stack_padding_bottom_mut,
+        NodeChange::grid_row_gap_mut,
+        NodeChange::grid_column_gap_mut,
     ];
     for length in lengths {
         if let Some(length) = length(props) {
             *length *= factor;
         }
     }
+    times_fixed_tracks(props.grid_columns_sizing_mut(), factor);
+    times_fixed_tracks(props.grid_rows_sizing_mut(), factor);
     // Size limits, whose unset axes are zero or infinite and stay so.
     if let Some(limit) = props.min_size_mut() {
         times_vector(&mut limit.value, factor);

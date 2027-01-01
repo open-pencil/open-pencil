@@ -2,8 +2,7 @@ import { uuidParamSchema, type CloudTokenScope } from '#cloud/contract'
 import type { CloudActor, CloudAppGrant } from '#cloud/server/auth'
 import type { CloudDatabase } from '#cloud/server/db'
 import { ORPCError } from '@orpc/client'
-import type { Context, MiddlewareHandler } from 'hono'
-import { matchedRoutes } from 'hono/route'
+import type { Context } from 'hono'
 import { TrieRouter } from 'hono/router/trie-router'
 import type { Kysely } from 'kysely'
 import * as v from 'valibot'
@@ -27,17 +26,6 @@ export type GrantReach = (
   target: Exclude<TokenRouteTarget, 'account'>,
   id: string
 ) => Promise<boolean>
-
-/**
- * What a declaring middleware reads, which every API route's environment has: the route's
- * parameters, which its `validatedParams` validator checked before it.
- */
-type TokenRouteEnvironment = {
-  Variables: { actor?: CloudActor; grantReach?: GrantReach }
-}
-
-/** Each declaring middleware's declaration, found again through the routes a request matched. */
-const declared = new WeakMap<object, TokenRoute>()
 
 const PARAMETERS: Record<Exclude<TokenRouteTarget, 'account'>, string> = {
   workspace: 'workspaceId',
@@ -71,29 +59,6 @@ export async function grantReaches(
   return row?.workspaceId === workspaceId
 }
 
-type ValidatedParams = { out: { param: Partial<Record<string, string>> } }
-
-function declare(
-  route: TokenRoute
-): MiddlewareHandler<TokenRouteEnvironment, string, ValidatedParams> {
-  const middleware: MiddlewareHandler<TokenRouteEnvironment, string, ValidatedParams> = async (
-    context,
-    next
-  ) => {
-    const grant = context.get('actor')?.grant
-    if (!grant || route.target === 'account') return next()
-    const reach = context.get('grantReach')
-    const id = context.req.valid('param')[PARAMETERS[route.target]]
-    // A grant reaches only its own workspace; anything outside it is answered as absent.
-    if (!reach || !id || !(await reach(route.target, id))) {
-      return context.json({ error: { code: 'not_found' as const } }, 404)
-    }
-    return next()
-  }
-  declared.set(middleware, route)
-  return middleware
-}
-
 /**
  * The declarations a route takes for `scope`: what it works on, and for an account route whether it
  * answers an app with its grant's workspace alone.
@@ -116,34 +81,13 @@ function routesFor(scope: CloudTokenScope) {
 }
 
 /**
- * What tokens a route takes, as data: what a contract route declares (`contractTokenRoutes`). A
- * route without one takes a signed-in session alone.
+ * What tokens a contract route takes: what scope, and what it works on (`contractTokenRoutes`). A
+ * route without one takes a signed-in session alone, so a route added later stays closed to tokens
+ * until it says otherwise (`requireActiveActor`).
  */
 export const tokenRoutes = {
   read: routesFor('documents:read'),
   write: routesFor('documents:write')
-}
-
-/** The routes a token reaches, each declared on a Hono route itself after its parameters. */
-function declarations(routes: ReturnType<typeof routesFor>) {
-  return {
-    account: declare(routes.account),
-    personal: declare(routes.personal),
-    grant: declare(routes.grant),
-    workspace: declare(routes.workspace),
-    document: declare(routes.document),
-    upload: declare(routes.upload)
-  }
-}
-
-/**
- * The routes a token reaches, each declared on the route itself after its parameters: what scope
- * it takes and what it works on. A route without one takes a signed-in session alone, so a route
- * added later stays closed to tokens until it says otherwise (`requireActiveActor`).
- */
-export const tokenRoute = {
-  read: declarations(tokenRoutes.read),
-  write: declarations(tokenRoutes.write)
 }
 
 /** A contract route's token declaration, by its HTTP method and path. */
@@ -173,9 +117,9 @@ function routeParameters(input: unknown): Partial<Record<string, unknown>> {
 }
 
 /**
- * Holds an app's token to its grant on contract routes, as `tokenRoute` does on Hono routes: the
- * workspace, document, or upload a route names must be within it, or the route answers as if it
- * were absent. `routes` are the declarations of one contract's procedures, by name.
+ * Holds an app's token to its grant on contract routes: the workspace, document, or upload a route
+ * names must be within it, or the route answers as if it were absent. `routes` are the declarations
+ * of one contract's procedures, by name.
  */
 export function grantReach(routes: Partial<Record<string, TokenRoute>>) {
   return async <T>(
@@ -199,15 +143,6 @@ export function grantReach(routes: Partial<Record<string, TokenRoute>>) {
     }
     return options.next()
   }
-}
-
-/** The token declaration of the route a request reached, when it has one. */
-export function declaredTokenRoute(context: Context): TokenRoute | undefined {
-  for (const route of matchedRoutes(context)) {
-    const declaration = declared.get(route.handler)
-    if (declaration) return declaration
-  }
-  return undefined
 }
 
 /** Whether a token's scopes cover the one a route takes; writing includes reading. */

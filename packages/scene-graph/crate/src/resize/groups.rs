@@ -101,7 +101,7 @@ impl Resize<'_, '_> {
         after: Size,
     ) {
         for at in self.page.children(group) {
-            if self.page.bound[usize::from(at)].kept.place {
+            if self.page.bound[at].kept.place {
                 continue;
             }
             let Some(layer) = self.page.layer(at) else {
@@ -168,7 +168,7 @@ impl Resize<'_, '_> {
     ) -> Option<(Placement, Vec2)> {
         let current = layer.placement;
         let boolean = layer.node_type == Kind::BooleanOperation;
-        let sized = |origin: Point, size: kurbo::Size| Placement {
+        let sized = |origin: Point, size: Size| Placement {
             x: origin.x,
             y: origin.y,
             width: size.width,
@@ -189,12 +189,7 @@ impl Resize<'_, '_> {
             return None;
         }
         let bounds = self.bounds(children, Affine::IDENTITY).unwrap_or_default();
-        // Its turn is about its center, so its new box is where its axes still draw the layers in
-        // the same place.
-        let corner = current.matrix(false) * bounds.origin();
-        let turned = sized(Point::ORIGIN, bounds.size());
-        let origin = corner - turned.turn(false).translation();
-        Some((sized(origin, bounds.size()), bounds.origin().to_vec2()))
+        Some((current.covering(bounds, false), bounds.origin().to_vec2()))
     }
 
     /// The box around the layers a group's box covers, in the axes `to_axes` takes its own to: the
