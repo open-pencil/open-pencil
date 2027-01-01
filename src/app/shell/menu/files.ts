@@ -13,7 +13,6 @@ import { messageStores } from '@open-pencil/vue/i18n'
 
 import { setOpenPencilOpenFileHandler } from '@/app/browser-bridge'
 import { resolveBrowserFileURL } from '@/app/document/io/browser'
-import { isFigArchiveName } from '@/app/document/io/names'
 import { readFileModified } from '@/app/document/io/source/modified'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -21,7 +20,6 @@ import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { rememberRecentFile } from '@/app/recent-files'
 import { toast } from '@/app/shell/ui'
 import { getTabsSnapshot, openFileInNewTab, switchTab } from '@/app/tabs'
-import type { DesignFile } from '@/app/tabs/open/file'
 import { findTabByFileIdentity } from '@/app/tabs/open/identity'
 import { isTauri } from '@/app/tauri/env'
 import { IS_BROWSER } from '@/constants'
@@ -143,7 +141,7 @@ export async function openDesignFileBatch<T>(
 
 /** A design file read on desktop, and when it last changed, a time never newer than its bytes. */
 export interface TauriDesignFile {
-  file: DesignFile
+  file: { name: string; bytes: Uint8Array<ArrayBuffer> }
   modified: number | null
 }
 
@@ -152,9 +150,7 @@ export async function readTauriDesignFile(path: string): Promise<TauriDesignFile
   // Read before the bytes: a write in between leaves an older time, which a save checks against.
   const modified = await readFileModified({ path })
   const bytes = await readFile(path)
-  const name = basename(path) || 'file.fig'
-  const file = isFigArchiveName(name) ? { name, figBytes: bytes } : new File([bytes], name)
-  return { file, modified }
+  return { file: { name: basename(path) || 'file.fig', bytes }, modified }
 }
 
 export async function chooseTauriOpenPaths(): Promise<string[]> {

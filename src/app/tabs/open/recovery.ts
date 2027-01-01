@@ -9,7 +9,6 @@ import {
 } from '@/app/document/recovery'
 import { recoverySessionId, recoverySessionStates } from '@/app/document/recovery/session'
 import type { EditorStore } from '@/app/editor/session'
-import { figFile } from '@/app/tabs/open/fig'
 import { findTabByFileIdentity } from '@/app/tabs/open/identity'
 import {
   failPreparation,
@@ -111,7 +110,7 @@ async function openClaimedCopy(snapshot: RecoverySnapshot): Promise<EditorStore>
   let succeeded = false
   try {
     load.update({ phase: 'reading', detail: snapshot.documentName })
-    const file = figFile(snapshot.figBytes, snapshot.documentName)
+    const file = new File([snapshot.figBytes], `${snapshot.documentName}.fig`)
     load.update({ phase: 'decoding', detail: snapshot.documentName })
     const imported = await readFigDocument(file, load.signal)
     const source = await fileToRestore(snapshot.source)

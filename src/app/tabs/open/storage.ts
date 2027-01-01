@@ -26,7 +26,6 @@ import {
 } from '@/app/storage/local-store'
 import { seedStorageCanvasFromRemote } from '@/app/storage/sync/persist'
 import type { StorageContentWithBase } from '@/app/storage/sync/types'
-import { figFile } from '@/app/tabs/open/fig'
 import {
   failPreparation,
   releaseOpeningTab,
@@ -163,9 +162,8 @@ async function showStorageDocument(
     return
   }
   const { bytes, base } = given ?? (await readStorageDocument(binding, document, load))
-  const file = figFile(bytes, document.name)
   load.update({ phase: 'decoding', detail: document.name })
-  const imported = await readFigDocument(file, load.signal)
+  const imported = await readFigDocument(bytes, load.signal)
   try {
     beforeReplace?.()
   } catch (error) {

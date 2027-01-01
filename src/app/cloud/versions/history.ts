@@ -3,9 +3,9 @@ import { ref, shallowReactive, shallowRef } from 'vue'
 import { downloadCloudDocument } from '@open-pencil/cloud/client'
 import type { DocumentVersion } from '@open-pencil/cloud/contract'
 
+import { readFigDocument } from '@/app/document/io/fig'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { storageFetch } from '@/app/integrations/storage/s3/fetch'
-import { readFigBytes } from '@/app/tabs'
 
 import { cloudShareTarget } from '../sharing/document'
 
@@ -154,7 +154,7 @@ export async function previewVersion(store: EditorStore, version: DocumentVersio
     )
     const bytes = await downloadCloudDocument(download, storageFetch, { signal: load.signal })
     const name = document.state.documentName
-    preview = createEditorStore(await readFigBytes(bytes, name, load.signal))
+    preview = createEditorStore(await readFigDocument(bytes, load.signal))
     preview.state.documentName = name
     preview.setReadOnly(true)
   } catch (error) {

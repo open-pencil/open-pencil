@@ -38,8 +38,11 @@ class EditedOpeningTabError extends Error {
   }
 }
 
-// Desktop already has the archive bytes. Reading them back through a File fails above 100 MiB in WebKit.
-export type DesignFile = File | { name: string; figBytes: Uint8Array }
+/**
+ * A file the browser granted, or one whose bytes are already read. Those are never wrapped in a
+ * File to be read back: WebKit fails to read one over 100 MiB on macOS 27.3.
+ */
+export type DesignFile = File | { name: string; bytes: Uint8Array<ArrayBuffer> }
 
 function isDOMImportFile(file: DesignFile): boolean {
   return /\.(html?|xhtml)$/i.test(file.name)
@@ -184,8 +187,9 @@ async function finishFileOpen(
   }
   try {
     load.signal.throwIfAborted()
-    if (kind === 'dom-import' && !('figBytes' in file)) {
-      await store.openDOMFile(file, {
+    if (kind === 'dom-import') {
+      const page = file instanceof File ? file : new File([file.bytes], file.name)
+      await store.openDOMFile(page, {
         handle,
         path,
         webPage,
@@ -242,19 +246,22 @@ async function showFileGraph(
 ) {
   await untilAborted(nextFrame(), load.signal)
   load.update({ phase: 'reading', detail: file.name })
-  const isFig = 'figBytes' in file || isFigArchiveName(file.name)
+  const isFig = isFigArchiveName(file.name)
   let imported: SceneGraph
   let sourceFormat: string
   if (isFig) {
     load.update({ phase: 'decoding', detail: file.name })
-    imported = await readFigDocument('figBytes' in file ? file.figBytes : file, load.signal)
+    imported = await readFigDocument(file instanceof File ? file : file.bytes, load.signal)
     sourceFormat = 'fig'
   } else {
-    const data = new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
+    const data =
+      file instanceof File
+        ? new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
+        : file.bytes
     const reading = io.readDocument(
       {
         name: file.name,
-        mimeType: file.type || undefined,
+        mimeType: file instanceof File ? file.type || undefined : undefined,
         data,
         readAsset: documentAssetReader(path)
       },

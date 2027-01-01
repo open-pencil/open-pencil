@@ -23,7 +23,6 @@ import {
 
 export { isTabIdFromAnotherPageLoad } from '@/app/tabs/id'
 export { openFileInNewTab } from '@/app/tabs/open/file'
-export { readFigBytes } from '@/app/tabs/open/fig'
 export {
   discardRecoverySnapshot,
   listRecoverySnapshots,

@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
+import * as fig from '@open-pencil/core/io/formats/fig'
 import { createDeferred } from '@open-pencil/std/async'
 
 import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
@@ -393,7 +393,7 @@ describe('a window opening a document another window opens newer meanwhile', () 
     })
     const opening = openWindow()
     await downloaded.promise
-    storage.provider.saveElsewhere(binding.documentId, await exportFigFile(newer.graph))
+    storage.provider.saveElsewhere(binding.documentId, await fig.exportFigFile(newer.graph))
     const other = await openWindow()
     await meanwhile?.()
     shown.resolve(undefined)
@@ -416,6 +416,19 @@ describe('a window opening a document another window opens newer meanwhile', () 
     expect(frameNames(opened)).toEqual(['Newer'])
     expect(await framesIn(await local())).toEqual(['Newer'])
   })
+})
+
+test('a stored document opens without reading its bytes back from a File', async () => {
+  const readFile = spyOn(fig, 'readFigFile')
+  const [document] = await storage.provider.adapter.listDocuments()
+  const store = await openStorageDocumentInNewTab(document, location)
+  try {
+    expect(store.getStorageBinding()?.documentId).toBe(document.id)
+    expect(readFile).not.toHaveBeenCalled()
+  } finally {
+    const tab = getTabForStore(store)
+    if (tab) await closeTab(tab.id)
+  }
 })
 
 describe('a document that holds nothing yet, opened in two windows', () => {
