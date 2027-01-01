@@ -11,7 +11,7 @@ mod relative;
 
 use std::collections::HashMap;
 
-use kurbo::Size;
+use kurbo::{Affine, Size};
 use open_pencil_fig::Expansion;
 use open_pencil_fig::constraints::{
     Axis, constrained, keep_locked_ratio, locked_ratio, moved_by_locked_ratio, resized_in_place,
@@ -74,6 +74,29 @@ fn unstretched(constraint: ConstraintType, bound: bool) -> ConstraintType {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct GroupAxes {
+    to_frame: Affine,
+    turned: bool,
+}
+
+impl GroupAxes {
+    fn of(group: &Placement) -> Self {
+        Self {
+            to_frame: group.matrix(false),
+            turned: group.is_turned(),
+        }
+    }
+
+    fn holding(self, group: &Placement) -> Self {
+        let inner = Self::of(group);
+        Self {
+            to_frame: self.to_frame * inner.to_frame,
+            turned: self.turned || inner.turned,
+        }
+    }
+}
+
 /// Where a layer's constraints put it once the frame it is in goes from `before` to `after`.
 fn constrained_box(
     layer: &Layer,
@@ -81,10 +104,11 @@ fn constrained_box(
     before: Size,
     after: Size,
     sides: BoundSides,
+    turned: bool,
 ) -> Placed {
     let horizontal = layer.shape.horizontal_constraint.saved();
     let vertical = layer.shape.vertical_constraint.saved();
-    let follows = sides.width && sides.height && !layer.placement.is_turned();
+    let follows = sides.width && sides.height && !turned;
     let moving_ratio = kept_ratio(layer).filter(|_| follows);
     let (move_x, move_y) = moving_ratio.map_or((0.0, 0.0), |ratio| {
         let (h, v) = (Some(&horizontal), Some(&vertical));
@@ -202,11 +226,13 @@ impl Resize<'_, '_> {
         layer: &Layer,
         place: Placed,
         (before, after): (Size, Size),
-        basis: Option<Size>,
+        group: Option<GroupAxes>,
     ) -> Placed {
         let sides = self.page.bound[at].sides;
-        let placed = constrained_box(layer, place, before, after, sides);
+        let turned = layer.placement.is_turned() || group.is_some_and(|group| group.turned);
+        let placed = constrained_box(layer, place, before, after, sides, turned);
         let ratio = placing_ratio(layer, sides);
+        let basis = group.is_none().then_some(after);
         relative::shared_box(layer, placed, ratio, basis, self.viewport)
     }
 
@@ -258,18 +284,18 @@ impl Resize<'_, '_> {
                 continue;
             }
             if is_fitted(child.node_type) {
-                self.place_grouped(at, start.matrix(false), before, after);
+                self.place_grouped(at, GroupAxes::of(&start), before, after);
                 continue;
             }
             let place = Placed::from(&start);
-            let placed = self.child_box(at, child, place, (before, after), Some(after));
+            let placed = self.child_box(at, child, place, (before, after), None);
             self.place(at, placed, None);
         }
     }
 
     /// Writes a layer's box, which `to_parent` takes to its parent's axes where it is in a
     /// frame's further up, then places the layers in it.
-    fn place(&mut self, at: OccurrenceId, placed: Placed, to_parent: Option<kurbo::Affine>) {
+    fn place(&mut self, at: OccurrenceId, placed: Placed, to_parent: Option<Affine>) {
         let Some(layer) = self.page.layer(at) else {
             return;
         };

@@ -444,6 +444,42 @@ test('groups fit around the layers in them in both readers', async () => {
   expect(shown('Layer 90')).toMatchObject({ x: 71, y: 53, width: 10, height: 10 })
 })
 
+test('an upright locked layer is moved by its ratio in a group unless the group is turned, in both readers', async () => {
+  const locked: Partial<NodeChange> = {
+    size: { x: 30, y: 45 },
+    transform: at(0, 0),
+    targetAspectRatio: { value: { x: 30, y: 45 } },
+    variableConsumptionMap: boundTo({ WIDTH: CHILD }),
+    ...constrained('STRETCH', 'MAX')
+  }
+  const box = { ...group, size: { x: 30, y: 45 } }
+  const shown = await resizedInBoth(
+    [
+      layer(60, FRAME, { ...box, transform: at(10, 10) }),
+      layer(61, 60, locked),
+      layer(70, FRAME, { ...box, transform: turned(180, 40, 55) }),
+      layer(71, 70, locked),
+      layer(80, FRAME, { ...box, transform: turned(180, 40, 55) }),
+      layer(81, 80, { ...box, transform: at(0, 0) }),
+      layer(82, 81, locked)
+    ],
+    { size: { x: 100, y: 100 } },
+    [130, 110],
+    { WIDTH, HEIGHT },
+    { [CHILD]: 34 }
+  )
+  const boxOf = (name: string) => {
+    const { x, y, width, height } = shown(name)
+    return [x, y, width, height].map(Math.round)
+  }
+  expect(boxOf('Layer 60')).toEqual([10, -25, 30, 45])
+  expect(boxOf('Layer 70')).toEqual([10, 20, 30, 45])
+  expect(boxOf('Layer 80')).toEqual([10, 20, 30, 45])
+  for (const name of ['Layer 61', 'Layer 71', 'Layer 82']) {
+    expect(boxOf(name)).toEqual([0, 0, 34, 51])
+  }
+})
+
 test('booleans move with their operands, or fit around them, in both readers', async () => {
   const boolean: Partial<NodeChange> = {
     type: 'BOOLEAN_OPERATION',

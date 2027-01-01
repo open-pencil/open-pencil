@@ -3,7 +3,6 @@ import { pick } from 'es-toolkit/object'
 import { movedByLockedRatio, placingConstraints, type BoundSides } from './bound-placement'
 import { constrainedAxis, keepLockedRatio } from './constrained-axis'
 import { CONSTRAINT_PARENT_TYPES, resizedChildRect } from './constraints'
-import { getNodeLocalMatrix } from './coordinate'
 import {
   cloneVectorNetwork,
   copyDerivedGlyphs,
@@ -13,6 +12,7 @@ import {
   scaleGeometryPaths
 } from './copy'
 import { computeAccurateBounds } from './cubic'
+import { groupAxes, type GroupAxes } from './group-axes'
 import {
   groupFitChanges,
   movedBooleanBox,
@@ -441,16 +441,19 @@ function childRect(
   box: Rect,
   frameBefore: Size,
   frameAfter: Size,
-  relativeSizeParent: Size | null
+  group: GroupAxes | null
 ): ConstrainedRect {
   const bound = plan.keptSizes.get(child.id)?.bound
   const { horizontal, vertical, aspectRatio } = placingConstraints(child, bound)
   const rect = constrainedChildRect(box, frameBefore, frameAfter, horizontal, vertical, aspectRatio)
-  const moved = movedByLockedRatio(child, bound, frameBefore, frameAfter)
-  rect.x += moved.x
-  rect.y += moved.y
+  if (!group?.turned) {
+    const moved = movedByLockedRatio(child, bound, frameBefore, frameAfter)
+    rect.x += moved.x
+    rect.y += moved.y
+  }
   const sharing = bound?.keepRatio === false ? { ...child, targetAspectRatio: null } : child
-  return relativeChildRect(sharing, rect, relativeSizeParent, plan.viewport)
+  // A group is no box to be a share of, but the viewport still is.
+  return relativeChildRect(sharing, rect, group ? null : frameAfter, plan.viewport)
 }
 
 /** Writes where a layer's constraints put it, then places its own children. */
@@ -489,7 +492,7 @@ function placeConstrained(
 function placeGroupedLayers(
   plan: ResizePlan,
   group: SceneNode,
-  toFrame: Mat3,
+  axes: GroupAxes,
   frameBefore: Size,
   frameAfter: Size
 ) {
@@ -499,15 +502,13 @@ function placeGroupedLayers(
     const start = startOf(plan, childId)
     if (!child || !original || !start) continue
     if (FITTED_CONTAINER_TYPES.has(child.type)) {
-      const inner = Matrix.multiply(toFrame, getNodeLocalMatrix(start))
-      placeGroupedLayers(plan, start, inner, frameBefore, frameAfter)
+      placeGroupedLayers(plan, start, groupAxes(start, axes), frameBefore, frameAfter)
       continue
     }
-    const inFrame = Matrix.mapPoint(toFrame, original)
-    // A group is no box to be a share of, but the viewport still is.
+    const inFrame = Matrix.mapPoint(axes.toFrame, original)
     const box = { ...inFrame, width: original.width, height: original.height }
-    const rect = childRect(plan, child, box, frameBefore, frameAfter, null)
-    placeConstrained(plan, child, original, rect, Matrix.invert(toFrame))
+    const rect = childRect(plan, child, box, frameBefore, frameAfter, axes)
+    placeConstrained(plan, child, original, rect, Matrix.invert(axes.toFrame))
   }
   fitPlannedGroup(plan, group.id)
 }
@@ -569,12 +570,12 @@ function placeChildren(plan: ResizePlan, parentId: string, parentBefore: Size, p
     }
     if (!scalesChildren && FITTED_CONTAINER_TYPES.has(child.type)) {
       const start = { ...child, ...original }
-      placeGroupedLayers(plan, start, getNodeLocalMatrix(start), parentBefore, parentAfter)
+      placeGroupedLayers(plan, start, groupAxes(start), parentBefore, parentAfter)
       continue
     }
     const rect: ConstrainedRect = scalesChildren
       ? scaledChildRect(original, parentBefore, parentAfter)
-      : childRect(plan, child, original, parentBefore, parentAfter, parentAfter)
+      : childRect(plan, child, original, parentBefore, parentAfter, null)
     placeConstrained(plan, child, original, rect, null)
   }
 }

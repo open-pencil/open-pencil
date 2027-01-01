@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { boxOf, expectClose } from '#core-tests/helpers/bound-size'
 
 import { SceneGraph, type ConstraintType, type SceneNode } from '@open-pencil/scene-graph'
+import { getAbsolutePositionFull } from '@open-pencil/scene-graph/coordinate'
 
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
@@ -14,11 +15,19 @@ interface Setup {
   size: readonly [width: number, height: number]
   constraints: readonly [ConstraintType, ConstraintType]
   bound: BoundSides
+  groups?: readonly number[]
   transform?: Partial<Pick<SceneNode, 'rotation' | 'skew' | 'flipX' | 'flipY'>>
 }
 
-/** A layer at 10, 10 in a frame, both sized by variables with a value for each mode. */
-function boundLayers({ frame, size: [width, height], constraints, bound, transform }: Setup) {
+/** A layer at 10, 10 in a frame or in `groups` turned by these angles, sized by a mode's variables. */
+function boundLayers({
+  frame,
+  size: [width, height],
+  constraints,
+  bound,
+  groups = [],
+  transform
+}: Setup) {
   const graph = new SceneGraph()
   const tokens = graph.createCollection('Sizes')
   const modes = [tokens.defaultModeId]
@@ -43,10 +52,19 @@ function boundLayers({ frame, size: [width, height], constraints, bound, transfo
     boundVariables: bind(frame)
   })
   const boundVariables = bind(bound)
-  const layer = (locksRatio: boolean) =>
-    graph.createNode('RECTANGLE', parent.id, {
-      x: 10,
-      y: 10,
+  const start = { x: 10, y: 10 }
+  const holder = () =>
+    groups.reduce(
+      (held, rotation) => ({
+        id: graph.createNode('GROUP', held.id, { ...held.at, width, height, rotation }).id,
+        at: { x: 0, y: 0 }
+      }),
+      { id: parent.id, at: start }
+    )
+  const layer = (locksRatio: boolean) => {
+    const { id, at } = holder()
+    return graph.createNode('RECTANGLE', id, {
+      ...at,
       width,
       height,
       horizontalConstraint: constraints[0],
@@ -55,11 +73,12 @@ function boundLayers({ frame, size: [width, height], constraints, bound, transfo
       boundVariables,
       ...transform
     })
+  }
   const setMode = (at: number) => {
     graph.updateNode(parent.id, { variableModes: { [tokens.id]: modes[at] } })
     reconcileVariableLayouts(graph, { subtrees: [parent.id] })
   }
-  return { locked: layer(true), free: layer(false), setMode }
+  return { graph, locked: layer(true), free: layer(false), setMode }
 }
 
 const FIGMA_DIGITS = 1.9
@@ -151,6 +170,34 @@ test.each<[string, BoundSides, number]>([
   setMode(1)
   expectClose(boxOf(locked), [x, 11, 40, 20], FIGMA_DIGITS)
 })
+
+test.each<[string, Setup['groups'], [Box, Box]]>([
+  ['an upright group', [0], [[10, -25, 34, 51], START]],
+  ['a turned group', [180], [[6, 14, 34, 51], START]],
+  ['an upright group in a turned one', [180, 0], [[6, 14, 34, 51], START]],
+  ['a turned group in an upright one', [0, 180], [[6, 14, 34, 51], START]]
+])(
+  'a locked layer in %s is moved by its ratio only where no group turns it',
+  (_, groups, [there, back]) => {
+    const { graph, locked, setMode } = boundLayers({
+      frame: { width: [100, 130], height: [100, 110] },
+      size: [30, 45],
+      constraints: ['STRETCH', 'MAX'],
+      bound: WIDTH,
+      groups
+    })
+    const shownBox = () => {
+      const { boundX, boundY, width, height } = getAbsolutePositionFull(locked, graph)
+      return [boundX, boundY, width, height]
+    }
+
+    setMode(1)
+    expectClose(shownBox(), there, EXACT_DIGITS)
+
+    setMode(0)
+    expectClose(shownBox(), back, EXACT_DIGITS)
+  }
+)
 
 const comesBack: [string, Setup, places: [x: number, y: number][]][] = [
   [
