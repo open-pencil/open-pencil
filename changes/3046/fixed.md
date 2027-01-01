@@ -1,0 +1,1 @@
+- Delete and Backspace leave a selected ruler guide in place while a menu or dialog is open.

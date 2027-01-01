@@ -1,6 +1,6 @@
 import { writeRecord, type YFields } from '#collab/records'
 import { ORDER_KEY_FIELD, PAGE_FIELD, PARENTS_FIELD } from '#collab/shared-tree/fields'
-import { cloneDeep, isEqual, isPlainObject, omit } from 'es-toolkit'
+import { cloneDeep, identity, isEmptyObject, isEqual, isPlainObject, omit } from 'es-toolkit'
 import * as v from 'valibot'
 import * as Y from 'yjs'
 
@@ -121,6 +121,24 @@ export function syncEncodedNodeToYMap(
   if (!omitted.includes('pluginData')) writeSpecSource(ynode, node)
 }
 
+/** A type's default fields, listed once: comparing a layer goes through all of them. */
+const defaultEntries = new Map<NodeType, readonly (readonly [string, unknown])[]>()
+
+/** The fields the room leaves out of a layer it holds as `held`, with the defaults they stand for. */
+function* absentFields(held: Record<string, unknown>): Generator<readonly [string, unknown]> {
+  if (typeof held.type !== 'string') {
+    if (!('source' in held)) yield ['source', createDefaultSourceMetadata()]
+    return
+  }
+  const type = held.type as NodeType
+  let entries = defaultEntries.get(type)
+  if (!entries) {
+    entries = Object.entries(defaultFields(type)).filter(([key]) => !IDENTITY_FIELDS.has(key))
+    defaultEntries.set(type, entries)
+  }
+  for (const entry of entries) if (!(entry[0] in held)) yield entry
+}
+
 /**
  * A layer's fields as a peer's graph takes them, every one of them: a field the room leaves out
  * holds its type's default, which a layer reset to it reads back. The room's byte arrays, such as
@@ -129,6 +147,39 @@ export function syncEncodedNodeToYMap(
  * copied with `cloneDeep`, which copies a view's own bytes.
  */
 export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
+  const props = heldFields(ynode, cloneDeep)
+  // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
+  for (const [key, value] of absentFields(props)) props[key] = cloneDeep(value)
+  props.textPicture = null
+  return props
+}
+
+/**
+ * The fields of `decodeNodeFromYjs` that `node` holds otherwise, and none when it holds them all.
+ * Joining a room compares every layer, nearly all of them the same, so this copies only what
+ * differs. The text picture is a cache the decoder clears, so it goes along only with a change.
+ */
+export function changedFieldsFromYjs(
+  node: SceneNode,
+  ynode: YjsNodeLike,
+  omitted: readonly (keyof SceneNode)[] = []
+): Partial<SceneNode> | null {
+  const held = heldFields(ynode, identity)
+  const changes: Record<string, unknown> = {}
+  const compare = (key: string, value: unknown) => {
+    // Most fields are primitives, which this compares far quicker than `isEqual` does.
+    const own: unknown = Reflect.get(node, key)
+    if (own === value || omitted.includes(key as keyof SceneNode) || isEqual(own, value)) return
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
+    changes[key] = cloneDeep(value)
+  }
+  for (const key of Object.keys(held)) compare(key, held[key])
+  for (const [key, value] of absentFields(held)) compare(key, value)
+  return isEmptyObject(changes) ? null : { ...changes, textPicture: null }
+}
+
+/** The fields the room holds of a layer, each through `copy`, or shared with the room. */
+function heldFields(ynode: YjsNodeLike, copy: <T>(value: T) => T): Record<string, unknown> {
   const props: Record<string, unknown> = {}
   let specSource: string | null = null
   let overrides: unknown
@@ -142,33 +193,23 @@ export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
       overrides = value
       continue
     }
-    // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
-    props[key] = readDecorationLengths(key, cloneDeep(value))
+    props[key] = readDecorationLengths(key, copy(value))
   }
   // A layer without overrides holds none in the room.
   props.instanceOverrides = readOverrides(overrides)
-  const type = props.type
-  if (typeof type === 'string') {
-    for (const [key, value] of Object.entries(defaultFields(type as NodeType))) {
-      // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
-      if (!(key in props) && !IDENTITY_FIELDS.has(key)) props[key] = cloneDeep(value)
-    }
-  }
   if (Array.isArray(props.derivedTextGlyphs)) {
     props.derivedTextGlyphs = readGlyphs(
       ynode.doc ? glyphOutlines(ynode.doc) : undefined,
       props.derivedTextGlyphs
     )
   }
-
-  props.source = normalizeSourceMetadata(props.source)
+  if ('source' in props) props.source = normalizeSourceMetadata(props.source)
   if ('fillGeometry' in props) props.fillGeometry = normalizeGeometryPaths(props.fillGeometry)
   if ('strokeGeometry' in props) props.strokeGeometry = normalizeGeometryPaths(props.strokeGeometry)
   if ('vectorNetwork' in props) props.vectorNetwork = normalizeRegionFills(props.vectorNetwork)
   if (specSource !== null && Array.isArray(props.pluginData)) {
     props.pluginData = withSpecSource({ pluginData: props.pluginData }, specSource)
   }
-  props.textPicture = null
   return props
 }
 
@@ -201,6 +242,7 @@ export function normalizeSourceMetadata(source: unknown): SourceMetadata {
   }
 }
 
+/** The valid paths of a layer's geometry, holding the bytes they were given rather than copies. */
 function normalizeGeometryPaths(value: unknown): GeometryPath[] {
   if (!Array.isArray(value)) return []
   const paths: GeometryPath[] = []
@@ -208,7 +250,7 @@ function normalizeGeometryPaths(value: unknown): GeometryPath[] {
     if (!isPlainObject(item) || !(item.commandsBlob instanceof Uint8Array)) continue
     paths.push({
       windingRule: item.windingRule === 'EVENODD' ? 'EVENODD' : 'NONZERO',
-      commandsBlob: new Uint8Array(item.commandsBlob)
+      commandsBlob: item.commandsBlob
     })
   }
   return paths

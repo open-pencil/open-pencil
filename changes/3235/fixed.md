@@ -1,0 +1,1 @@
+- Dashed lines stay dashed in editable PowerPoint slides.

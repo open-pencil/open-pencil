@@ -40,8 +40,8 @@ function handleRename(pageId: string, name: string) {
   emit('rename', pageId, name)
 }
 
-function handleDelete(pageId: string) {
-  deletePage(pageId)
+async function handleDelete(pageId: string) {
+  await deletePage(pageId)
   emit('delete', pageId)
 }
 
