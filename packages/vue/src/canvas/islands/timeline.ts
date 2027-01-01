@@ -72,6 +72,8 @@ function stopped(element: HTMLElement | SVGElement, played: Played) {
 interface Played {
   element: HTMLElement | SVGElement
   motion: LayerMotion
+  /** The frame whose timeline the layer plays on. */
+  frameId: string
   controls: Controls
   /** The inline style the animation's properties had before it played. */
   before: Map<string, string>
@@ -79,20 +81,24 @@ interface Played {
   drawn: Map<string, string>
 }
 
-/** Plays islands' layers' motion on a timeline the caller keeps. */
+/** Plays islands' layers' motion on timelines the caller keeps. */
 export interface IslandTimeline {
   /** Whether a timeline plays, so layers with motion are given to it. */
   readonly playing: boolean
-  /** Takes a rendered layer's element and its motion, or lets it go when the element is gone. */
-  register(path: string, element: Element | null, motion: LayerMotion): void
+  /**
+   * Takes a rendered layer's element, its motion and the frame whose timeline it plays on, or lets
+   * it go when the element is gone.
+   */
+  register(path: string, element: Element | null, motion: LayerMotion, frameId: string): void
 }
 
 /**
  * The timeline an island's layers play on: each layer's motion as a Motion animation, held
- * paused and set every frame to `time`, the timeline position the canvas draws, so the island
- * and the canvas around it show the same moment. Without a time, layers rest as designed.
+ * paused and set every frame to `time`, the position the canvas draws its frame's timeline at, so
+ * the island and the canvas around it show the same moment. `time` of no frame is the island's own;
+ * without one, layers rest as designed.
  */
-export function useIslandTimeline(time: () => number | null): IslandTimeline {
+export function useIslandTimeline(time: (frameId?: string) => number | null): IslandTimeline {
   const playing = new Map<string, Played>()
   const stop = (path: string) => {
     const current = playing.get(path)
@@ -100,9 +106,9 @@ export function useIslandTimeline(time: () => number | null): IslandTimeline {
     playing.delete(path)
   }
   useRafFn(() => {
-    const at = time()
-    if (at === null) return
     for (const played of playing.values()) {
+      const at = time(played.frameId)
+      if (at === null) continue
       // What the animation drew last frame, before this one moves it on.
       played.drawn = inlineValues(played.element, played.before.keys())
       played.controls.time = at
@@ -115,9 +121,10 @@ export function useIslandTimeline(time: () => number | null): IslandTimeline {
     get playing() {
       return time() !== null
     },
-    register(path, element, motion) {
+    register(path, element, motion, frameId) {
       const current = playing.get(path)
-      if (current?.element === element && current.motion === motion) return
+      if (current?.element === element && current.motion === motion && current.frameId === frameId)
+        return
       stop(path)
       if (!(element instanceof HTMLElement || element instanceof SVGElement) || time() === null)
         return
@@ -125,10 +132,11 @@ export function useIslandTimeline(time: () => number | null): IslandTimeline {
       const before = inlineValues(element, writtenProperties(Object.keys(keyframes)))
       const controls = animate(element, keyframes, options)
       controls.pause()
-      controls.time = time() ?? 0
+      controls.time = time(frameId) ?? 0
       playing.set(path, {
         element,
         motion,
+        frameId,
         controls,
         before,
         drawn: inlineValues(element, before.keys())

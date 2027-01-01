@@ -32,11 +32,16 @@ export function defaultKeyframeEasing(): Easing {
   return { easing: 'CUSTOM_CUBIC', bezier: { x1: 0.5, y1: 0, x2: 0.5, y2: 1 } }
 }
 
-/** The frame whose timeline a layer plays in: the top-level frame it is in, itself included. */
+/**
+ * The frame whose timeline a layer plays in: the top-level frame it is in, itself included. A
+ * section on the page only groups frames, so each frame in one keeps its own timeline, as in Figma.
+ */
 export function timelineFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   return graph.closest(node.id, (layer) => {
-    const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
-    return layer.type !== 'CANVAS' && parent?.type === 'CANVAS'
+    if (layer.type === 'CANVAS' || !layer.parentId) return false
+    // A section inside a frame is part of that frame, whose timeline it plays on.
+    const holder = graph.closest(layer.parentId, (around) => around.type !== 'SECTION')
+    return holder?.type === 'CANVAS'
   })
 }
 

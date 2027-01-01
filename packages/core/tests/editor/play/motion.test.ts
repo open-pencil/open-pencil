@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, liveFrames } from '@open-pencil/core'
 import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+
+import { previewMoments } from '#core/editor/views/preview'
 
 /** The clock preview reads, moved by hand, in seconds. */
 let now = 100
@@ -53,6 +55,51 @@ function animated() {
 }
 
 describe("preview plays frames' timelines", () => {
+  test('a frame in a section plays its own timeline, past the 2 s default', () => {
+    const { editor, looping } = animated()
+    const section = editor.graph.createNode('SECTION', editor.state.currentPageId)
+    editor.graph.reparentNode(looping, section.id)
+    editor.graph.updateNode(looping, { timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 5 } })
+    editor.startPlay()
+    now += 3
+    expect(editor.playTimelineTime(looping)).toBeCloseTo(3)
+  })
+
+  test('frames in one section play on the canvas each on its own timeline', () => {
+    const { editor, looping, waiting } = animated()
+    const { graph, state } = editor
+    graph.deleteNode(waiting)
+    const section = graph.createNode('SECTION', state.currentPageId)
+    const [layer] = graph.getChildren(looping)
+    const other = graph.createNode('FRAME', section.id, {
+      timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 5 }
+    })
+    const slow = graph.createNode('RECTANGLE', other.id, { keyframeTracks: layer.keyframeTracks })
+    graph.reparentNode(looping, section.id)
+    editor.startPlay()
+    now += 2.5
+    const { frames } = liveFrames(graph, state)
+    expect(frames.map(({ frameId, layerIds }) => [frameId, layerIds])).toEqual([
+      [other.id, [slow.id]],
+      [looping, [layer.id]]
+    ])
+    // The 2 s frame is half a second into its second turn; the 5 s one is still in its first.
+    const times = previewMoments(graph, frames, now).map(({ time }) => time)
+    expect(times[0]).toBeCloseTo(2.5)
+    expect(times[1]).toBeCloseTo(0.5)
+  })
+
+  test('a section played in place plays its frames, and says so', () => {
+    const { editor, looping } = animated()
+    const section = editor.graph.createNode('SECTION', editor.state.currentPageId)
+    editor.graph.reparentNode(looping, section.id)
+    editor.playFrame(section.id)
+    expect(editor.framePlay(section.id).state).toBe('playing')
+    expect(liveFrames(editor.graph, editor.state).frames.map(({ frameId }) => frameId)).toEqual([
+      looping
+    ])
+  })
+
   test('a frame plays from when preview opens, starting over when it loops', () => {
     const { editor, looping } = animated()
     expect(editor.playTimelineTime(looping)).toBeNull()

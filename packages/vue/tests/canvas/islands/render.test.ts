@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { VNode } from 'vue'
+import { isVNode, type VNode } from 'vue'
 
 import {
   CORNER_SHAPE_SUPPORT,
@@ -126,6 +126,35 @@ describe('preview island elements', () => {
     })
     expect(layer.motion?.smoothed).toBeDefined()
     expect(smoothed.motion).toBe(layer.motion?.smoothed)
+  })
+
+  test('a layer in a section plays on the timeline of its own frame', () => {
+    const graph = new SceneGraph()
+    const section = graph.createNode('SECTION', graph.getPages()[0].id, { name: 'Section' })
+    const spin = { motionPresets: [{ kind: 'rotation' as const, settings: {}, offset: 0 }] }
+    const [first, second] = ['First', 'Second'].map((name) => {
+      const frame = graph.createNode('FRAME', section.id, { name })
+      graph.createNode('RECTANGLE', frame.id, { name: 'Dot', width: 10, height: 10, ...spin })
+      return frame.id
+    })
+    const [root] = sceneNodeToDesignDocument(graph, section.id).children
+    const frames = new Map<string, string>()
+    const timeline = {
+      playing: true,
+      register: (path: string, _element: Element | null, _motion: LayerMotion, frameId: string) =>
+        void frames.set(path, frameId)
+    }
+    const mount = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(mount)
+      if (!isVNode(node)) return
+      const mounted = Array.isArray(node.ref) ? undefined : node.ref?.r
+      if (typeof mounted === 'function') mounted(null, {})
+      mount(node.children)
+    }
+    withGlobals({ Element: Object }, () =>
+      mount(renderNode({ ...context, graph, rootId: section.id, timeline }, root, ''))
+    )
+    expect(Object.fromEntries(frames)).toEqual({ 'First/Dot': first, 'Second/Dot': second })
   })
 
   test('an accordion header drawn as a heading keeps its look, not the heading’s margins', () => {

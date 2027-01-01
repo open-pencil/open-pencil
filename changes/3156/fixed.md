@@ -1,0 +1,1 @@
+- A frame in a section opens and plays its own Motion timeline, instead of a 2 s one for the section.

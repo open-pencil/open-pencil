@@ -1,6 +1,11 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
-import { motionLayerIds, motionTimeline, timelineFrame } from '@open-pencil/scene-graph/motion'
+import {
+  hasMotion,
+  motionLayerIds,
+  motionTimeline,
+  timelineFrame
+} from '@open-pencil/scene-graph/motion'
 import { readShaderPaints } from '@open-pencil/scene-graph/shaders'
 
 import type { LiveFrame } from '#core/editor/play/in-place'
@@ -50,22 +55,23 @@ export function previewPage(graph: SceneGraph, state: PreviewPageInputs): Previe
   }
   const known = byEditor.get(state)
   if (known?.pageId === pageId && known.sceneVersion === sceneVersion) return known
-  const frames: PreviewFrame[] = []
-  for (const node of graph.getChildren(pageId)) {
-    const frame = previewFrame(graph, node)
-    if (frame) frames.push(frame)
-  }
+  const frames = graph.getChildren(pageId).flatMap((node) => previewFrames(graph, node))
   const page = { pageId, sceneVersion, frames, islands: new Set(playIslandRoots(graph, pageId)) }
   byEditor.set(state, page)
   return page
 }
 
-/** What plays on a timeline in a frame, or null when nothing in it moves. */
-export function previewFrame(graph: SceneGraph, frame: SceneNode): PreviewFrame | null {
-  const layerIds = motionLayerIds(graph, frame.id)
-  return layerIds.length > 0 || holds(graph, frame, isLottie)
-    ? { frameId: frame.id, layerIds }
-    : null
+/**
+ * The timelines that play in a layer: its own, when something in it moves. A section only groups
+ * frames, so each frame in one plays its own, and the section one that moves nothing but itself.
+ */
+export function previewFrames(graph: SceneGraph, node: SceneNode): PreviewFrame[] {
+  if (node.type === 'SECTION') {
+    const own = hasMotion(node) ? [{ frameId: node.id, layerIds: [node.id] }] : []
+    return [...own, ...graph.getChildren(node.id).flatMap((child) => previewFrames(graph, child))]
+  }
+  const layerIds = motionLayerIds(graph, node.id)
+  return layerIds.length > 0 || holds(graph, node, isLottie) ? [{ frameId: node.id, layerIds }] : []
 }
 
 const isLottie = (node: SceneNode) => node.pluginData.length > 0 && readLottie(node) !== null
@@ -80,12 +86,12 @@ function holds(graph: SceneGraph, node: SceneNode, matches: (node: SceneNode) =>
 export function canPlay(graph: SceneGraph, frame: SceneNode): boolean {
   return (
     runsAsIsland(graph, frame) ||
-    previewFrame(graph, frame) !== null ||
+    previewFrames(graph, frame).length > 0 ||
     holds(graph, frame, paintsShader)
   )
 }
 
-/** The timeline a frame plays on: its own, or that of the section around it. */
+/** The timeline a frame plays on: its own, or that of the top-level frame around it. */
 function frameTimeline(graph: SceneGraph, frameId: string) {
   const frame = graph.getNode(frameId)
   return frame ? motionTimeline(timelineFrame(graph, frame) ?? frame) : null

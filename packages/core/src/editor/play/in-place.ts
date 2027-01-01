@@ -3,7 +3,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { EditorState } from '#core/editor/types'
 import {
   canPlay,
-  previewFrame,
+  previewFrames,
   previewPage,
   previewSeconds,
   previewTimelineTime,
@@ -51,7 +51,8 @@ export function framePlay(graph: SceneGraph, state: LiveInputs, frameId: string)
   }
   const { frames, inPlace } = liveFrames(graph, state)
   if (!inPlace?.includes(frameId)) return { playable: known.playable, state: null }
-  const frame = frames.find((live) => live.frameId === frameId)
+  // A section that plays has the timelines of its frames, all on its one run.
+  const frame = frames.find((live) => graph.isWithin(live.frameId, frameId))
   const motion = frame?.motion
   if (!motion) return { playable: known.playable, state: 'still' }
   return { playable: known.playable, state: motion.pausedAt === null ? 'playing' : 'paused' }
@@ -157,11 +158,22 @@ function framesInPlace({ graph, pageId, playing, edited }: InPlaceKey): LiveFram
     // A frame inside another that plays is already part of that one.
     if ([...playing.keys()].some((other) => other !== id && graph.isWithin(id, other))) continue
     inPlace.push(id)
-    const frame = previewFrame(graph, node)
-    if (frame) frames.push({ ...frame, motion: run.motion })
+    for (const frame of previewFrames(graph, node)) frames.push({ ...frame, motion: run.motion })
     if (runsAsIsland(graph, node)) islands.push({ id, run })
   }
   return { frames, islands, inPlace }
+}
+
+/**
+ * The run a frame plays in place on: its own, or that of the section around it, whose frames play
+ * timelines of their own. One that does not play now, as inside another frame that does or while
+ * its text is edited, has none.
+ */
+function runInPlace(graph: SceneGraph, state: LiveInputs, frameId: string): LiveRun | undefined {
+  const { inPlace } = liveFrames(graph, state)
+  const played = graph.closest(frameId, ({ id }) => inPlace?.includes(id) ?? false)
+  if (!played || (played.id !== frameId && played.type !== 'SECTION')) return undefined
+  return state.playingFrames.get(played.id)
 }
 
 /**
@@ -174,12 +186,11 @@ export function liveTimelineTime(
   state: LiveInputs,
   frameId: string
 ): number | null {
-  const { motionPlayhead, playingFrames } = state
+  const { motionPlayhead } = state
   const preview = resolveEditorProfile(state).live
   if (preview) return previewTimelineTime(graph, frameId, preview.motion, previewSeconds())
-  const run = playingFrames.get(frameId)
-  // One that does not play now, as inside another that does or while its text is edited, has none.
-  if (!run || !liveFrames(graph, state).inPlace?.includes(frameId)) return null
+  const run = runInPlace(graph, state, frameId)
+  if (!run) return null
   return motionPlayhead && graph.isWithin(frameId, motionPlayhead.frameId)
     ? motionPlayhead.time
     : previewTimelineTime(graph, frameId, run.motion, previewSeconds())

@@ -1,6 +1,7 @@
 import { ref, type Ref } from 'vue'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { timelineFrame } from '@open-pencil/scene-graph/motion'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
@@ -38,9 +39,9 @@ export function timelineUI(store: EditorStore): TimelineUI {
 /** The frame whose timeline the selection is on: the top-level frame holding its first layer. */
 export function timelineFrameOf(graph: SceneGraph, ids: Iterable<string>): string | null {
   for (const id of ids) {
-    if (!graph.getNode(id)?.parentId) continue
-    // Bounded by the graph's own walk, which stops on a parent cycle in bad data.
-    const top = graph.closest(id, (node) => graph.getNode(node.parentId ?? '')?.type === 'CANVAS')
+    const node = graph.getNode(id)
+    if (!node?.parentId) continue
+    const top = timelineFrame(graph, node)
     return top?.type === 'FRAME' ? top.id : null
   }
   return null

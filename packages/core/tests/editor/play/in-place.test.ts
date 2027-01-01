@@ -84,13 +84,14 @@ test('a frame with nothing to play does not play', () => {
 })
 
 test('a frame in a section plays without the frames around it', () => {
-  const section = editor.graph.createNode('SECTION', editor.state.currentPageId, {
-    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 4, loop: true, autoplay: true }
-  })
+  const section = editor.graph.createNode('SECTION', editor.state.currentPageId)
   const played = animatedFrame(section.id)
+  editor.graph.updateNode(played.id, {
+    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 4 }
+  })
   animatedFrame(section.id)
   editor.playFrame(played.id)
-  // Layers in a section play on the section's timeline, which loops at 4 s here.
+  // The frame plays its own timeline, which loops at 4 s here.
   now += 3
   const { frames } = liveFrames(editor.graph, editor.state)
   expect(frames.map(({ frameId, layerIds }) => [frameId, layerIds])).toEqual([
@@ -138,6 +139,21 @@ test('the Motion timeline holds the frames on it at its playhead, and only those
   // Playing a frame again takes it back from the timeline.
   editor.stopFrame(held)
   editor.playFrame(held)
+  expect(editor.state.motionPlayhead).toBeNull()
+})
+
+test('playing a section takes the frames in it back from the Motion timeline', () => {
+  const section = editor.graph.createNode('SECTION', editor.state.currentPageId)
+  const { id } = animatedFrame(section.id)
+  editor.setMotionPlayhead(id, 0.4)
+  editor.playFrame(section.id)
+  now += 0.25
+  expect(editor.state.motionPlayhead).toBeNull()
+  expect(editor.playTimelineTime(id)).toBeCloseTo(0.25)
+  // So does starting it over.
+  editor.setMotionPlayhead(id, 0.4)
+  expect(editor.playTimelineTime(id)).toBeCloseTo(0.4)
+  editor.resetFrame(section.id)
   expect(editor.state.motionPlayhead).toBeNull()
 })
 
