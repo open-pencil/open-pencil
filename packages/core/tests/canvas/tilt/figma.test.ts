@@ -8,11 +8,10 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { compileScript } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { SPACE_SHEET, TILT_SHEET } from '@open-pencil/test-support/figma/tilt-sheets'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
 import { recordRenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
-
-import { SPACE_SHEET, TILT_SHEET } from './sheet'
 
 const ck = await getCanvasKit()
 

@@ -52,6 +52,7 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'align-self',
   'aspect-ratio',
   'backdrop-filter',
+  'backface-visibility',
   'background-clip',
   'background-origin',
   'background-color',
@@ -153,6 +154,8 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'padding-left',
   'padding-right',
   'padding-top',
+  'perspective',
+  'perspective-origin',
   'position',
   'right',
   'rotate',
@@ -180,6 +183,7 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'top',
   'transform',
   'transform-origin',
+  'transform-style',
   'translate',
   'vertical-align',
   'visibility',
@@ -296,16 +300,21 @@ function computedStyleToRecord(
 const SIDE_MARGINS = ['margin-left', 'margin-right'] as const
 
 /**
- * Gives `auto` side margins as `auto`: `getComputedStyle` reports the length layout resolved them
- * to, which loses that they center or end-align the block. Their computed value says so where the
- * browser has CSS Typed OM; elsewhere the lengths stay.
+ * Gives `auto` side margins as `auto`, which `getComputedStyle` reports as the length layout
+ * resolved them to, losing that they center or end-align the block, and a `transform` out of the
+ * plane as its functions, which it multiplies into one `matrix3d`. The computed values say so
+ * where the browser has CSS Typed OM; elsewhere the lengths and the matrix stay, as the matrix
+ * does where a length is a `calc()`, which only layout works out.
  */
-function keepAutoSideMargins(element: Element, style: Record<string, string>): void {
+function keepComputedValues(element: Element, style: Partial<Record<string, string>>): void {
   if (!('computedStyleMap' in element)) return
   const computed = element.computedStyleMap()
   for (const side of SIDE_MARGINS) {
     if (computed.get(side)?.toString() === 'auto') style[side] = 'auto'
   }
+  if (!style.transform?.startsWith('matrix3d')) return
+  const functions = computed.get('transform')?.toString()
+  if (functions && !functions.includes('calc(')) style.transform = functions
 }
 
 /**
@@ -526,7 +535,7 @@ export async function copyComputedStyles(
   const backgrounds: DesignElement[] = []
   for (const [designElement, domElement] of pairs) {
     const style = computedStyleToRecord(view.getComputedStyle(domElement), options)
-    keepAutoSideMargins(domElement, style)
+    keepComputedValues(domElement, style)
     designElement.computedStyle = style
     // The address the picture loaded from, its `srcset` choice and the page's base applied.
     if (domElement instanceof view.HTMLImageElement && domElement.currentSrc)

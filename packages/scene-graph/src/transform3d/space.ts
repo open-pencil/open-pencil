@@ -7,7 +7,7 @@ export type Mat4 = readonly number[]
 /** CSS and Figma draw a perspective nearer than this as if the viewer stood here. */
 const NEAREST_VIEWER = 1
 
-const IDENTITY: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+export const IDENTITY: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 
 function multiply2(a: Mat4, b: Mat4): Mat4 {
   return Array.from({ length: 16 }, (_, index) => {

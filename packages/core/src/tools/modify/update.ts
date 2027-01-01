@@ -20,6 +20,8 @@ import {
   nodeNotFound
 } from '#core/tools/schema'
 
+import { space3dInputs, turnInSpace } from './space'
+
 /** The size of a layer and how auto layout or its text sizes it, which a resize may change. */
 function sizing(node: FigmaNodeProxy) {
   return {
@@ -49,7 +51,7 @@ export const updateNode = defineTool({
   name: 'update_node',
 
   description:
-    'Update properties of an existing node: position, size, rotation, skew, opacity, corner radius, visibility, lock, name, text, font.',
+    'Update properties of an existing node: position, size, rotation, skew, 3D transform, perspective, opacity, corner radius, visibility, lock, name, text, font.',
   execution: { kind: 'sync', mutation: 'properties' },
   input: v.strictObject({
     id: nodeIdInputSchema,
@@ -61,6 +63,7 @@ export const updateNode = defineTool({
     skew: v.optional(
       layoutSkew('Skew in degrees: how far the layer leans from upright, 0 for none')
     ),
+    ...space3dInputs,
     opacity: v.optional(
       toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(1), v.description('Opacity (0-1)')))
     ),
@@ -120,6 +123,7 @@ export const updateNode = defineTool({
       }
       updated.push('skew')
     }
+    appendAll(updated, turnInSpace(figma, args.id, args))
     if (args.opacity !== undefined) {
       node.opacity = args.opacity
       updated.push('opacity')

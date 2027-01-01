@@ -17,8 +17,9 @@ test.describe('@open-pencil/dom-css browser runtime properties', () => {
       #table { border-collapse: collapse; border-spacing: 2px 4px }
       #caption { caption-side: bottom }
       #shape { fill: #0000ff; stroke-width: 2 }
-      #cell { vertical-align: bottom }
+      #cell { vertical-align: bottom; perspective: 50em; transform-style: preserve-3d }
       #grid { display: grid; grid-template-columns: 40px 60px; justify-items: center }
+      #item { transform: rotateY(45deg) translateZ(2em); backface-visibility: hidden }
       #item { flex-grow: 2; margin-top: 6px; text-decoration-style: dashed; justify-self: end; grid-column: span 2 }
     `
     const computed = await browserRuntimeComputeStyles(page, document, css)
@@ -38,12 +39,18 @@ test.describe('@open-pencil/dom-css browser runtime properties', () => {
     })
     expect(style('caption')['caption-side']).toBe('bottom')
     expect(style('shape')).toMatchObject({ fill: 'rgb(0, 0, 255)', 'stroke-width': '2px' })
-    expect(style('cell')['vertical-align']).toBe('bottom')
+    expect(style('cell')).toMatchObject({
+      'vertical-align': 'bottom',
+      perspective: '800px',
+      'transform-style': 'preserve-3d'
+    })
     expect(style('grid')).toMatchObject({
       'grid-template-columns': '40px 60px',
       'justify-items': 'center'
     })
     expect(style('item')).toMatchObject({
+      transform: 'rotate3d(0, 1, 0, 45deg) translate3d(0px, 0px, 32px)',
+      'backface-visibility': 'hidden',
       'justify-self': 'end',
       'grid-column-start': 'span 2',
       'flex-grow': '2',

@@ -1,9 +1,10 @@
-import { compact, uniq } from 'es-toolkit'
+import { uniq } from 'es-toolkit'
 import { round } from 'es-toolkit/math'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { keepsOwnAxes } from '@open-pencil/scene-graph/layout'
 import { smoothedCorners, type SmoothCornerKey } from '@open-pencil/scene-graph/paths'
+import { paintsOverFlat } from '@open-pencil/scene-graph/transform3d'
 
 import { cssCorner } from '../corner-shape'
 import { whenSupported } from '../supports'
@@ -14,7 +15,7 @@ import type { FieldCSS } from './paint-style'
 import { addPositioning, cappedStretch, placement } from './position'
 import { addSize, addSizeConstraints, stretches } from './size'
 import { addOverlapMargin } from './spacing'
-import { addTurnedRoom, turnCSS, unturnedTransform } from './turn'
+import { addTransform, addTurnedRoom } from './turn'
 
 const px = (value: number) => `${value}px`
 
@@ -138,8 +139,8 @@ export function addLayoutChild(
   addOverlapMargin(style, graph, node, parent)
   if (inFlow) addTurnedRoom(style, node)
   if (parent && (keepsSize(node, parent) || (inFlow && !fills))) style['flex-shrink'] = '0'
-  const transform = compact([turnCSS(node), unturnedTransform(node)]).join(' ')
-  if (transform) style.transform = transform
+  addTransform(style, node)
+  if (paintsOverFlat(graph, node)) style['z-index'] = '1'
 }
 
 const SIZE_PROPERTIES = ['width', 'height', 'min-width', 'max-width', 'min-height', 'max-height']

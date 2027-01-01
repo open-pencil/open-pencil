@@ -6,6 +6,7 @@ import { counterAxisSpacingOf, layoutSizing } from '@open-pencil/scene-graph/lay
 import { createDefaultNode, defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
 import { textLayerName } from '@open-pencil/scene-graph/text'
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
+import { cssOrigin, cssTransform3d } from '@open-pencil/scene-graph/transform3d'
 import { vectorNetworkPaths } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -124,6 +125,24 @@ function collectCornerRadiiProps(node: SceneNode, props: JSXProp[]): void {
   }
 }
 
+/** A layer's turn out of the plane, and the space a frame's layers turn in, as CSS writes them. */
+function collectSpaceProps({ transform3d, transformOrigin, scene3d }: SceneNode, props: JSXProp[]) {
+  if (transform3d?.visible) {
+    const functions = cssTransform3d(transform3d)
+    if (functions) props.push(['transform3d', functions])
+    if (transformOrigin) props.push(['transformOrigin', cssOrigin(transformOrigin)])
+    if (!transform3d.backfaceVisible) props.push(['backface', 'hidden'])
+  }
+  if (!scene3d) return
+  if (scene3d.visible && scene3d.perspective >= 0) {
+    props.push(['perspective', scene3d.perspective])
+    if (scene3d.perspectiveOrigin) {
+      props.push(['perspectiveOrigin', cssOrigin(scene3d.perspectiveOrigin)])
+    }
+  }
+  if (scene3d.preserve3d) props.push(['preserve3d', true])
+}
+
 function collectAppearanceProps(node: SceneNode, props: JSXProp[]): void {
   collectFillProps(node, props)
   collectStrokeProps(node, props)
@@ -133,6 +152,7 @@ function collectAppearanceProps(node: SceneNode, props: JSXProp[]): void {
   if (node.opacity < 1) props.push(['opacity', Math.round(node.opacity * 100) / 100])
   if (node.rotation !== 0) props.push(['rotate', Math.round(node.rotation * 100) / 100])
   if (node.skew !== 0) props.push(['skew', Math.round(node.skew * 100) / 100])
+  collectSpaceProps(node, props)
   if (node.flipX) props.push(['flipX', true])
   if (node.flipY) props.push(['flipY', true])
   if (node.blendMode !== 'PASS_THROUGH' && node.blendMode !== 'NORMAL') {

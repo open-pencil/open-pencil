@@ -46,6 +46,60 @@ describe('update_node', () => {
     }
   })
 
+  test('turns a layer out of the plane as CSS writes it, and lays it flat again', async () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    const rect = figma.createRectangle()
+    const layer = () => graph.getNode(rect.id)
+
+    await updateNode.execute(figma, {
+      id: rect.id,
+      transform_3d: 'rotateY(45deg) translateZ(60px)',
+      transform_origin: 'left center',
+      backface_visible: false
+    })
+    expect(layer()).toMatchObject({
+      transform3d: {
+        type: 'FREEFORM',
+        functions: [
+          { type: 'ROTATE_Y', angle: 45 },
+          { type: 'TRANSLATE_Z', offset: 60 }
+        ],
+        backfaceVisible: false
+      },
+      transformOrigin: { x: { unit: 'PERCENT', value: 0 }, y: { unit: 'PERCENT', value: 50 } }
+    })
+
+    await updateNode.execute(figma, {
+      id: rect.id,
+      transform_3d: 'none',
+      transform_origin: 'center',
+      backface_visible: true
+    })
+    expect(layer()).toMatchObject({ transform3d: null, transformOrigin: null })
+  })
+
+  test('sets the space of a frame a part at a time, and refuses it to a layer with none', async () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    const frame = figma.createFrame()
+    await updateNode.execute(figma, { id: frame.id, perspective: 800, preserve_3d: true })
+    await updateNode.execute(figma, { id: frame.id, perspective_origin: 'left top' })
+    expect(graph.getNode(frame.id)?.scene3d).toMatchObject({
+      perspective: 800,
+      perspectiveOrigin: { x: { unit: 'PERCENT', value: 0 }, y: { unit: 'PERCENT', value: 0 } },
+      preserve3d: true
+    })
+    await updateNode.execute(figma, { id: frame.id, perspective: 'none', preserve_3d: false })
+    expect(graph.getNode(frame.id)?.scene3d).toMatchObject({ perspective: -1, preserve3d: false })
+
+    const rect = figma.createRectangle()
+    const update = (fields: object) => () => updateNode.execute(figma, { id: rect.id, ...fields })
+    expect(update({ perspective: 800 })).toThrow('no perspective')
+    expect(update({ transform_3d: 'tilt(3)' })).toThrow('Cannot read transform_3d')
+    expect(update({ transform_origin: 'somewhere' })).toThrow('Cannot read the origin')
+  })
+
   test('does not report a size it could not set on a layer inside an instance', async () => {
     const figma = new FigmaAPI(new SceneGraph())
     const component = figma.createComponent()

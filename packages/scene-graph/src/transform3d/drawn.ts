@@ -1,5 +1,6 @@
 import { getNodeLocalMatrix, getWorldMatrix } from '../coordinate'
 import type { SceneGraph } from '../graph'
+import { paintOrder } from '../layout/stacking'
 import { isVisibleMask } from '../masks'
 import Matrix, { type Mat3 } from '../matrix'
 import type { Vector } from '../primitives'
@@ -96,6 +97,39 @@ function isInMaskRun(nodes: Nodes, parent: SceneNode, node: SceneNode): boolean 
     if (id === node.id) return false
   }
   return false
+}
+
+/**
+ * A layer's 3D transform as it is drawn: one that masks its siblings, or that one masks, is drawn
+ * flat with them, so what its transform does to depth is left out.
+ */
+export function drawnTransform3d(nodes: Nodes, node: SceneNode): SceneNode['transform3d'] {
+  const parent = node.parentId ? nodes.getNode(node.parentId) : undefined
+  if (!node.transform3d || !isTilted(node) || !parent || !isInMaskRun(nodes, parent, node)) {
+    return node.transform3d
+  }
+  const { backfaceVisible, visible } = node.transform3d
+  const matrix = [...planeInSpace(flattened(transformInSpace(node.transform3d)))]
+  return {
+    type: 'FREEFORM',
+    functions: [{ type: 'MATRIX_3D', matrix }],
+    backfaceVisible,
+    visible
+  }
+}
+
+/**
+ * Whether a layer of a shared space is painted out of the order of its siblings. Those in planes
+ * of their own are painted over the flat ones, which lie in the plane of their container, where
+ * they are at the same depth, so they are once a flat one follows any of them.
+ */
+export function paintsOverFlat(nodes: Nodes, node: SceneNode): boolean {
+  const parent = node.parentId ? nodes.getNode(node.parentId) : undefined
+  const planes = (layer: SceneNode) => joinsSpace(nodes, layer) && hasOwnPlane(nodes, layer)
+  if (!parent || !planes(node)) return false
+  const painted = paintOrder(parent).flatMap((id) => nodes.getNode(id) ?? [])
+  const shown = painted.filter((layer) => layer.visible)
+  return shown.slice(shown.findIndex(planes)).some((layer) => !planes(layer))
 }
 
 /**

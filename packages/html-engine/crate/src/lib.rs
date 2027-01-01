@@ -30,7 +30,7 @@ use style::stylesheets::{CssRule, Stylesheet};
 use style::values::computed::Length;
 use style::values::generics::font::LineHeight;
 use style::values::generics::svg::SVGPaintKind;
-use style::values::generics::transform::Translate;
+use style::values::generics::transform::{ToMatrix as _, Translate};
 use style::values::specified::box_::DisplayInside;
 use url::{Position, Url};
 
@@ -135,6 +135,10 @@ const PROPERTIES: &[&str] = &[
     "rotate",
     "scale",
     "transform-origin",
+    "transform-style",
+    "perspective",
+    "perspective-origin",
+    "backface-visibility",
     "object-fit",
     "object-position",
     "aspect-ratio",
@@ -411,6 +415,20 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Value {
     json!([x, y, w, h])
 }
 
+/// A `transform` out of the plane as its functions, which its resolved value multiplies into one
+/// `matrix3d`. Left resolved where a length is a `calc()`, which only layout works out.
+fn turned_functions(styles: &ComputedValues) -> Option<(String, Value)> {
+    let id = LonghandId::Transform;
+    let turned = styles
+        .get_box()
+        .transform
+        .0
+        .iter()
+        .any(|operation| operation.is_3d());
+    let functions = styles.computed_value_to_string(PropertyDeclarationId::Longhand(id));
+    (turned && !functions.contains("calc(")).then(|| (id.name().to_owned(), functions.into()))
+}
+
 /// The computed values of `COMPUTED_PROPERTIES`, such as `auto`, `50%`, `390px`, or `1.5`, and
 /// `currentcolor` for an SVG paint that is the element's color, which its resolved value hides.
 fn computed(node: &Node) -> Option<Value> {
@@ -432,6 +450,7 @@ fn computed(node: &Node) -> Option<Value> {
             (id.name().to_owned(), value.into())
         })
         .chain(current)
+        .chain(turned_functions(&styles))
         .collect();
     Some(Value::Object(out))
 }
