@@ -7,7 +7,7 @@ import {
   WIDE_WIDTH
 } from '#fig-tests/helpers/bindings/swapped-width'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
-import { boundTo, expectSameShown } from '#fig-tests/helpers/scene-graph-crate/shown'
+import { boundTo, expectSameShown, readerShown } from '#fig-tests/helpers/scene-graph-crate/shown'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -112,6 +112,97 @@ test('a bound stroke weight and bound gaps show in both readers', async () => {
   expect(frame.strokes.map(({ weight }) => weight)).toEqual([3])
   expect(frame).toMatchObject({ strokeWeight: 3, minWidth: 20, gridRowGap: 3, gridColumnGap: 20 })
 })
+
+const slotContent = (dataType: 'SLOT_CONTENT_ID' | 'PROP_REF', value: object) => ({
+  value,
+  dataType,
+  resolvedDataType: 'SLOT_CONTENT_ID'
+})
+
+/** A card with a title and a slot, and a doubled instance of it that assigns its content. */
+const scaledCard = (swapped: boolean) => {
+  const [card, property, content, other] = [guid(60), guid(61), guid(70), guid(80)]
+  const shows = (target: GUID) =>
+    slotContent('SLOT_CONTENT_ID', { slotContentIdValue: { guid: target } })
+  const box = (id: GUID, name: string, parent: GUID) => ({
+    guid: id,
+    type: 'FRAME',
+    name,
+    parentIndex: { guid: parent, position: 'b' },
+    size: { x: 30, y: 10 },
+    transform: { m00: 1, m01: 0, m02: 4, m10: 0, m11: 1, m12: 6 },
+    cornerRadius: 2
+  })
+  const component = (id: GUID) => [
+    {
+      guid: id,
+      type: 'SYMBOL',
+      parentIndex: { guid: PAGE, position: 'a' },
+      size: { x: 100, y: 40 },
+      componentPropDefs: [{ id: property, name: 'Content', type: 'SLOT', varValue: shows(content) }]
+    },
+    box(guid((id.localID ?? 0) + 5), 'Title', id),
+    {
+      ...box(guid((id.localID ?? 0) + 6), 'Slot', id),
+      parameterConsumptionMap: {
+        entries: [
+          {
+            variableField: 'SLOT_CONTENT_ID',
+            variableData: slotContent('PROP_REF', { propRefValue: { defId: property } })
+          }
+        ]
+      }
+    }
+  ]
+  return [
+    ...documentRecords({}),
+    ...component(card),
+    ...component(other),
+    {
+      guid: guid(64),
+      type: 'INSTANCE',
+      name: 'Bound',
+      parentIndex: { guid: PAGE, position: 'c' },
+      size: { x: 200, y: 80 },
+      symbolData: {
+        symbolID: card,
+        uniformScaleFactor: 2,
+        ...(swapped && {
+          overriddenSymbolID: other,
+          symbolOverrides: [{ overriddenSymbolID: other }]
+        })
+      },
+      componentPropAssignments: [{ defID: property, varValue: shows(content) }]
+    },
+    {
+      guid: guid(98),
+      type: 'CANVAS',
+      internalOnly: true,
+      parentIndex: { guid: guid(1), position: '~' }
+    },
+    { ...box(content, 'Content', guid(98)) },
+    box(guid(71), 'Filled', content),
+    box(guid(72), 'Inside', guid(71))
+  ] as NodeChange[]
+}
+
+test.each([
+  ['an instance', false],
+  ['a swapped instance', true]
+])(
+  '%s that is scaled shows the slot content it assigned unscaled in both readers',
+  async (_, swapped) => {
+    const file = new Uint8Array(await figArchiveOf(scaledCard(swapped)))
+    await expectSameShown(file)
+    const layers = readerShown(file).pages.flatMap((page) => page.layers)
+    const inInstance = layers.slice(layers.findIndex(({ name }) => name === 'Bound'))
+    const shown = (name: string) => inInstance.find((layer) => layer.name === name)
+    expect(shown('Title')).toMatchObject({ width: 60, height: 20, cornerRadius: 4, x: 8 })
+    for (const name of ['Filled', 'Inside']) {
+      expect(shown(name)).toMatchObject({ width: 30, height: 10, cornerRadius: 2, x: 4 })
+    }
+  }
+)
 
 const FIXTURES = [
   'circle-text.fig',

@@ -1,9 +1,10 @@
 import type { GridTrackSize, GridTrackSizes, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import { LAYOUT_DISTANCE_FIELDS } from '../fields'
 import { occurrences } from '../occurrence/path'
 import type { InstanceOccurrence } from '../occurrence/types'
-import { uniformScaleOf } from '../types'
+import { assignedSlotContent, uniformScaleOf, type ComponentPropAssignment } from '../types'
 import { growInheritedOutlineScale } from './outline'
 import { scaleTextLayout, TEXT_NUMBER_LENGTHS, TEXT_UNIT_LENGTHS } from './text'
 
@@ -96,15 +97,47 @@ function scaleDistances(props: NodeChange, factor: number): void {
 }
 
 /**
+ * The layers of the slot content this instance assigned itself. Figma saves that content at the
+ * size it shows, the instance's scale included, unlike the component's own layers.
+ */
+function assignedContentLayers(
+  root: InstanceOccurrence,
+  source: NodeChange
+): ReadonlySet<InstanceOccurrence> {
+  const assignments = (source.componentPropAssignments ?? []) as ComponentPropAssignment[]
+  const assigned = new Set(
+    assignments.flatMap(({ value, varValue }) => {
+      const content = assignedSlotContent(varValue?.value ?? value)
+      return content ? [guidToString(content)] : []
+    })
+  )
+  const layers = new Set<InstanceOccurrence>()
+  if (assigned.size === 0) return layers
+  for (const node of occurrences(root)) {
+    if (node.slotContentId === undefined || !assigned.has(node.slotContentId)) continue
+    for (const child of node.children) {
+      for (const layer of occurrences(child)) layers.add(layer)
+    }
+  }
+  return layers
+}
+
+/**
  * Expansion is in component space; an instance's own NodeChange distances are
  * already in placed space. Explicit path claims are applied before this stage,
  * and saved derived bounds afterwards. Nested expansions are normalized first.
+ * Returns the layers it leaves as they are.
  */
-export function applyInstanceLayoutScale(root: InstanceOccurrence, source: NodeChange): void {
+export function applyInstanceLayoutScale(
+  root: InstanceOccurrence,
+  source: NodeChange
+): ReadonlySet<InstanceOccurrence> {
   const factor = uniformScaleOf(source)
   if (!Number.isFinite(factor) || factor <= 0) throw new Error('Invalid instance uniform scale')
-  if (factor === 1) return
+  if (factor === 1) return new Set()
+  const placed = assignedContentLayers(root, source)
   for (const node of occurrences(root)) {
+    if (placed.has(node)) continue
     node.layoutScale = (node.layoutScale ?? 1) * factor
     for (const field of Object.keys(node.variableBindingScales ?? {})) {
       if (node.variableBindingScales && field !== 'opacity' && field !== 'rotation')
@@ -134,4 +167,5 @@ export function applyInstanceLayoutScale(root: InstanceOccurrence, source: NodeC
     const value = source[field]
     if (value !== undefined) Object.assign(root.properties, { [field]: structuredClone(value) })
   }
+  return placed
 }

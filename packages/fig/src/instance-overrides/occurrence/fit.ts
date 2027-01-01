@@ -140,11 +140,15 @@ export function createFitQueue() {
         followResize(below.get(fit) ?? [], () => fitSwappedLayer(fit, parents.get(fit.occurrence)))
       }
     },
-    /** Run `owner`'s uniform scale, which scales every layer it queued and what each fit compares. */
-    scale(mark: number, factor: number, step: () => void): void {
-      step()
+    /**
+     * Run `owner`'s uniform scale, which scales the layers it queued and what each fit compares,
+     * except for the layers the step returns: those it leaves at the size they have.
+     */
+    scale(mark: number, factor: number, step: () => ReadonlySet<InstanceOccurrence>): void {
+      const unscaled = step()
       if (factor === 1) return
       for (const fit of queuedSince(mark)) {
+        if (unscaled.has(fit.occurrence)) continue
         fit.replacementSize = scaled(fit.replacementSize, factor)
         fit.laidOutAt = scaled(fit.laidOutAt, factor)
         fit.childrenAt = scaled(fit.childrenAt, factor)

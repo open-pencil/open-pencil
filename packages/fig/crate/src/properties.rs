@@ -238,7 +238,7 @@ impl<'a> Properties<'a> {
     }
 
     /// The steps one occurrence's fields come from, in the order they happened: its layers, and
-    /// the scales of the instances it is inside.
+    /// the scales of the instances it is inside, but for content an instance placed itself.
     pub fn steps(&self, occurrence: OccurrenceId) -> crate::Result<Vec<Step>> {
         let expansion = self.expansion;
         if occurrence >= expansion.occurrences.next_key() {
@@ -247,7 +247,8 @@ impl<'a> Properties<'a> {
         let mut steps = self.layers_of(occurrence).to_vec();
         for owner in expansion.ancestors(occurrence).map(usize::from) {
             let scales = self.scale_start[owner] as usize..self.scale_start[owner + 1] as usize;
-            steps.extend_from_slice(&self.scales[scales]);
+            let applied = self.scales[scales].iter().copied();
+            steps.extend(applied.filter(|&step| expansion.scales(step as usize, occurrence)));
         }
         steps.sort_unstable();
         Ok(steps

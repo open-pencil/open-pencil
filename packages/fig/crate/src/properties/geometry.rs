@@ -214,10 +214,18 @@ impl<'r> GeometryReplay<'r> {
         f64::from(self.properties.index().records[record].scale)
     }
 
-    fn scale(&mut self, owner: OccurrenceId, factor: f64) {
+    /// Applies the scale that is the expansion's `step`th step.
+    fn scale(&mut self, step: usize, owner: OccurrenceId, factor: f64) {
+        let expansion = self.properties.expansion;
+        let applies = |layer| expansion.scales(step, layer);
         let range = self.subtree(owner);
+        let layers = (owner.0..).map(OccurrenceId);
         let shapes = self.geometry[range.clone()].iter_mut();
-        for (shape, place) in shapes.zip(&self.placement[range.clone()]) {
+        let placed = shapes.zip(&self.placement[range.clone()]);
+        for (layer, (shape, place)) in layers.zip(placed) {
+            if !applies(layer) {
+                continue;
+            }
             if place.node_type == Some(NodeType::Vector) {
                 shape.outline_scale.grow([factor; 2]);
             }
@@ -230,7 +238,8 @@ impl<'r> GeometryReplay<'r> {
             }
         }
         // A scale changes what a waiting fit compares, as it does the layers.
-        for (_, fit) in self.waiting.range_mut(range) {
+        let waiting = self.waiting.range_mut(range);
+        for (_, fit) in waiting.filter(|(at, _)| applies(**at)) {
             *fit = Fitted {
                 replacement: scaled(fit.replacement, factor),
                 laid_out: scaled(fit.laid_out, factor),
@@ -342,7 +351,7 @@ impl Properties<'_> {
         for (at, step) in self.expansion.steps.iter().enumerate() {
             match *step {
                 Step::Layer(ref layer) => replay.layer(at, layer)?,
-                Step::Scale { owner, factor } => replay.scale(owner, factor),
+                Step::Scale { owner, factor } => replay.scale(at, owner, factor),
                 Step::Resize {
                     owner,
                     record,

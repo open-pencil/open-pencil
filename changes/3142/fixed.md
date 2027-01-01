@@ -1,0 +1,1 @@
+- Content placed in a slot of a scaled instance keeps the size Figma gives it when a `.fig` file opens.
