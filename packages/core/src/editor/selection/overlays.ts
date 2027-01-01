@@ -47,7 +47,8 @@ export function createSelectionOverlayActions(ctx: EditorContext) {
   }
 
   function setSelectedGuide(selection: typeof ctx.state.guides.selected) {
-    ctx.state.guides.selected = selection
+    if (ctx.state.guides.selected === selection) return
+    ctx.state.guides = { ...ctx.state.guides, selected: selection }
     if (selection) ctx.setSelectedIds(new Set())
     ctx.requestRepaint()
   }
