@@ -338,11 +338,6 @@ impl<'a> Expansion<'a> {
             .unwrap_or_default()
     }
 
-    /// An expansion of nothing, for reading records on their own.
-    pub(crate) fn none(index: &'a Index, left_out: &'a GuidSet) -> Self {
-        Expansion::empty(index, left_out, None, false)
-    }
-
     fn empty(
         index: &'a Index,
         left_out: &'a GuidSet,

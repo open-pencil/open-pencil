@@ -80,20 +80,6 @@ export async function writeCacheText(key: string, value: string): Promise<void> 
   window.localStorage.setItem(storageKey(key), value)
 }
 
-export async function removeCacheEntry(key: string): Promise<void> {
-  if (isTauri()) {
-    try {
-      await remove(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
-    } catch (error) {
-      console.warn(`Cache delete skipped for "${key}":`, error)
-    }
-    return
-  }
-
-  if (!isStorageAvailable()) return
-  window.localStorage.removeItem(storageKey(key))
-}
-
 export async function readCacheBytes(key: string): Promise<ArrayBuffer | null> {
   if (!isTauri()) return null
 

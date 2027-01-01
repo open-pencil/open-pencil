@@ -12,7 +12,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use typed_index_collections::TiVec;
 
-use super::{LayerId, Source, Tree};
+use super::{LayerId, LayerRecords, Source, Tree};
 use crate::convert::{
     BoundFields, Component, Kind, OwnContent, PropertyDefinition, PropertyField, PropertyReference,
 };
@@ -91,8 +91,11 @@ struct Linker<'t, 'd> {
 }
 
 /// Every layer's links.
-pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, Links>> {
-    let own = own_fields(tree)?;
+pub(super) fn links(
+    tree: &Tree<'_>,
+    records: &LayerRecords<'_>,
+) -> open_pencil_fig::Result<TiVec<LayerId, Links>> {
+    let own = own_fields(tree, records)?;
     let mut linker = Linker {
         tree,
         own,
@@ -107,7 +110,10 @@ pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, L
     Ok(tree.ids().map(|layer| linker.links(layer)).collect())
 }
 
-fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, Own>> {
+fn own_fields(
+    tree: &Tree<'_>,
+    records: &LayerRecords<'_>,
+) -> open_pencil_fig::Result<TiVec<LayerId, Own>> {
     let without_record = tree.layers().iter().map(|layer| Own {
         kind: match layer.source {
             Source::Generated(_, generated) => Some(generated.kind()),
@@ -117,7 +123,7 @@ fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, Own>> {
         content: Content::default(),
     });
     let mut own: TiVec<LayerId, Own> = without_record.collect();
-    tree.each_record(|layer, record| {
+    tree.each_record(records, |layer, record| {
         let kind = Kind::of(record);
         let component = kind.map(|kind| Component::of(record, kind));
         let binds = component

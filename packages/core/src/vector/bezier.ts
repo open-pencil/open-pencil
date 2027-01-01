@@ -310,43 +310,6 @@ export function removeVertex(network: VectorNetwork, vertexIndex: number): Vecto
 }
 
 // ---------------------------------------------------------------------------
-// Delete vertex with all connected segments
-// ---------------------------------------------------------------------------
-
-/**
- * Delete a vertex and ALL segments connected to it.
- * Unlike removeVertex (which merges adjacent segments), this breaks the path.
- * Returns null if the network would become empty.
- */
-export function deleteVertex(network: VectorNetwork, vertexIndex: number): VectorNetwork | null {
-  const { vertices, segments } = network
-  if (vertices.length <= 1) return null
-
-  const connectedSet = new Set<number>()
-  for (let i = 0; i < segments.length; i++) {
-    if (segments[i].start === vertexIndex || segments[i].end === vertexIndex) {
-      connectedSet.add(i)
-    }
-  }
-
-  const newVertices = vertices.filter((_, i) => i !== vertexIndex)
-  const reindex = (idx: number): number => (idx > vertexIndex ? idx - 1 : idx)
-
-  const newSegments: VectorSegment[] = []
-  for (let i = 0; i < segments.length; i++) {
-    if (connectedSet.has(i)) continue
-    newSegments.push({
-      ...segments[i],
-      start: reindex(segments[i].start),
-      end: reindex(segments[i].end)
-    })
-  }
-
-  // Regions are invalidated when segments are removed
-  return { vertices: newVertices, segments: newSegments, regions: [] }
-}
-
-// ---------------------------------------------------------------------------
 // Delete segments and vertices together
 // ---------------------------------------------------------------------------
 
@@ -540,13 +503,3 @@ export function findAllHandles(
   }
   return result
 }
-
-// ---------------------------------------------------------------------------
-// Network connectivity
-// ---------------------------------------------------------------------------
-
-/**
- * Find connected components in a VectorNetwork.
- * Returns arrays of vertex indices for each component.
- */
-export { extractSubNetwork, findConnectedComponents } from './connectivity'

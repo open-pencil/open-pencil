@@ -7,7 +7,7 @@ description: Low-level selection and mixed-value helper for property panels.
 
 `useNodeProps()` is the low-level property-panel helper behind higher-level composables like `useAppearance`, `useLayout`, and `useTypography`.
 
-Use it when you need mixed-value detection, multi-selection updates, array-item editing, or undo-aware property commits.
+Use it when you need mixed-value detection, multi-selection updates, or undo-aware property commits.
 
 ## Related APIs
 

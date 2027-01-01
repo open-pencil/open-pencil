@@ -6,7 +6,7 @@ Comparación entre las funciones de Figma Design y el estado actual de OpenPenci
 ✅ Compatible — funciona de principio a fin · 🟡 Parcial — existe el comportamiento principal, pero faltan algunas funciones · 🔲 No implementado
 :::
 
-**Cobertura:** 128 de 156 funciones consideradas — 112 ✅ completas, 16 🟡 parciales y 28 🔲 pendientes. Actualizado: 2026-10-27.
+**Cobertura:** 137 de 156 funciones consideradas — 120 ✅ completas, 17 🟡 parciales y 19 🔲 pendientes. Actualizado: 2026-12-30.
 
 ## Interfaz y navegación
 
@@ -171,7 +171,7 @@ Comparación entre las funciones de Figma Design y el estado actual de OpenPenci
 
 ## Prototipos
 
-Conexiones, activadores, acciones, animaciones, transiciones, superposiciones, desplazamiento, flujos, lógica condicional, curvas y presentación a pantalla completa aún no están disponibles.
+Los activadores, las acciones, las animaciones, Smart animate y las curvas y muelles están disponibles en parte: «Change to» entre variantes se reproduce en la vista previa, también con Smart animate. Conexiones, superposiciones, desplazamiento, flujos, lógica condicional y presentación a pantalla completa aún no están disponibles.
 
 ## Importación y exportación
 

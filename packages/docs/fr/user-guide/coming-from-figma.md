@@ -34,7 +34,7 @@ Les images des calques collés sont récupérées depuis Figma : vous devez don
 - **Bibliothèques.** Les bibliothèques d’équipe de Figma ne se connectent pas à OpenPencil. Pour partager des composants entre fichiers ici, [publiez une bibliothèque OpenPencil](/user-guide/component-libraries).
 - **Styles.** Vous pouvez appliquer et détacher des styles, mais pas encore en créer ni en modifier. Utilisez des [variables](./variables) pour les nouvelles couleurs et tailles.
 - **Polices.** L’app de bureau utilise les polices de votre ordinateur. Dans le navigateur, Chrome et Edge peuvent aussi les utiliser une fois que vous l’avez autorisé. Voir [Choisir une police](./text-editing#choisir-une-police).
-- **Le prototypage** n’est pas encore disponible. Les composants peuvent [fonctionner comme des commandes](./components#faire-fonctionner-un-composant-comme-une-commande) en aperçu, par exemple un interrupteur qui bascule.
+- **Le prototypage** n’est disponible qu’en partie. En aperçu, les composants de Figma dotés d’interactions « Change to » changent de variante au survol, à l’appui ou au clic, mais les liens entre écrans et les superpositions ne sont pas encore joués, et vous ne pouvez ni ajouter ni modifier d’interactions. Les composants peuvent aussi [fonctionner comme des commandes](./components#faire-fonctionner-un-composant-comme-une-commande) en aperçu, par exemple un interrupteur qui bascule.
 - **L’historique des versions** est réservé aux fichiers sur [OpenPencil Cloud](/cloud/).
 
 La page [Compatibilité avec Figma](/fr/reference/figma-compatibility) liste chaque fonctionnalité de Figma et le niveau de prise en charge dans OpenPencil.

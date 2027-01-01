@@ -11,8 +11,7 @@ import {
   type HandlePosition,
   type SceneGeometry,
   type RotationPreview,
-  type TransformZone,
-  worldRectToScreen
+  type TransformZone
 } from '@open-pencil/core/geometry'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { svgDataURL } from '@open-pencil/scene-graph/images'
@@ -62,63 +61,6 @@ export function hitTestLayerAt(
   editor: Editor
 ): SceneNode | null {
   return editor.hitTestAtPoint(cx, cy, deep)
-}
-
-export function getScreenRect(
-  absX: number,
-  absY: number,
-  w: number,
-  h: number,
-  zoom: number,
-  panX: number,
-  panY: number
-) {
-  const screen = worldRectToScreen({ zoom, panX, panY }, { x: absX, y: absY, width: w, height: h })
-  return { x1: screen.x, y1: screen.y, x2: screen.x + screen.width, y2: screen.y + screen.height }
-}
-
-export function getHandlePositions(
-  absX: number,
-  absY: number,
-  w: number,
-  h: number,
-  zoom: number,
-  panX: number,
-  panY: number
-) {
-  const { x1, y1, x2, y2 } = getScreenRect(absX, absY, w, h, zoom, panX, panY)
-  const mx = (x1 + x2) / 2
-  const my = (y1 + y2) / 2
-
-  return {
-    nw: { x: x1, y: y1 },
-    n: { x: mx, y: y1 },
-    ne: { x: x2, y: y1 },
-    e: { x: x2, y: my },
-    se: { x: x2, y: y2 },
-    s: { x: mx, y: y2 },
-    sw: { x: x1, y: y2 },
-    w: { x: x1, y: my }
-  } satisfies Record<HandlePosition, Vector>
-}
-
-export function unrotate(
-  sx: number,
-  sy: number,
-  centerX: number,
-  centerY: number,
-  rotation: number
-): { sx: number; sy: number } {
-  if (rotation === 0) return { sx, sy }
-  const rad = (-rotation * Math.PI) / 180
-  const cos = Math.cos(rad)
-  const sin = Math.sin(rad)
-  const dx = sx - centerX
-  const dy = sy - centerY
-  return {
-    sx: centerX + dx * cos - dy * sin,
-    sy: centerY + dx * sin + dy * cos
-  }
 }
 
 const HANDLE_CURSOR_DIRECTIONS: Record<HandlePosition, [number, number]> = {

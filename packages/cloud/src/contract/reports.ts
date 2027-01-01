@@ -34,9 +34,5 @@ export const fileDocumentReportSchema = v.object({
 })
 export type FileDocumentReportInput = v.InferOutput<typeof fileDocumentReportSchema>
 
-export function parseFileDocumentReport(input: unknown): FileDocumentReportInput {
-  return v.parse(fileDocumentReportSchema, input)
-}
-
 /** What filing a report answers: that it arrived, and nothing about the document. */
 export const fileDocumentReportResponseSchema = v.object({ received: v.literal(true) })

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::{maps, records};
+use super::{component_properties, maps};
 use crate::index::{Index, RecordId};
 use crate::model::{AssetRef, GUID, NodeChange, NodeValue, PrototypeAction, VariableData};
 
@@ -240,7 +240,7 @@ impl Resolver<'_> {
                 _ => {}
             }
         }
-        for entry in records::nested(node) {
+        for entry in component_properties::nested(node) {
             self.resolve(entry);
         }
     }

@@ -1,8 +1,6 @@
 import type { Zstd } from '@hpcc-js/wasm-zstd'
 import { deflateSync, inflateSync } from 'fflate'
 
-import { isZstdCompressed } from './protocol'
-
 export const FIG_KIWI_DEFAULT_VERSION = 101
 
 /**
@@ -25,6 +23,13 @@ export function figFileKind(binary: Uint8Array): FigFileKind | null {
   if (header === FIG_FILE_HEADERS.board) return 'board'
   if (header === FIG_FILE_HEADERS.slides) return 'slides'
   return null
+}
+
+/** Whether `data` starts with Zstd's magic bytes. */
+export function isZstdCompressed(data: Uint8Array): boolean {
+  return (
+    data.length >= 4 && data[0] === 0x28 && data[1] === 0xb5 && data[2] === 0x2f && data[3] === 0xfd
+  )
 }
 
 /** Compresses a fig-kiwi data chunk. */
