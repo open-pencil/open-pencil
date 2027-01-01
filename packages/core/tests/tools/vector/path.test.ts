@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { outlineCommandsBlob } from '#core-tests/helpers/saved-glyphs'
-
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 const pathSet = ALL_TOOLS.find((tool) => tool.name === 'set_path')
 if (!pathSet) throw new Error('set_path tool missing')
@@ -77,7 +76,7 @@ describe('set_path', () => {
 
   test('clears stale baked fillGeometry and strokeGeometry so exports reflect the new path', () => {
     const { graph, figma, id } = setup()
-    const staleBlob = outlineCommandsBlob([
+    const staleBlob = polygonBlob([
       [0, 0],
       [50, 0],
       [50, 50],
@@ -123,7 +122,7 @@ describe('set_path', () => {
 
   test('preserves EVENODD winding rule in SVG export for nested-loop regions', () => {
     const { graph, figma, id } = setup()
-    const staleBlob = outlineCommandsBlob([
+    const staleBlob = polygonBlob([
       [0, 0],
       [40, 0],
       [40, 40],
@@ -217,7 +216,7 @@ describe('transform_path', () => {
 
   test('clears stale baked fillGeometry and strokeGeometry so exports reflect the transformed path', () => {
     const { graph, figma, id } = setup()
-    const staleBlob = outlineCommandsBlob([
+    const staleBlob = polygonBlob([
       [0, 0],
       [50, 0],
       [50, 50],
@@ -268,7 +267,7 @@ describe('transform_path', () => {
 
   test('preserves EVENODD winding rule in SVG export for nested-loop regions', () => {
     const { graph, figma, id } = setup()
-    const staleBlob = outlineCommandsBlob([
+    const staleBlob = polygonBlob([
       [0, 0],
       [40, 0],
       [40, 40],
