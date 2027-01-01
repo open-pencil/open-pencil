@@ -16,7 +16,8 @@ export {
   isDrawnTilted,
   isTilted,
   layerTilt,
-  pointOnDrawnLayer
+  pointOnDrawnLayer,
+  takesPerspective
 } from './drawn'
 export type { DrawnPlace, LayerTilt } from './drawn'
 export {
@@ -24,7 +25,8 @@ export {
   isAffine,
   projectedPoint,
   projectedPolygon,
-  stretchAt
+  stretchAt,
+  withoutPerspective
 } from './projection'
 export { scaledMatrix, scaledScene3d, scaledTransform3d, scaledTransformOrigin } from './scale'
 

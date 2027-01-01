@@ -22,7 +22,7 @@ import {
   createPatternSourceLookup,
   resolvedPatternSourceIds
 } from '@open-pencil/scene-graph/paints'
-import { isDrawnTilted } from '@open-pencil/scene-graph/transform3d'
+import { isDrawnTilted, takesPerspective } from '@open-pencil/scene-graph/transform3d'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { exportedRenderBounds } from '#core/geometry/render-bounds'
@@ -178,7 +178,8 @@ export function prepareSelectionRenderGraph(
     // since it stretches what it holds, and so does one whose perspective the layer is seen in.
     let parent: SceneNode = page
     let parentWorld = Matrix.identity()
-    for (const frame of standingAncestors(source, sourceNode)) {
+    const standing = standingAncestors(source, sourceNode)
+    for (const [depth, frame] of standing.entries()) {
       const world = getWorldMatrix(frame, source)
       const clip = renderGraph.createNode('FRAME', parent.id, {
         name: frame.name,
@@ -189,7 +190,9 @@ export function prepareSelectionRenderGraph(
         strokes: [],
         effects: [],
         ...pick(frame, CORNER_FIELDS),
-        ...pick(frame, DEPTH_FIELDS)
+        ...pick(frame, DEPTH_FIELDS),
+        // The masks that keep a container's perspective from a layer stay behind.
+        ...(!takesPerspective(source, standing[depth + 1] ?? sourceNode) && { scene3d: null })
       })
       applyWorldTransform(clip, relativeTo(parentWorld, world))
       parent.childIds = parent === page ? withNodeAt(page.childIds, index, clip.id) : [clip.id]

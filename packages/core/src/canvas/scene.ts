@@ -13,13 +13,14 @@ import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
 import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-bounds'
 import { fontManager } from '#core/text/font/manager'
 
-import { needsIsolatedBlendLayer } from './blend/modes'
+import { needsIsolatedBlendLayer, setPaintBlendMode } from './blend/modes'
 import { withNodeLayer } from './blend/node-layer'
 import { beginLayerBlur, blurredContent, endLayerBlur, layerBlurFilter } from './blur/layer'
 import { renderBooleanOperation } from './boolean'
 import { renderLeafWithEffects } from './effects'
 import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
 import { drawLayerAt } from './images/sampling'
+import type { ExportPicture } from './images/state'
 import {
   applyLayerMotion,
   drawnNode,
@@ -148,6 +149,32 @@ function tiltedFrame(
 ): Mat3 | null {
   if (!tilt) return frame
   return Matrix.multiply(frame ?? Matrix.translated(parentAbsX, parentAbsY), tilt.matrix)
+}
+
+/** Draws the picture an export has of a layer, placed on the page, in its parent's axes. */
+function drawExportPicture(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  { image, bounds }: ExportPicture,
+  parentWorld: Mat3
+): void {
+  const fromPage = Matrix.invert(parentWorld)
+  if (!fromPage) return
+  canvas.save()
+  canvas.concat(fromPage)
+  r.opacityPaint.setAlphaf(1)
+  setPaintBlendMode(r, r.opacityPaint, node.blendMode)
+  canvas.drawImageRectOptions(
+    image,
+    r.ck.LTRBRect(0, 0, image.width(), image.height()),
+    r.ck.LTRBRect(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY),
+    r.ck.FilterMode.Linear,
+    r.ck.MipmapMode.None,
+    r.opacityPaint
+  )
+  r.opacityPaint.setBlendMode(r.ck.BlendMode.SrcOver)
+  canvas.restore()
 }
 
 /** A frame moved as far as a presentation or a playing timeline moves the layer in it. */
@@ -468,6 +495,12 @@ export function renderNode(
   )
   const tilt = drawnTilt(graph, node, overlays)
   if (tilt && !tilt.shows) return
+  const picture = r.images.exporting?.target?.pictures?.get(node.id)
+  if (picture) {
+    const parentWorld = parentFrame ?? Matrix.translated(parentAbsX, parentAbsY)
+    drawExportPicture(r, canvas, node, picture, parentWorld)
+    return
+  }
   const frame = tiltedFrame(tilt, parentFrame, parentAbsX, parentAbsY)
   r.drawCounts.nodes++
   const moved = layerMotionOffset(node, overlays) // culled and placed where a presentation draws it

@@ -55,14 +55,19 @@ function isInMaskRun(nodes: Nodes, parent: SceneNode, node: SceneNode): boolean 
 }
 
 /**
- * The perspective a container gives a layer. Masks and what they mask are drawn together first,
+ * Whether the perspective of the layer's container reaches it. Masks and what they mask are drawn together first,
  * so none of them takes it, as in Figma.
  */
+export function takesPerspective(nodes: Nodes, node: SceneNode): boolean {
+  const parent = node.parentId ? nodes.getNode(node.parentId) : undefined
+  return parent?.scene3d?.visible === true && !isInMaskRun(nodes, parent, node)
+}
+
+/** The perspective a layer is seen in, from its container. */
 function perspectiveOn(nodes: Nodes, node: SceneNode): Mat4 | null {
   const parent = node.parentId ? nodes.getNode(node.parentId) : undefined
   const scene = parent?.scene3d
-  if (!parent || !scene?.visible || scene.perspective < 0) return null
-  if (isInMaskRun(nodes, parent, node)) return null
+  if (!parent || !scene || scene.perspective < 0 || !takesPerspective(nodes, node)) return null
   const { x, y } = originIn(scene.perspectiveOrigin, parent)
   return aboutPoint(perspectiveFrom(scene.perspective), x, y)
 }

@@ -4,7 +4,6 @@ import {
   axisLengths,
   getNodeLocalMatrix,
   getNodeRotationOrigin,
-  getWorldMatrix,
   localTransformFromWorld,
   skewMatrix
 } from '@open-pencil/scene-graph/coordinate'
@@ -40,6 +39,7 @@ import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { drawnPlace } from '@open-pencil/scene-graph/transform3d'
 import { hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -47,6 +47,7 @@ import { booleanOutlines, type SVGBooleanOutlines } from './boolean/outline'
 import { renderMaskedChildren, renderMasks } from './masks'
 import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
+import { layerPicture, ownTilt, pageToParent, svgTilt, type SVGLayerPictures } from './perspective'
 import { boxOutlineElement, nodeShapeElements, vectorShapeElements } from './shape/elements'
 import { shapeWithTextDetailElements } from './shape/with-text'
 import {
@@ -61,11 +62,15 @@ import type { SVGTextLayout } from './text/lines'
 
 // --- Main recursive renderer ---
 
+/** The fields of a layer placed by something other than itself. */
+const UPRIGHT = { x: 0, y: 0, rotation: 0, skew: 0, flipX: false, flipY: false }
+
 /** A layer's matrix, its offset to the hundredth of a pixel as every other place is. */
 const layerMatrix = (matrix: Mat3) => svgMatrix(matrix, 2)
 
-function buildTransformAttr(node: SceneNode): string | undefined {
+function buildTransformAttr(node: SceneNode, tilt: Mat3 | null): string | undefined {
   const transforms: string[] = []
+  if (tilt) transforms.push(layerMatrix(tilt))
   if (node.x !== 0 || node.y !== 0) transforms.push(`translate(${round(node.x)}, ${round(node.y)})`)
   if (node.flipX || node.flipY) {
     const tx = node.flipX ? node.width : 0
@@ -86,11 +91,12 @@ function buildTransformAttr(node: SceneNode): string | undefined {
 
 function buildGroupAttrs(
   node: SceneNode,
+  tilt: Mat3 | null,
   ctx: SVGExportContext
 ): { attrs: Record<string, string | number | undefined>; clipId?: string } {
   const attrs: Record<string, string | number | undefined> = {}
 
-  const transform = buildTransformAttr(node)
+  const transform = buildTransformAttr(node, tilt)
   if (transform) attrs.transform = transform
 
   if (node.opacity < 1) attrs.opacity = round(node.opacity)
@@ -195,12 +201,16 @@ function exportedFill(
 }
 
 function renderNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
-  if (!node.visible) return null
+  return node.visible ? named(node, ctx, () => drawNode(node, ctx)) : null
+}
+
+/** What `draw` draws for a layer, with the layer's name as its id where the export writes them. */
+function named(node: SceneNode, ctx: SVGExportContext, draw: () => SVGNode | null): SVGNode | null {
   // A layer without a name has nothing to be found by.
-  if (!ctx.layerIds || !node.name) return drawNode(node, ctx)
+  if (!ctx.layerIds || !node.name) return draw()
   // Parents take their names before their children, so a repeated name counts in layer order.
   const id = layerId(node.name, ctx.layerIds)
-  const drawn = drawNode(node, ctx)
+  const drawn = draw()
   if (!drawn) return null
   // A layer drawn as its only child's element keeps that child's id and gets its own group.
   if ('id' in drawn.attrs) return svg('g', { id }, drawn)
@@ -283,9 +293,15 @@ function layerPaint(
 }
 
 function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
+  const tilt = ownTilt(layer, getNodeLocalMatrix(layer), ctx)
+  if (tilt?.kind === 'hidden') return null
+  if (tilt?.kind === 'picture') {
+    const fromPage = pageToParent(layer, ctx)
+    return fromPage && layerPicture(layer, fromPage, ctx)
+  }
   const node = withDrawnStrokes(layer, ctx.graph)
   const effects = layerEffects(node, ctx)
-  const { attrs: groupAttrs, clipId } = buildGroupAttrs(node, ctx)
+  const { attrs: groupAttrs, clipId } = buildGroupAttrs(node, tilt?.matrix ?? null, ctx)
 
   const visibleStrokes = node.strokes.filter(
     (stroke) => isDrawnPaint(stroke) && drawsStroke(node, stroke)
@@ -354,12 +370,29 @@ export interface SVGExportOptions {
   textLayout?: SVGTextLayout
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Draws layers seen in perspective. Without it, they are drawn as nearly as SVG can. */
+  layerPictures?: SVGLayerPictures
   /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
   textStrokes?: SVGTextStrokes
   /** Each layer's name as its element's `id`, as Figma's "Include id attribute" writes it. */
   layerIds?: boolean
   /** Size the drawing to the layers' boxes rather than to everything they draw. */
   useAbsoluteBounds?: boolean
+}
+
+/**
+ * A layer drawn where the page draws it, 3D transforms included, without the layers around it, in
+ * a drawing that starts at `origin`.
+ */
+function renderOnPage(layer: SceneNode, origin: Mat3, ctx: SVGExportContext): SVGNode | null {
+  const centre = { x: layer.width / 2, y: layer.height / 2 }
+  const tilt = svgTilt(drawnPlace(ctx.graph, layer), centre, ctx)
+  if (tilt.kind === 'hidden') return null
+  if (tilt.kind === 'transform') {
+    return renderPlaced({ ...layer, transform3d: null }, tilt.matrix, origin, ctx)
+  }
+  const fromPage = Matrix.invert(origin)
+  return fromPage && named(layer, ctx, () => layerPicture(layer, fromPage, ctx))
 }
 
 /** A layer drawn at `world`, without the layers around it, in a drawing that starts at `origin`. */
@@ -374,8 +407,7 @@ function renderPlaced(
     return renderNode({ ...node, ...localTransformFromWorld(node, world, origin) }, ctx)
   }
   // A skewed frame around the layer stretches it, which only the whole matrix holds.
-  const upright = { x: 0, y: 0, rotation: 0, skew: 0, flipX: false, flipY: false }
-  const rendered = renderNode({ ...node, ...upright }, ctx)
+  const rendered = renderNode({ ...node, ...UPRIGHT }, ctx)
   const inverse = Matrix.invert(origin)
   if (!rendered || !inverse) return rendered
   return svg('g', { transform: layerMatrix(Matrix.multiply(inverse, world)) }, rendered)
@@ -406,6 +438,7 @@ export function renderNodesToSVG(
     textLayout: options.textLayout,
     booleanOutlines: options.booleanOutlines,
     textStrokes: options.textStrokes,
+    layerPictures: options.layerPictures,
     layerIds: options.layerIds ? { names: new Map(), taken: new Set() } : undefined
   }
 
@@ -416,7 +449,7 @@ export function renderNodesToSVG(
     const node = graph.getNode(id)
     if (!node?.visible) continue
 
-    const rendered = renderPlaced(node, getWorldMatrix(node, graph), drawingOrigin, ctx)
+    const rendered = renderOnPage(node, drawingOrigin, ctx)
     if (rendered) contentNodes.push(rendered)
   }
 
@@ -447,7 +480,7 @@ export function renderNodesToSVG(
 
 /**
  * One layer as an `<svg>` element sized to its box, for inlining in HTML where the box already
- * places, turns, mirrors, and fades it: the drawing starts at the layer's origin with none of
+ * places, turns, tilts, mirrors, and fades it: the drawing starts at the layer's origin with none of
  * those.
  */
 export function renderNodeSVGElement(
@@ -464,10 +497,7 @@ export function renderNodeSVGElement(
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
-  const drawn = renderNode(
-    { ...node, x: 0, y: 0, rotation: 0, skew: 0, flipX: false, flipY: false, opacity: 1 },
-    ctx
-  )
+  const drawn = renderNode({ ...node, ...UPRIGHT, opacity: 1, transform3d: null }, ctx)
   if (!drawn) return null
   // A straight line has no height or width, but its stroke still needs a viewport to draw in.
   const width = Math.max(1, round(node.width))

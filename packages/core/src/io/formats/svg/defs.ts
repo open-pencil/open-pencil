@@ -30,6 +30,7 @@ import type { SVGBooleanOutlines } from './boolean/outline'
 import type { ExportEffectWarning } from './effects'
 import { svg, type SVGNode } from './node'
 import { round } from './paths'
+import type { SVGLayerPictures } from './perspective'
 import type { SVGTextStrokes } from './strokes'
 import type { SVGTextLayout } from './text/lines'
 
@@ -56,6 +57,8 @@ export interface SVGExportContext {
   savedGlyphs?: (node: SceneNode) => boolean
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Draws layers seen in perspective. Without it, they are drawn as nearly as SVG can. */
+  layerPictures?: SVGLayerPictures
   /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
   textStrokes?: SVGTextStrokes
   /**

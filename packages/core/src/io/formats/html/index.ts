@@ -58,7 +58,7 @@ export async function renderNodesToHTML(
     nodeIds,
     async ({ booleanOutlines }) =>
       designDocument(graph, nodeIds, booleanOutlines, lottieFile, options.html === 'standalone'),
-    { textStrokes: false }
+    { textStrokes: false, layerPictures: false }
   )
   const bundle = await exportHTMLBundle(design, {
     html: options.html,

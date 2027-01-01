@@ -37,6 +37,22 @@ export function projectedPolygon(matrix: Mat3, polygon: readonly Vector[]): Vect
   return inFrontOfViewer(matrix, polygon).map((point) => Matrix.mapPoint(matrix, point))
 }
 
+/**
+ * `matrix` without its perspective, placing and stretching what is right around `point` as it
+ * does: the nearest a drawing without perspective can come. Null for a point behind the viewer.
+ */
+export function withoutPerspective(matrix: Mat3, point: Vector): Mat3 | null {
+  if (isAffine(matrix)) return matrix
+  const placed = projectedPoint(matrix, point)
+  if (!placed) return null
+  const around = stretchAt(matrix, point)
+  return Matrix.multiply(
+    Matrix.translated(placed.x, placed.y),
+    around,
+    Matrix.translated(-point.x, -point.y)
+  )
+}
+
 /** How `matrix` stretches and turns what is right around `point`, where perspective varies it. */
 export function stretchAt(matrix: Mat3, point: Vector): Mat3 {
   if (isAffine(matrix)) return [matrix[0], matrix[1], 0, matrix[3], matrix[4], 0, 0, 0, 1]
