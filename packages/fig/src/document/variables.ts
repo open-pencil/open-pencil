@@ -203,7 +203,7 @@ export function collectionModeIds(
 /**
  * The collection a variable record names: by its reference, or else as its parent. A key that
  * names more than one collection, as OpenPencil 0.17 saved a library collection pasted twice,
- * names the one whose modes the variable's values are for. Remove that case in 0.19.
+ * names the one whose modes the variable's values are for: without that, such a file would not open.
  */
 export function variableCollectionId(
   variable: NodeChange,
