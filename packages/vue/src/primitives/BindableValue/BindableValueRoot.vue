@@ -148,34 +148,46 @@ function snapshotBindings() {
   }
 }
 
+function detachesBinding(
+  source: BindingMutationSource,
+  startedUnbound: boolean,
+  startedMixed: boolean
+) {
+  return (
+    source !== 'geometry' &&
+    interactionPolicy !== 'edit-variable' &&
+    (startedMixed || (!startedUnbound && interactionPolicy === 'detach-on-edit'))
+  )
+}
+
+/** Whether the bound value itself may be edited; `geometry` beside it leaves the binding alone. */
+function valueEditable(): boolean {
+  if (state.value === 'unresolved') return false
+  if (state.value === 'unbound' || state.value === 'mixed') return true
+  if (policy.value === 'readonly-when-bound') return false
+  return policy.value !== 'edit-variable' || provider.prepareEdit !== undefined
+}
+
 function beginMutation(source: BindingMutationSource): boolean {
   if (retainedActivity?.value === false) return false
   if (interactionActive) return true
-  if (state.value === 'unresolved') return false
+  const editsValue = source !== 'geometry'
+  if (editsValue && !valueEditable()) return false
   const startedUnbound = state.value === 'unbound'
   const startedMixed = state.value === 'mixed'
-  const startedBound = !startedUnbound && !startedMixed
-  if (startedBound) {
-    if (policy.value === 'readonly-when-bound') return false
-    if (policy.value === 'edit-variable' && !provider.prepareEdit) return false
-  }
 
   interactionPolicy = policy.value
   valueEdits = []
-  if (interactionPolicy === 'edit-variable' && !startedUnbound) {
+  if (editsValue && interactionPolicy === 'edit-variable' && !startedUnbound) {
     const edits = prepareBindingEdits(provider, targets.value)
     if (!edits) return false
     valueEdits = edits
   }
   interactionActive = true
-  void source
   if (!startedUnbound) snapshotBindings()
   if (supportsInteractionBatch) beginProviderBatch(batchLabel)
 
-  if (
-    interactionPolicy !== 'edit-variable' &&
-    (startedMixed || (!startedUnbound && interactionPolicy === 'detach-on-edit'))
-  ) {
+  if (detachesBinding(source, startedUnbound, startedMixed)) {
     detachedForInteraction = true
     for (const target of targets.value) provider.unbind(target)
   }

@@ -37,8 +37,7 @@ const [beforeEmail = '', afterEmail = ''] = t
       {{ beforeEmail
       }}<Link :href="`mailto:${payload.contactEmail}`" :style="styles.link">{{
         payload.contactEmail
-      }}</Link
-      >{{ afterEmail }}
+      }}</Link>{{ afterEmail }}
     </EmailText>
     <EmailText v-else>{{ t.documentBlockedContestAdministrators }}</EmailText>
   </BrandEmail>

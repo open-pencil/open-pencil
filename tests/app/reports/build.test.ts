@@ -1,9 +1,13 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { REPORT_BODY_MAX_BYTES, type Build } from '@open-pencil/feedback/contract'
+import {
+  REPORT_BODY_MAX_BYTES,
+  REPORT_FILE_MAX_BYTES,
+  type Build
+} from '@open-pencil/feedback/contract'
 
 import type { DiagnosticEvent } from '@/app/diagnostics'
-import { buildReport, type ReportDraft } from '@/app/reports/build'
+import { buildReport, isAttachmentTooLarge, type ReportDraft } from '@/app/reports/build'
 import { reportExceptions } from '@/app/reports/exception'
 
 const BUILD: Build = {
@@ -95,3 +99,19 @@ test('the oldest steps are left out to keep the body within the service’s limi
   expect(steps.length).toBeLessThan(50)
   expect(steps.at(-1)?.timestamp).toBe(new Date(Date.UTC(2026, 10, 3, 9, 0, 50)).toISOString())
 })
+
+test.each([
+  [REPORT_FILE_MAX_BYTES, false],
+  [REPORT_FILE_MAX_BYTES + 1, true]
+])(
+  'a document of %i bytes is refused by its size exactly when no report takes it',
+  (size, tooLarge) => {
+    const file = { name: 'document.fig' as const, bytes: new Uint8Array(size) }
+    expect(isAttachmentTooLarge(file)).toBe(tooLarge)
+    const report = buildReport(draft({ note: 'Text jumps', attachments: [file] }), {
+      build: BUILD,
+      installId: null
+    })
+    expect(report === null).toBe(tooLarge)
+  }
+)

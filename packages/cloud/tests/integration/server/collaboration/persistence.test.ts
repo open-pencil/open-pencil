@@ -33,6 +33,7 @@ async function storedRoom() {
 }
 
 const bytes = (...values: number[]) => Uint8Array.from(values)
+const v1 = (...values: number[]) => ({ format: 'v1' as const, update: bytes(...values) })
 
 describe('collaboration state store', () => {
   test('logs updates in order and folds them into a snapshot', async () => {
@@ -49,23 +50,40 @@ describe('collaboration state store', () => {
       })
       await expect(store.append(room, 2, bytes(9))).rejects.toThrow()
 
-      await store.compact(room, 2, bytes(7, 7))
+      await store.compact(room, 2, v1(7, 7))
       await store.append(room, 3, bytes(3))
       expect(await store.load(room)).toEqual({
-        snapshot: bytes(7, 7),
+        snapshot: v1(7, 7),
         updates: [bytes(3)],
         sequence: 3
       })
 
       // Compacting again with the same arguments, as after an unknown result, leaves the same room.
-      await store.compact(room, 3, bytes(8))
-      await store.compact(room, 3, bytes(8))
-      expect(await store.load(room)).toEqual({ snapshot: bytes(8), updates: [], sequence: 3 })
+      await store.compact(room, 3, v1(8))
+      await store.compact(room, 3, v1(8))
+      expect(await store.load(room)).toEqual({ snapshot: v1(8), updates: [], sequence: 3 })
       const logged = await runtime.database
         .selectFrom('documentRoomUpdate')
         .select('sequence')
         .execute()
       expect(logged).toEqual([])
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('hands a snapshot back in the format it was saved in, and refuses one it does not know', async () => {
+    const { runtime, store, room } = await storedRoom()
+    try {
+      const snapshot = { format: 'v2' as const, update: bytes(4, 2) }
+      await store.compact(room, 1, snapshot)
+      expect((await store.load(room)).snapshot).toEqual(snapshot)
+
+      await runtime.database
+        .updateTable('storageObject')
+        .set({ contentType: 'application/vnd.openpencil.room-v3' })
+        .execute()
+      await expect(store.load(room)).rejects.toThrow('Unknown room snapshot format')
     } finally {
       await runtime.close()
     }
@@ -83,12 +101,12 @@ describe('collaboration state store', () => {
         .execute()
       const restored = { ...room, roomEpoch: 1 }
       await store.append(restored, 1, bytes(2))
-      await store.compact(restored, 1, bytes(5))
-      expect(await store.load(restored)).toEqual({ snapshot: bytes(5), updates: [], sequence: 1 })
+      await store.compact(restored, 1, v1(5))
+      expect(await store.load(restored)).toEqual({ snapshot: v1(5), updates: [], sequence: 1 })
 
       // A save of the replaced room that lands late changes nothing.
       await store.append(room, 2, bytes(3))
-      await store.compact(room, 2, bytes(6))
+      await store.compact(room, 2, v1(6))
       expect(await store.load(room)).toEqual({ snapshot: null, updates: [bytes(1)], sequence: 1 })
     } finally {
       await runtime.close()
@@ -98,9 +116,9 @@ describe('collaboration state store', () => {
   test('keeps snapshots as stored files the database only names, and frees the ones it replaced', async () => {
     const { runtime, store, room, objects } = await storedRoom()
     try {
-      await store.compact(room, 0, bytes(1, 1))
-      await store.compact(room, 0, bytes(2, 2))
-      expect((await store.load(room)).snapshot).toEqual(bytes(2, 2))
+      await store.compact(room, 0, v1(1, 1))
+      await store.compact(room, 0, v1(2, 2))
+      expect((await store.load(room)).snapshot).toEqual(v1(2, 2))
 
       const files = await runtime.database
         .selectFrom('storageObject')
@@ -131,7 +149,7 @@ describe('collaboration state store', () => {
         .set({ collaborationEpoch: 1 })
         .where('id', '=', room.documentId)
         .execute()
-      await store.compact(room, 0, bytes(3))
+      await store.compact(room, 0, v1(3))
       const files = await runtime.database
         .selectFrom('storageObject')
         .select('objectKey')
@@ -149,16 +167,16 @@ describe('collaboration state store', () => {
     const { runtime, room, objects } = await storedRoom()
     try {
       const store = createCollaborationStateStore(runtime.database, objects.store)
-      await store.compact(room, 0, bytes(1))
+      await store.compact(room, 0, v1(1))
       const failing = createCollaborationStateStore(runtime.database, {
         ...objects.store,
         async write() {
           throw new Error('Object store unavailable')
         }
       })
-      await expect(failing.compact(room, 0, bytes(2))).rejects.toThrow('Object store unavailable')
+      await expect(failing.compact(room, 0, v1(2))).rejects.toThrow('Object store unavailable')
 
-      expect((await store.load(room)).snapshot).toEqual(bytes(1))
+      expect((await store.load(room)).snapshot).toEqual(v1(1))
       const unreferenced = await runtime.database
         .selectFrom('storageObject')
         .select('objectKey')
@@ -174,8 +192,8 @@ describe('collaboration state store', () => {
   test('sweeps a replaced snapshot only once a compaction could no longer be writing it', async () => {
     const { runtime, store, room, objects } = await storedRoom()
     try {
-      await store.compact(room, 0, bytes(1))
-      await store.compact(room, 0, bytes(2))
+      await store.compact(room, 0, v1(1))
+      await store.compact(room, 0, v1(2))
       const sweep = (minutes: number) =>
         createRevisionCompactionService(runtime.database, objects.store).compactRevisions({
           batchSize: 100,
@@ -184,7 +202,7 @@ describe('collaboration state store', () => {
         })
       expect((await sweep(1)).objectsDeleted).toBe(0)
       expect((await sweep(20)).objectsDeleted).toBe(1)
-      expect((await store.load(room)).snapshot).toEqual(bytes(2))
+      expect((await store.load(room)).snapshot).toEqual(v1(2))
     } finally {
       await runtime.close()
     }

@@ -69,8 +69,8 @@ export function createDocumentChanges(editor: Editor) {
   let graphReplacementRevision = 0
   /** The last change typed into text being edited, which only the text edit's own step settles. */
   let typingRevision = 0
-  /** The id of the newest step when the document was saved, by which a copy finds it too. */
-  let savedHistory: string | undefined = editor.undo.peekUndo()?.id
+  /** The id of the step the document was saved at, by which a copy finds it too. */
+  let savedHistory: string | undefined = editor.undo.currentStepId
   /**
    * The history at each captured revision, for a save that finishes after later edits, with how
    * many saves in progress hold it.
@@ -84,7 +84,7 @@ export function createDocumentChanges(editor: Editor) {
     if (outsideRevision > saved || editor.undo.isDrafting) return true
     if (typingRevision > Math.max(historyRevision, saved)) return true
     if (contentRevision > Math.max(historyRevision, discardRevision, saved)) return true
-    return editor.undo.peekUndo()?.id !== stepId
+    return editor.undo.currentStepId !== stepId
   }
 
   const dirty = computed(() => changedSince(savedRevision.value, savedHistory))
@@ -165,7 +165,7 @@ export function createDocumentChanges(editor: Editor) {
   ]
 
   /**
-   * The current revision with the history at it, by the newest step's id, for a save that marks
+   * The current revision with the history at it, by its current step's id, for a save that marks
    * it saved when it finishes. A check that only compares revisions uses `revision`.
    */
   function capture() {
@@ -179,7 +179,7 @@ export function createDocumentChanges(editor: Editor) {
       (editor.undo.isBatching && batchRevision > Math.max(historyRevision, discardRevision))
     if (captured) captured.saves++
     else {
-      const history = unfinished ? UNKNOWN_HISTORY : editor.undo.peekUndo()?.id
+      const history = unfinished ? UNKNOWN_HISTORY : editor.undo.currentStepId
       capturedHistory.set(revision.value, { history, saves: 1 })
     }
     return revision.value

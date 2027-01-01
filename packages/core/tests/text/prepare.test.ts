@@ -64,6 +64,22 @@ describe('emoji font preparation', () => {
     await prepareGraphFonts(graph, nodeIds)
     expect(requested).toEqual(['😀'])
   })
+
+  test('looks for an installed emoji font when no web font loads', async () => {
+    recordNotoRequests()
+    const installed: string[] = []
+    fontManager.setHostFontLoader(async (family) => {
+      installed.push(family)
+      return null
+    })
+    try {
+      const { graph, nodeIds } = graphWithText('© 😀')
+      await prepareGraphFonts(graph, nodeIds)
+      expect(installed).toContain(NOTO_COLOR_EMOJI_FAMILY)
+    } finally {
+      fontManager.setHostFontLoader(null)
+    }
+  })
 })
 
 describe('fallback faces of a family found nowhere', () => {

@@ -1,6 +1,7 @@
 // Synchronizing the copies an instance shows with the layers they copy, matched by their ids.
 import { isEqual } from 'es-toolkit/predicate'
 
+import { SIZE_FIELDS } from '../fields/geometry'
 import type { SceneGraph } from '../graph'
 import { isOwnedSlotContent, ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
@@ -26,7 +27,7 @@ import {
   type CopyScope
 } from './build'
 import { syncedContentMarks } from './content-marks'
-import { keepOwnContentSize } from './content-size'
+import { keepOwnContentSize, remeasureChangedText } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
@@ -36,10 +37,12 @@ import {
   type InstanceSyncContext
 } from './copies'
 import { sourceWithEffectiveComponent } from './effective-source'
+import { shownInteractions } from './interactions'
 import { copyLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { ownsFillField } from './main-component'
 import { bindingOverrideField, instanceOverridesAt } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
+import { referencesWithoutOwnContent } from './own-content'
 import { fitCopiedGroup } from './placement'
 import {
   copyProtection,
@@ -47,7 +50,7 @@ import {
   NOTHING_PROTECTED,
   syncBindingFields
 } from './protection'
-import { copySyncedFields, updateSyncedProps } from './synced-fields'
+import { copySyncedFields, resolveSyncedBindings, updateSyncedProps } from './synced-fields'
 import { followVectorGeometry } from './vector-geometry'
 
 export interface MatchedCopy {
@@ -114,10 +117,11 @@ export function syncCopy(
           driven.has(key) || (isProtectedSyncField(instChild, key, protectedField) && !rebound(key))
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
+  const shown = shownComponentId(graph, context.owner, copyPath(instChild), compChild)
   // A swapped copy shows its own component; any other takes the one its layer shows, which a
   // relinked copy is about to follow.
   const effectiveSource = isSwappedIn(context, instChild)
-    ? sourceWithEffectiveComponent(graph, compChild, instChild)
+    ? sourceWithEffectiveComponent(graph, compChild, instChild, shown)
     : compChild
   const source = sourceInTargetCoordinates(effectiveSource, componentScale, instChild)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
@@ -126,17 +130,17 @@ export function syncCopy(
   if (instChild.componentScale !== componentScale) {
     updates.componentScale = componentScale
   }
-  if (!isEqual(instChild.componentPropertyReferences, compChild.componentPropertyReferences)) {
-    updates.componentPropertyReferences = structuredClone(compChild.componentPropertyReferences)
+  const references = referencesWithoutOwnContent(compChild)
+  if (!isEqual(instChild.componentPropertyReferences, references)) {
+    updates.componentPropertyReferences = structuredClone(references)
   }
   if (instChild.type === 'INSTANCE' && compChild.type !== 'INSTANCE') {
     // The layer was detached inside the component, so its copy is a frame too, whose layers
     // copy the component's own.
     updates.type = compChild.type
     updates.componentId = null
-  } else if (instChild.type === 'INSTANCE') {
-    const shown = shownComponentId(graph, context.owner, copyPath(instChild), compChild)
-    if (shown !== instChild.componentId) updates.componentId = shown
+  } else if (instChild.type === 'INSTANCE' && shown !== instChild.componentId) {
+    updates.componentId = shown
   }
   syncBindingFields(instChild, source, updates, protectedField)
   // The bindings its owner records, which may have arrived without the copy, as from a
@@ -160,11 +164,13 @@ export function syncCopy(
     updates.boundVariables ?? instChild.boundVariables,
     (key) => driven.has(key)
   )
+  recorded.interactions = shownInteractions(graph, compChild, shown, overridden)
   const placement = copySyncedFields(graph, updates, instChild, source, {
     compParent,
     instParent,
     factor: componentScale / compChild.componentScale,
     skip: kept,
+    sizesFromShownComponent: SIZE_FIELDS.filter((key) => effectiveSource[key] !== compChild[key]),
     recorded
   })
   // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
@@ -182,10 +188,13 @@ export function syncCopy(
   })
   if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
+  const resolve = () => resolveSyncedBindings(graph, instChild, updates, kept)
+  const resolvedText = instChild.type === 'TEXT' ? resolve() : undefined
+  remeasureChangedText(updates, instChild)
   keepOwnContentSize(graph, updates, instChild, source, placement)
   // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
   followVectorGeometry(updates, instChild, source)
-  updateSyncedProps(graph, instChild, updates, kept, source)
+  updateSyncedProps(graph, instChild, resolvedText ?? resolve(), kept, source)
   return placement.placed !== source
 }
 

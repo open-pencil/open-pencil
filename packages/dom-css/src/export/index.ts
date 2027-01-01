@@ -4,8 +4,10 @@ export {
   sceneNodeToDesignDocument,
   sceneNodesToDesignDocument,
   type SceneGraphToDesignOptions,
+  type TextElementRenderer,
   type VectorElementRenderer
 } from './projection'
+export type { MaskImage, MaskImageRenderer } from './masks'
 export type { DrawingPaintValues } from './motion/vector'
 export { LOTTIE_SOURCE_ATTRIBUTE, type LottieFileSource } from './lottie'
 export { exportHTMLBundle } from './bundle'

@@ -1,12 +1,26 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { toRaw } from 'vue'
+
+import {
+  changePreviewSize,
+  compactAutomatically,
+  maxAgentSteps,
+  promptSuggestions,
+  reasoningDisplay,
+  tokenUsageDisplay
+} from '@/app/ai/chat/preferences'
+import { recentFilesLimit } from '@/app/recent-files/preferences'
+import { updateAutomationSettings } from '@/app/settings/automation'
 import {
   appPreferences,
   DEFAULT_APP_PREFERENCES,
   parseAppPreferences,
   updateFileAutosave,
-  updateRecoveryEnabled
+  updateRecoveryEnabled,
+  updateUpdateChannel
 } from '@/app/settings/preferences/store'
+import { warmTabs } from '@/app/tabs/warm/preference'
 
 describe('parseAppPreferences', () => {
   test('defaults old and invalid interface sizes without discarding other appearance choices', () => {
@@ -182,5 +196,21 @@ describe('updating stored preferences', () => {
     updateFileAutosave(true)
     expect(appPreferences.value.recovery.enabled).toBe(false)
     expect(appPreferences.value.files).toEqual({ ...DEFAULT_APP_PREFERENCES.files, autosave: true })
+  })
+
+  test.each<[string, () => void]>([
+    ['the update channel', () => updateUpdateChannel('stable')],
+    ['the agent step limit', () => (maxAgentSteps.value = 200)],
+    ['the reasoning display', () => (reasoningDisplay.value = 'expanded')],
+    ['the change preview size', () => (changePreviewSize.value = 'large')],
+    ['automatic compaction', () => (compactAutomatically.value = false)],
+    ['the token usage display', () => (tokenUsageDisplay.value = 'hidden')],
+    ['prompt suggestions', () => (promptSuggestions.value = false)],
+    ['the recent files limit', () => (recentFilesLimit.value = 25)],
+    ['the open tabs limit', () => (warmTabs.value = 2)],
+    ['automation settings', () => updateAutomationSettings({ recovery: { enabled: false } })]
+  ])('stores plain values that can be cloned after changing %s', (_what, change) => {
+    change()
+    expect(structuredClone(toRaw(appPreferences.value))).toEqual(appPreferences.value)
   })
 })

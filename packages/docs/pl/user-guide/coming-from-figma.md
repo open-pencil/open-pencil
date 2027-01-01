@@ -34,7 +34,7 @@ Obrazy we wklejonych warstwach są pobierane z Figmy, więc plik Figmy, z które
 - **Biblioteki.** Biblioteki zespołowe Figmy nie łączą się z OpenPencil. Aby udostępniać komponenty między plikami w OpenPencil, [opublikuj bibliotekę OpenPencil](/user-guide/component-libraries).
 - **Style.** Możesz stosować i odłączać style, ale nie możesz jeszcze ich tworzyć ani edytować. Do nowych kolorów i rozmiarów używaj [zmiennych](./variables).
 - **Czcionki.** Aplikacja desktopowa używa czcionek zainstalowanych na komputerze. W przeglądarce Chrome i Edge też mogą z nich korzystać, gdy na to zezwolisz. Zobacz [Wybieranie czcionki](./text-editing#wybieranie-czcionki).
-- **Prototypowania** jeszcze nie ma. W podglądzie komponenty mogą [działać jak kontrolki](./components#zamiana-komponentu-w-kontrolke), na przykład przełącznik, który się przestawia.
+- **Prototypowanie** działa na razie częściowo. W podglądzie komponenty z Figmy z interakcjami „Change to” zmieniają wariant po najechaniu, przytrzymaniu lub kliknięciu, ale połączenia między ekranami i nakładki jeszcze nie działają, a interakcji nie można dodawać ani edytować. Komponenty mogą też [działać jak kontrolki](./components#zamiana-komponentu-w-kontrolke), na przykład przełącznik, który się przestawia.
 - **Historia wersji** jest dostępna dla plików w [OpenPencil Cloud](/cloud/).
 
 [Zgodność z Figmą](/pl/reference/figma-compatibility) zawiera listę wszystkich funkcji Figmy i tego, w jakim stopniu OpenPencil je obsługuje.

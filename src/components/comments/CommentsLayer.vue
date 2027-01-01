@@ -306,7 +306,7 @@ function closeCard() {
             @pointerdown.stop="pinDrag.start($event, pin.thread.id, pin.at)"
             @pointermove="pinDrag.move"
             @pointerup="pinDrag.end"
-            @pointercancel="pinDrag.end"
+            @pointercancel="pinDrag.cancel"
             @lostpointercapture="pinDrag.end"
             @click.stop="pinDrag.click(pin.thread.id)"
           />

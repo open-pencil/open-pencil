@@ -1,0 +1,1 @@
+- Auto layout frames with many rows, such as a list or table of 1,000, lay out in time that grows with the number of rows instead of its square, also when the rows, or text that fills the list, keep sizes saved in a `.fig` file.

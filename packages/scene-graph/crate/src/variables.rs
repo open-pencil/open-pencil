@@ -46,6 +46,12 @@ pub struct Color {
     pub a: f64,
 }
 
+impl From<Color> for open_pencil_fig::model::Color {
+    fn from(Color { r, g, b, a }: Color) -> Self {
+        Self { r, g, b, a }
+    }
+}
+
 impl Color {
     fn is_finite(&self) -> bool {
         [self.r, self.g, self.b, self.a]
@@ -200,6 +206,9 @@ pub struct Collection {
     /// Deleted as Figma deletes a collection: layers bound to its variables still resolve them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    /// Whether publishing the file as a library leaves the collection out.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden_from_publishing: bool,
 }
 
 /// A variable and its value in each mode of its collection.

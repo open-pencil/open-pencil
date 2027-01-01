@@ -10,7 +10,7 @@ DOM, CSS, HTML, JSX, and Tailwind projection between documents and SceneGraph, w
 
 Rules:
 
-- Depend only on `@open-pencil/scene-graph` and `@open-pencil/emit`. Engine services such as web-font resolution come in as options; Core registers the HTML and Tailwind JSX formats (`packages/core/AGENTS.md`).
+- Depend only on `@open-pencil/scene-graph` and `@open-pencil/emit`. Engine services, such as web-font resolution and the drawings of `vectorElement` and `maskImage`, come in as options, and an exporter that takes one takes both (`drawingServices` in Core); Core registers the HTML and Tailwind JSX formats (`packages/core/AGENTS.md`).
 - Keep the `./export` entry browser-safe: load `node:*` modules and the CSS object model lazily inside the functions that need them, so the app never bundles them.
 - Build generated code as syntax trees with `@open-pencil/emit` (`es` for TypeScript modules, `jsx` for JSX, `vue` for single-file components), not string fragments.
 - A standalone page export writes its fixed head itself rather than through `unhead`, and its stylesheet through emit's `html.styleElement`, so a `</style` in a value from the design stays inside it; its scripts are export's own functions and hold nothing from the design (`src/export/bundle/index.ts`, `tests/export/bundle/standalone.test.ts`).

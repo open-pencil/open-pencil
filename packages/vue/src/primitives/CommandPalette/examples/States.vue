@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import { formatShortcutKeys } from '#vue/editor/commands/shortcut'
 import CommandPaletteRoot from '#vue/primitives/CommandPalette/CommandPaletteRoot.vue'
 import type { CommandPaletteGroup } from '#vue/primitives/CommandPalette/types'
 
@@ -17,8 +18,8 @@ const groups: CommandPaletteGroup[] = [
     id: 'file',
     label: 'File',
     items: [
-      { id: 'new', label: 'New document', shortcut: { keys: ['⌘', 'N'] } },
-      { id: 'settings', label: 'Settings', shortcut: { keys: ['⌘', ','] } },
+      { id: 'new', label: 'New document', shortcut: { keys: formatShortcutKeys('Mod+N') } },
+      { id: 'settings', label: 'Settings', shortcut: { keys: formatShortcutKeys('Mod+,') } },
       {
         id: 'export',
         label: 'Export selection',
@@ -32,7 +33,7 @@ const groups: CommandPaletteGroup[] = [
   {
     id: 'edit',
     label: 'Edit',
-    items: [{ id: 'undo', label: 'Undo', shortcut: { keys: ['⌘', 'Z'] } }]
+    items: [{ id: 'undo', label: 'Undo', shortcut: { keys: formatShortcutKeys('Mod+Z') } }]
   }
 ]
 </script>

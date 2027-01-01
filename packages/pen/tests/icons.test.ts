@@ -267,3 +267,43 @@ describe('parsePenFile — icons in components', () => {
     expect(symbol.visible).toBe(false)
   })
 })
+
+// Read as pen.dev 2.21 reads a 2.8 file.
+describe('parsePenFile — icon_font nodes of older files', () => {
+  const legacyItem: PenNode = {
+    id: 'legacy',
+    type: 'frame',
+    reusable: true,
+    children: [
+      {
+        id: 'legacy-glyph',
+        type: 'icon_font',
+        iconFontName: 'zap',
+        iconFontFamily: 'lucide',
+        width: 16,
+        height: 16,
+        fill: '#333333'
+      }
+    ]
+  }
+
+  test('draws the glyph an instance names, in the fill colour', () => {
+    const graph = parseDocument(
+      [
+        legacyItem,
+        {
+          id: 'swapped',
+          type: 'ref',
+          ref: 'legacy',
+          descendants: { 'legacy-glyph': { iconFontName: 'star' } }
+        }
+      ],
+      { version: '2.8' },
+      { icons }
+    )
+    const glyph = getNodeOrThrow(graph, 'legacy-glyph')
+    expect(instanceMainComponent(graph, glyph)?.name).toBe('lucide/zap/16x16')
+    expect(graph.getChildren(glyph.id)[0]?.fills[0]?.color).toMatchObject({ r: 0.2, g: 0.2 })
+    expect(instanceMainComponent(graph, glyphOf(graph, 'swapped'))?.name).toBe('lucide/star/16x16')
+  })
+})

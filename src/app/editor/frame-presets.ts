@@ -180,8 +180,6 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
   }
 ]
 
-export const FRAME_PRESETS = FRAME_PRESET_CATEGORIES.flatMap((category) => category.presets)
-
 function uniquePresetCategoriesBySize(
   categories: readonly FramePresetCategory[]
 ): readonly FramePresetCategory[] {

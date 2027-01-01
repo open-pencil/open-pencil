@@ -1,5 +1,7 @@
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 
+import { assertWritableArchive } from './limits'
+
 /** A file a streamed archive holds, deflated or stored as given. */
 export interface ZipStreamEntry {
   name: string
@@ -66,6 +68,7 @@ export function pullStream(iterator: Iterator<Uint8Array>): ReadableStream<Uint8
  * writing one costs the file's bytes once rather than a second copy of them.
  */
 export function zipStream(entries: readonly ZipStreamEntry[]): ReadableStream<Uint8Array> {
+  assertWritableArchive(entries)
   return pullStream(zipChunks(entries))
 }
 
