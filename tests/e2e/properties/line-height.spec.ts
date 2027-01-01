@@ -1,10 +1,8 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('automatic line height survives focus and can be restored with undo', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const id = await page.evaluate(() => {
     const e = window.openPencil?.getStore?.()
     if (!e) throw new Error('No editor')
@@ -61,8 +59,7 @@ test('automatic line height survives focus and can be restored with undo', async
 
 test('a typed % or px switches the unit of line height and letter spacing', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const id = await page.evaluate(() => {
     const e = window.openPencil?.getStore?.()
     if (!e) throw new Error('No editor')

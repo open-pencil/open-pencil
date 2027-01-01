@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { loadNodeCloudServerConfig } from '#cloud/runtime/node'
+
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 const source = `
 schema_version = 2
@@ -27,21 +28,17 @@ const secrets = {
 
 describe('Node Cloud configuration', () => {
   test('ignores flat environment variables that the TOML file owns', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'openpencil-cloud-config-'))
+    const directory = await temporaryFolder('cloud-config')
     const path = join(directory, 'cloud.toml')
-    try {
-      await writeFile(path, source)
-      const config = await loadNodeCloudServerConfig({
-        ...secrets,
-        OPENPENCIL_CLOUD_CONFIG: path,
-        OPENPENCIL_CLOUD_URL: 'https://ignored.example.com',
-        OPENPENCIL_CLOUD_INDEXING_POLICY: 'allow'
-      })
-      expect(config.publicURL).toBe('https://toml.example.com')
-      expect(config.indexingPolicy).toBe('deny')
-    } finally {
-      await rm(directory, { recursive: true })
-    }
+    await writeFile(path, source)
+    const config = await loadNodeCloudServerConfig({
+      ...secrets,
+      OPENPENCIL_CLOUD_CONFIG: path,
+      OPENPENCIL_CLOUD_URL: 'https://ignored.example.com',
+      OPENPENCIL_CLOUD_INDEXING_POLICY: 'allow'
+    })
+    expect(config.publicURL).toBe('https://toml.example.com')
+    expect(config.indexingPolicy).toBe('deny')
   })
 
   test('requires a deployment TOML file', async () => {

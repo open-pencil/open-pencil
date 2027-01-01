@@ -10,6 +10,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { solid } from '@open-pencil/test-support/paints'
 
 const [WIDTH, HEIGHT, CHILD, SAME] = [40, 41, 42, 43]
 const FRAME = 50
@@ -26,9 +27,7 @@ const under = (parent: number, position = '!') => ({
   parentIndex: { guid: guid(parent), position }
 })
 
-const paint: NodeChange['fillPaints'] = [
-  { type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-]
+const paint: NodeChange['fillPaints'] = [solid(0, 0, 0)]
 
 /** A layer 40 by 20 at 10, 8, which `fields` change. */
 const layer = (id: number, parent: number, fields: Partial<NodeChange> = {}): NodeChange => ({

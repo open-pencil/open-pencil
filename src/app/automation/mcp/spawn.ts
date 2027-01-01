@@ -127,10 +127,6 @@ async function readMCPTokens(): Promise<v.InferOutput<typeof editorTokensSchema>
   return v.parse(editorTokensSchema, await invoke<unknown>('mcp_tokens'))
 }
 
-export function getAutomationStartupError(): Error | null {
-  return runtimeAutomationStartupError
-}
-
 export function getAutomationStartupFailure(): MCPFailure | null {
   return runtimeAutomationStartupFailure
 }

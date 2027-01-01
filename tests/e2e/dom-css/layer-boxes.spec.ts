@@ -20,6 +20,8 @@ const BORDER: Stroke = {
   weight: 6,
   align: 'INSIDE'
 }
+/** A frame of older Figma auto layout, which may be smaller than its padding. */
+const NARROW: Fields = { ...box(8, 40), layoutMode: 'HORIZONTAL', shrinksPastPadding: true }
 const COLUMN: Fields = { layoutMode: 'VERTICAL', itemSpacing: 8 }
 const HUG: Fields = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' }
 const cell = (column: number): Fields => ({
@@ -115,6 +117,28 @@ const SCENES: Record<string, Layer> = {
         'FRAME'
       ],
       ['Footer', { ...box(120, 20) }]
+    ]
+  ],
+  'frames smaller than their padding': [
+    'Row',
+    { width: 100, height: 40, layoutMode: 'HORIZONTAL', itemSpacing: 2, primaryAxisAlign: 'MAX' },
+    [
+      ['Before', box(40, 20)],
+      [
+        'Centred',
+        { ...NARROW, primaryAxisAlign: 'CENTER', paddingLeft: 10, paddingRight: 10 },
+        [['Inside', box(4, 4)]]
+      ],
+      [
+        'At the end',
+        { ...NARROW, primaryAxisAlign: 'MAX', paddingLeft: 10, paddingRight: 4 },
+        [['Inside', box(4, 4)]]
+      ],
+      [
+        'From the start',
+        { ...NARROW, layoutMode: 'VERTICAL', paddingLeft: 2, paddingTop: 4, paddingBottom: 46 },
+        [['Inside', box(4, 4)]]
+      ]
     ]
   ]
 }

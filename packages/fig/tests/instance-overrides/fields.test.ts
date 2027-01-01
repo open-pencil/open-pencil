@@ -21,7 +21,9 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('the .fig claim table', () => {
   test('encodes every field an instance may override, or says why it does not', () => {
@@ -79,14 +81,7 @@ describe('an instance unlocked from its component’s aspect ratio', () => {
     graph.updateNode(instance.id, { targetAspectRatio: null })
     recordInstanceOverride(graph, instance.id, ['targetAspectRatio'])
 
-    const [change] = sceneNodeToKiwi(
-      graph.getNode(instance.id) ?? instance,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, graph.getNode(instance.id) ?? instance)
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claims.map(({ targetAspectRatio }) => targetAspectRatio)).toEqual([{}])
 
@@ -147,8 +142,7 @@ const text = (localID: number, name: string, fields: Partial<NodeChange>): NodeC
 /** A card component with a clipped, limited stack and two text layers, and an instance of it. */
 function records(claim: Partial<NodeChange>, target: number, scale = 1): NodeChange[] {
   return [
-    { guid: guid(1), type: 'DOCUMENT', phase: 'CREATED' },
-    { guid: guid(2), type: 'CANVAS', phase: 'CREATED', name: 'Page', parentIndex: under(1) },
+    ...pageRecords({ document: 1, page: 2, name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: guid(5),
       type: 'CANVAS',

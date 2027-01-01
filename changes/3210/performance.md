@@ -1,0 +1,1 @@
+- Preview opens faster on pages with large frames of controls, and the controls respond sooner.

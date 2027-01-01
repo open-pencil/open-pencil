@@ -1,6 +1,5 @@
 import type { Effect, SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /**
  * Stripes of red, teal, and blue in turn, three 40px ones unless told otherwise, from `x`,`y`,

@@ -1,8 +1,6 @@
 import type { Zstd } from '@hpcc-js/wasm-zstd'
 import { deflateSync, inflateSync } from 'fflate'
 
-import { isZstdCompressed } from './protocol'
-
 export const FIG_KIWI_DEFAULT_VERSION = 101
 
 /**
@@ -25,6 +23,13 @@ export function figFileKind(binary: Uint8Array): FigFileKind | null {
   if (header === FIG_FILE_HEADERS.board) return 'board'
   if (header === FIG_FILE_HEADERS.slides) return 'slides'
   return null
+}
+
+/** Whether `data` starts with Zstd's magic bytes. */
+export function isZstdCompressed(data: Uint8Array): boolean {
+  return (
+    data.length >= 4 && data[0] === 0x28 && data[1] === 0xb5 && data[2] === 0x2f && data[3] === 0xfd
+  )
 }
 
 /** Compresses a fig-kiwi data chunk. */
@@ -142,6 +147,10 @@ function decompressZstd(compressed: Uint8Array): Uint8Array {
   return wasmZstd.decompress(compressed)
 }
 
+/**
+ * A fig-kiwi container's chunks: its schema, its data, and any that follow. Null for other data
+ * and for a container without its first two; throws when a chunk or its length is cut short.
+ */
 export function parseFigKiwiChunks(binary: Uint8Array): Uint8Array[] | null {
   if (!figFileKind(binary)) return null
 
@@ -150,10 +159,18 @@ export function parseFigKiwiChunks(binary: Uint8Array): Uint8Array[] | null {
 
   const chunks: Uint8Array[] = []
   while (offset < binary.length) {
-    const chunkLen = view.getUint32(offset, true)
+    if (offset + 4 > binary.length) {
+      throw new Error(`Corrupted .fig file: it ends inside the length of a chunk at ${offset}`)
+    }
+    const length = view.getUint32(offset, true)
     offset += 4
-    chunks.push(binary.slice(offset, offset + chunkLen))
-    offset += chunkLen
+    if (offset + length > binary.length) {
+      throw new Error(
+        `Corrupted .fig file: chunk at offset ${offset - 4} declares length ${length} but only ${binary.length - offset} bytes remain`
+      )
+    }
+    chunks.push(binary.slice(offset, offset + length))
+    offset += length
   }
   return chunks.length >= 2 ? chunks : null
 }

@@ -6,6 +6,7 @@ import { effectScope, nextTick, ref } from 'vue'
 import { activatePaintEdit } from '@open-pencil/core'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { uniformMesh } from '@open-pencil/scene-graph/mesh'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { setActiveEditorStore, useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { useBlurRampEditing } from '@/app/editor/paint-edits/blur-ramp'
@@ -89,7 +90,7 @@ function activeCrop(store: EditorStore, nodeId: string) {
 
 describe('paint edit exclusivity', () => {
   test('gradient and mesh activation keep invalid-paint guards', () => {
-    const { store, node } = setup([{ type: 'SOLID', color: COLOR, visible: true, opacity: 1 }])
+    const { store, node } = setup([paint(COLOR)])
     const gradients = useGradientEditing()
     const meshes = useMeshEditing()
 
@@ -112,7 +113,7 @@ describe('paint edit exclusivity', () => {
   })
 
   test('mesh activation closes crop mode', () => {
-    const { store, node } = setup([{ type: 'SOLID', color: COLOR, visible: true, opacity: 1 }])
+    const { store, node } = setup([paint(COLOR)])
     store.setMeshPaint(
       [node.id],
       'fills',

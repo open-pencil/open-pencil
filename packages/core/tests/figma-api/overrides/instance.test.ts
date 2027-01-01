@@ -6,19 +6,13 @@ import { hasLayerOverride, recordInstanceOverride } from '@open-pencil/scene-gra
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { instanceOverrides } from '#core/figma-api/overrides'
 
 beforeAll(() => registerTestFont())
 
 // Each case repeats a script run in Figma desktop 126; the lists are what Figma returned.
-
-const solid = (r: number, g: number, b: number) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity: 1,
-  visible: true
-})
 
 function setup({ stroked = false } = {}) {
   const graph = new SceneGraph()

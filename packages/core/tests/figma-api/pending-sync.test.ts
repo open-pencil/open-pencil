@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { paint } from '@open-pencil/test-support/paints'
 
 const red = { r: 1, g: 0, b: 0, a: 1 }
 const green = { r: 0, g: 1, b: 0, a: 1 }
@@ -18,10 +19,10 @@ describe('instance reads after component edits', () => {
     const component = api.createComponent()
     const shape = api.createRectangle()
     component.appendChild(shape)
-    shape.fills = [solidFill(red)]
+    shape.fills = [paint(red)]
     const instance = component.createInstance()
 
-    shape.fills = [solidFill(green)]
+    shape.fills = [paint(green)]
     expect(firstChild(instance).fills).toMatchObject([{ color: { r: 0, g: 1, b: 0 } }])
 
     component.appendChild(api.createEllipse())
@@ -33,12 +34,12 @@ describe('instance reads after component edits', () => {
     const inner = api.createComponent()
     const shape = api.createRectangle()
     inner.appendChild(shape)
-    shape.fills = [solidFill(red)]
+    shape.fills = [paint(red)]
     const outer = api.createComponent()
     outer.appendChild(inner.createInstance())
     const placed = outer.createInstance()
 
-    shape.fills = [solidFill(green)]
+    shape.fills = [paint(green)]
     expect(firstChild(firstChild(placed)).fills).toMatchObject([{ color: { r: 0, g: 1, b: 0 } }])
   })
 
@@ -47,11 +48,11 @@ describe('instance reads after component edits', () => {
     const component = api.createComponent()
     const shape = api.createRectangle()
     component.appendChild(shape)
-    shape.fills = [solidFill(red)]
+    shape.fills = [paint(red)]
     const instance = component.createInstance()
-    firstChild(instance).fills = [solidFill(blue)]
+    firstChild(instance).fills = [paint(blue)]
 
-    shape.fills = [solidFill(green)]
+    shape.fills = [paint(green)]
     expect(firstChild(instance).fills).toMatchObject([{ color: { r: 0, g: 0, b: 1 } }])
   })
 
@@ -64,7 +65,7 @@ describe('instance reads after component edits', () => {
     const accent = api.variables.createVariable('Accent', tokens, 'COLOR')
     accent.setValueForMode(mode, green)
     const bound = (variable: typeof gray) =>
-      api.variables.setBoundVariableForPaint(solidFill(red), 'color', variable)
+      api.variables.setBoundVariableForPaint(paint(red), 'color', variable)
     const inner = api.createComponent()
     const shape = api.createRectangle()
     inner.appendChild(shape)
@@ -73,7 +74,7 @@ describe('instance reads after component edits', () => {
     const outer = api.createComponent()
     outer.appendChild(inner.createInstance())
     const placed = outer.createInstance()
-    firstChild(firstChild(placed)).fills = [solidFill(blue)]
+    firstChild(firstChild(placed)).fills = [paint(blue)]
 
     shape.strokes = [bound(accent)]
     const copy = firstChild(firstChild(placed))
@@ -106,7 +107,7 @@ test('a sync that fails is tried again at the next read', () => {
   graph.syncInstancesTogether = () => {
     throw new Error('sync failed')
   }
-  shape.fills = [solidFill(green)]
+  shape.fills = [paint(green)]
   expect(() => instance.children[0].fills).toThrow('sync failed')
 
   graph.syncInstancesTogether = sync

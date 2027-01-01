@@ -1,8 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const frame = (graph: SceneGraph, pageId: string, name: string, x: number, y = 120, width = 200) =>
   graph.createNode('FRAME', pageId, { name, x, y, width, height: 100 }).id

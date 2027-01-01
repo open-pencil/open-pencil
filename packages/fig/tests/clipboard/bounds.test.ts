@@ -2,17 +2,12 @@ import { describe, expect, it } from 'bun:test'
 
 import { figmaNodesBounds } from '@open-pencil/fig/clipboard'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('figmaNodesBounds', () => {
   it('computes bounds of top-level visual nodes', () => {
     const nodes = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -37,13 +32,7 @@ describe('figmaNodesBounds', () => {
 
   it('ignores variables and non-visual types', () => {
     const nodes = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 2 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -66,15 +55,7 @@ describe('figmaNodesBounds', () => {
 
   it('returns null for empty or all-non-visual nodes', () => {
     expect(figmaNodesBounds([])).toBeNull()
-    const nodes = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      }
-    ] as NodeChange[]
+    const nodes = pageRecords({ sessionID: 0, name: 'Page' })
     expect(figmaNodesBounds(nodes)).toBeNull()
   })
 })

@@ -10,7 +10,7 @@ import {
   GradientEditorBar,
   GradientEditorStop
 } from '@open-pencil/vue/primitives/GradientEditor'
-import { inputValue } from '@open-pencil/vue/shared/dom-events'
+import { inputValue, resetInputValue } from '@open-pencil/vue/shared/dom-events'
 
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
@@ -153,7 +153,12 @@ function listStopClass(active: boolean) {
                 class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
                 :value="s.hex"
                 maxlength="6"
-                @change="s.actions.updateColor(inputValue($event))"
+                @change="
+                  (event: Event) => {
+                    s.actions.updateColor(inputValue(event))
+                    resetInputValue(event, s.hex)
+                  }
+                "
                 @click.stop
               />
             </template>

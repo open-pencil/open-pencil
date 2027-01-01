@@ -69,7 +69,7 @@ pub struct Fill {
     pub image_scale_mode: Option<ScaleMode>,
     pub image_transform: Option<Matrix>,
     pub image_rotation: Option<f64>,
-    pub filters: Option<ImageFilters>,
+    pub filters: Option<Box<ImageFilters>>,
     pub source_node_id: Option<Id>,
     pub scale: Option<f64>,
     pub spacing: Option<f64>,
@@ -196,7 +196,8 @@ impl Fill {
                 .paint_filter
                 .as_deref()
                 .filter(|_| media)
-                .and_then(image_filters),
+                .and_then(image_filters)
+                .map(Box::new),
             source_node_id: paint
                 .source_node_id
                 .as_ref()
@@ -244,7 +245,7 @@ mod tests {
     fn image_paint(mode: Option<ImageScaleMode>) -> Paint {
         Paint {
             r#type: Some(PaintType::Image),
-            image: Some(Box::new(Image {
+            image: Some(std::sync::Arc::new(Image {
                 hash: Some(vec![0x0a, 0xff].into()),
                 ..Image::default()
             })),
@@ -257,7 +258,7 @@ mod tests {
                 m11: 1.0,
                 m12: 0.0,
             }),
-            paint_filter: Some(Box::new(PaintFilterMessage {
+            paint_filter: Some(std::sync::Arc::new(PaintFilterMessage {
                 contrast: Some(0.15),
                 tint: Some(0.0),
                 ..PaintFilterMessage::default()

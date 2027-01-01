@@ -10,7 +10,6 @@ import {
 } from '#core/figma-api/page-backgrounds'
 import { defaultIcons } from '#core/icons'
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
-import { releaseOriginalFigArchive } from '#core/kiwi/fig/session/original-archive'
 import { createLayoutRunner } from '#core/layout/mutations'
 import { fontManager } from '#core/text/font/manager'
 import { prepareTextFonts } from '#core/text/prepare'
@@ -380,7 +379,6 @@ export function createEditor(options?: EditorOptions) {
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */
   function releaseGraphResources(graph: SceneGraph = _graph) {
     releaseFigPopulationWorker(graph)
-    releaseOriginalFigArchive(graph)
   }
 
   const editor = {

@@ -1,6 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { linearGradient, solid } from '../paints'
+import { linearGradient } from '../paints'
 
 const STROKE_VARIANTS = [
   { align: 'INSIDE', cornerRadius: 0 },

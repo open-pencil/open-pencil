@@ -1,6 +1,5 @@
 import { useLocalStorage } from '@vueuse/core'
 import { clamp } from 'es-toolkit'
-import { computed } from 'vue'
 
 /**
  * Number of most recent events kept locally. Bounded rather than a closed set
@@ -55,5 +54,3 @@ export function isUsageEnabled(): boolean {
 export function getDiagnosticsRetention(): DiagnosticsRetention {
   return diagnosticsRetention.value
 }
-
-export const diagnosticsRetentionOptions = computed(() => diagnosticsRetentionPresets)

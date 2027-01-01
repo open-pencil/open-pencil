@@ -1,19 +1,9 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { booleanScenesDriver } from '#tests/helpers/canvas/boolean/driver'
-import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scenes = booleanScenesDriver(() => editor.page)
-
-async function expectCanvas(
-  name: string,
-  options?: { threshold: number },
-  size?: { width: number; height: number }
-) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion(size?.width, size?.height)
-  expect(buffer).toMatchSnapshot(`${name}.png`, options)
-}
 
 test('boolean operations', async () => {
   await editor.page.evaluate(() => {
@@ -69,26 +59,26 @@ test('boolean operations', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('boolean-operations')
+  await expectCanvas(editor.canvas, 'boolean-operations')
 })
 
 test('an operand with an image fill still shapes the boolean', async () => {
   await scenes.showImageOperand()
   await editor.canvas.waitForRender()
-  await expectCanvas('boolean-image-operand')
+  await expectCanvas(editor.canvas, 'boolean-image-operand')
 })
 
 test('boolean operation strokes keep their alignment and corner radius', async () => {
   await scenes.showStrokeAlignment()
   await editor.canvas.waitForRender()
-  await expectCanvas('boolean-stroke-alignment')
+  await expectCanvas(editor.canvas, 'boolean-stroke-alignment')
 })
 
 test('boolean operation fills blend as the same fills on an ellipse', async () => {
   await scenes.showFillBlends()
   await editor.canvas.waitForRender()
   // A blend over a half-opacity grey ramp shifts the red less than the default threshold sees.
-  await expectCanvas('boolean-fill-blends', { threshold: 0.1 })
+  await expectCanvas(editor.canvas, 'boolean-fill-blends', { tolerance: { threshold: 0.1 } })
 })
 
 test('a gradient spans the result of a boolean an operand edit widens', async () => {
@@ -97,12 +87,17 @@ test('a gradient spans the result of a boolean an operand edit widens', async ()
   await waitForSettledScene(editor.page)
   // A gradient mapped to the stale box only shifts hues inside the shape, which the default
   // threshold and the whole canvas's pixel count both absorb.
-  await expectCanvas('boolean-gradient-refit', { threshold: 0.1 }, { width: 320, height: 240 })
+  await expectCanvas(editor.canvas, 'boolean-gradient-refit', {
+    tolerance: { threshold: 0.1 },
+    region: { width: 320, height: 240 }
+  })
 })
 
 test('a boolean border follows its constraints as a row fills its frame', async () => {
   const rowId = await scenes.showFilledFrameRefit()
   await scenes.widenRow(rowId)
   await waitForSettledScene(editor.page)
-  await expectCanvas('boolean-filled-frame-refit', undefined, { width: 320, height: 240 })
+  await expectCanvas(editor.canvas, 'boolean-filled-frame-refit', {
+    region: { width: 320, height: 240 }
+  })
 })

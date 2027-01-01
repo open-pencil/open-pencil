@@ -13,6 +13,7 @@ import {
 import { copyGeometryPaths, copyStrokes } from '@open-pencil/scene-graph/copy'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { applyResize, commitResizePreview } from '#vue/shared/input/resize/apply'
 import type { DragResize } from '#vue/shared/input/types'
@@ -39,26 +40,6 @@ const WHITE_STROKE: Stroke = {
   dashPattern: []
 }
 
-function squareBlob(size: number): Uint8Array {
-  const blob = new Uint8Array(1 + 4 * 9 + 1)
-  const view = new DataView(blob.buffer)
-  const pts = [
-    [1, 0, 0],
-    [2, size, 0],
-    [2, size, size],
-    [2, 0, size]
-  ] as const
-  let o = 0
-  for (const [cmd, x, y] of pts) {
-    blob[o] = cmd
-    view.setFloat32(o + 1, x, true)
-    view.setFloat32(o + 5, y, true)
-    o += 9
-  }
-  blob[o] = 0
-  return blob
-}
-
 function readBlobX(blob: Uint8Array, cmdIndex: number): number {
   // Each move/line is 9 bytes; second command starts at offset 9, x at +1
   return new DataView(blob.buffer, blob.byteOffset).getFloat32(cmdIndex * 9 + 1, true)
@@ -76,7 +57,7 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
     })
     const glyphs: DerivedTextGlyph[] = [
       {
-        commandsBlob: squareBlob(1),
+        commandsBlob: rectBlob(rect(0, 0, 1, 1)),
         x: 100,
         y: 50,
         fontSize: 80,
@@ -91,7 +72,7 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
       text: 'A',
       fills: [BLACK],
       strokes: [WHITE_STROKE],
-      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: squareBlob(200) }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 200, 200)) }],
       derivedTextGlyphs: glyphs
     })
 
@@ -180,9 +161,9 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
       text: 'A',
       fills: [BLACK],
       strokes: [WHITE_STROKE],
-      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: squareBlob(200) }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 200, 200)) }],
       derivedTextGlyphs: [
-        { commandsBlob: squareBlob(1), x: 100, y: 50, fontSize: 80, rotation: -1.5 }
+        { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 100, y: 50, fontSize: 80, rotation: -1.5 }
       ]
     })
 
@@ -249,7 +230,7 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
     const graph = new SceneGraph()
     const page = expectDefined(graph.getPages()[0])
     const glyphs: DerivedTextGlyph[] = [
-      { commandsBlob: squareBlob(1), x: 10, y: 20, fontSize: 40, rotation: -1 }
+      { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 10, y: 20, fontSize: 40, rotation: -1 }
     ]
     const text = graph.createNode('TEXT', page.id, {
       width: 100,

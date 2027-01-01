@@ -8,14 +8,14 @@ import {
 } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 async function createLazyGraph() {
   await initCodec()
   const source = new SceneGraph()
   source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'First' })
   source.createNode('RECTANGLE', source.addPage('Page 2').id, { name: 'Second' })
-  const bytes = await exportFigFile(source)
-  return parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'none' })
+  return reopenFig(source, { populate: 'none' })
 }
 
 test('replacement session populates an unvisited page exactly once', async () => {
@@ -43,7 +43,7 @@ test('loading a page keeps saving the opened bytes; an edit encodes the document
   source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'First' })
   source.createNode('RECTANGLE', source.addPage('Page 2').id, { name: 'Second' })
   const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'first-page' })
+  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
 
   expect(populateFigPage(graph, graph.getPages()[1].id)).toBe(true)
   expect(await exportFigFile(graph)).toEqual(bytes)

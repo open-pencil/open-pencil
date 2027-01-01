@@ -2,9 +2,14 @@ import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { test, expect, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { getSelectedIds, getPageChildren, getSelectedNode, getNodeById } from '#tests/helpers/store'
+import { test, expect, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
+import {
+  getSelectedCount,
+  getPageChildren,
+  getSelectedNode,
+  getNodeById
+} from '#tests/helpers/store'
 
 let page: Page
 let canvas: CanvasHelper
@@ -13,10 +18,7 @@ test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser)
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  canvas = await openEditor(page, '/?test', { clear: true })
 })
 
 test.afterAll(async () => {
@@ -32,7 +34,7 @@ test('marquee selects two rectangles', async () => {
 
   await canvas.marquee(70, 70, 370, 230)
 
-  const count = await getSelectedIds(page)
+  const count = await getSelectedCount(page)
   expect(count).toBe(2)
   canvas.assertNoErrors()
 })
@@ -40,11 +42,11 @@ test('marquee selects two rectangles', async () => {
 test('marquee on empty area deselects', async () => {
   await canvas.click(140, 140)
   await canvas.waitForRender()
-  expect(await getSelectedIds(page)).toBeGreaterThan(0)
+  expect(await getSelectedCount(page)).toBeGreaterThan(0)
 
   await canvas.marquee(500, 450, 620, 570)
 
-  const count = await getSelectedIds(page)
+  const count = await getSelectedCount(page)
   expect(count).toBe(0)
   canvas.assertNoErrors()
 })
@@ -100,7 +102,7 @@ test('Shift+drag on a selected layer moves it along one axis and keeps it select
   await canvas.shiftDrag(140, 140, 290, 170)
 
   expect(await getSelectedNode(page)).toMatchObject({ id: rect.id, x: rect.x + 150, y: rect.y })
-  expect(await getSelectedIds(page)).toBe(1)
+  expect(await getSelectedCount(page)).toBe(1)
   canvas.assertNoErrors()
 })
 
@@ -111,12 +113,12 @@ test('Shift+click on a selected layer deselects it on release', async () => {
   await page.keyboard.down('Shift')
   await page.mouse.move(box.x + 140, box.y + 140)
   await page.mouse.down()
-  expect(await getSelectedIds(page)).toBe(1)
+  expect(await getSelectedCount(page)).toBe(1)
   await page.mouse.up()
   await page.keyboard.up('Shift')
   await canvas.waitForRender()
 
-  expect(await getSelectedIds(page)).toBe(0)
+  expect(await getSelectedCount(page)).toBe(0)
   canvas.assertNoErrors()
 })
 
@@ -128,7 +130,7 @@ test('Shift+click on another layer adds it to the selection', async () => {
 
   await withKeyHeld('Shift', () => canvas.click(340, 140))
 
-  expect(await getSelectedIds(page)).toBe(2)
+  expect(await getSelectedCount(page)).toBe(2)
   canvas.assertNoErrors()
 })
 

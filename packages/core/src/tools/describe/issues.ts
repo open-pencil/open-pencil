@@ -15,7 +15,7 @@ const ICON_MAX_SIZE = 48
 export type IssueSeverity = 'error' | 'warning' | 'info'
 
 export interface DescribeIssue {
-  severity?: IssueSeverity
+  severity: IssueSeverity
   message: string
   suggestion?: string
 }
@@ -35,6 +35,7 @@ function checkEmptyIcon(node: SceneNode, graph: SceneGraph, issues: DescribeIssu
   })
   if (!hasVisibleChild) {
     issues.push({
+      severity: 'warning',
       message: `Icon-sized frame "${node.name}" (${node.width}×${node.height}) has no visible content`,
       suggestion: 'Add bg="#hex" or stroke="#hex"'
     })
@@ -49,17 +50,19 @@ function detectStructuralIssues(
 ): void {
   if (node.x % 1 !== 0 || node.y % 1 !== 0) {
     issues.push({
+      severity: 'warning',
       message: `Subpixel position (${node.x}, ${node.y})`,
       suggestion: `(${Math.round(node.x)}, ${Math.round(node.y)})`
     })
   }
   if (CONTAINER_TYPES.has(node.type) && node.fills.length === 0 && node.childIds.length === 0) {
-    issues.push({ message: 'Empty frame with no fill' })
+    issues.push({ severity: 'warning', message: 'Empty frame with no fill' })
   }
   const hasVisibleFill = node.fills.some((f) => f.visible)
   const hasVisibleStroke = node.strokes.some((s) => s.visible)
   if (SHAPE_TYPES.has(node.type) && !hasVisibleFill && !hasVisibleStroke) {
     issues.push({
+      severity: 'error',
       message: `${node.type} "${node.name}" has no fill and no stroke — invisible`,
       suggestion: 'Add bg="#hex" or stroke="#hex"'
     })
@@ -67,6 +70,7 @@ function detectStructuralIssues(
   checkEmptyIcon(node, graph, issues)
   if (looksLikeButton(node) && node.width < 44) {
     issues.push({
+      severity: 'error',
       message: `Touch target too small (${node.width}×${node.height})`,
       suggestion: 'Min 44×44'
     })
@@ -74,6 +78,7 @@ function detectStructuralIssues(
   if (node.itemSpacing > 0 && node.itemSpacing % gridSize !== 0) {
     const nearest = Math.round(node.itemSpacing / gridSize) * gridSize
     issues.push({
+      severity: 'warning',
       message: `Gap ${node.itemSpacing} not on ${gridSize}px grid`,
       suggestion: `${nearest}`
     })
@@ -91,12 +96,14 @@ function checkStrokeMismatch(node: SceneNode, issues: DescribeIssue[]): void {
   const hasStrokeWeight = node.strokes.some((s) => s.weight > 0)
   if (hasStrokeColor && !hasStrokeWeight) {
     issues.push({
+      severity: 'warning',
       message: `"${node.name}" has stroke color but zero weight`,
       suggestion: 'Set strokeWidth={1} or remove stroke'
     })
   }
   if (!hasStrokeColor && hasStrokeWeight && node.strokes.length > 0) {
     issues.push({
+      severity: 'warning',
       message: `"${node.name}" has stroke weight but no visible stroke`,
       suggestion: 'Add stroke="#hex" or remove strokeWidth'
     })
@@ -118,6 +125,7 @@ function checkRoundedWithoutClip(
   })
   if (hasImageChild) {
     issues.push({
+      severity: 'error',
       message: `"${node.name}" is circular/pill but not clipping — image children will overflow rounded corners`,
       suggestion: 'Add overflow="hidden"'
     })
@@ -137,6 +145,7 @@ function checkExcessiveNesting(node: SceneNode, graph: SceneGraph, issues: Descr
   }
   if (depth >= 3) {
     issues.push({
+      severity: 'warning',
       message: `${depth} levels of single-child wrapper frames starting at "${node.name}"`,
       suggestion: 'Flatten — apply styles directly to the inner content'
     })
@@ -154,6 +163,7 @@ function checkSameFillAsParent(node: SceneNode, graph: SceneGraph, issues: Descr
   if (!parentFill) return
   if (colorDistance(nodeFill.color, parentFill.color) < 3) {
     issues.push({
+      severity: 'error',
       message: `"${node.name}" fill ${colorToHex(nodeFill.color)} matches parent "${parent.name}" — invisible border`,
       suggestion: 'Use a different fill color or remove fill'
     })
@@ -172,6 +182,7 @@ function checkImagePlaceholder(node: SceneNode, graph: SceneGraph, issues: Descr
   })
   if (!childHasImage && !node.fills.some((f) => f.visible)) {
     issues.push({
+      severity: 'warning',
       message: `"${node.name}" looks like an image container but has no image or placeholder fill`,
       suggestion: 'Add bg="#hex" as placeholder color'
     })
@@ -184,6 +195,7 @@ function checkNestedText(node: SceneNode, graph: SceneGraph, issues: DescribeIss
     const child = graph.getNode(childId)
     if (child?.type === 'TEXT') {
       issues.push({
+        severity: 'error',
         message: `Nested Text "${child.text.slice(0, 20)}" inside "${node.text.slice(0, 20)}" — causes overflow`,
         suggestion: 'Split into separate <Text> elements in a flex="row" wrapper'
       })
@@ -208,6 +220,7 @@ function checkZeroPaddingContainer(
   const hasFill = node.fills.some((f) => f.visible)
   if (hasTextChild && hasFill) {
     issues.push({
+      severity: 'warning',
       message: `"${node.name}" has text content with fill but no padding`,
       suggestion: 'Add p={16} or px={16} py={12}'
     })
@@ -224,6 +237,7 @@ function checkButtonWithoutPadding(
   const hPad = node.paddingLeft + node.paddingRight
   if (hPad === 0 && node.childIds.length > 0) {
     issues.push({
+      severity: 'warning',
       message: `Button "${node.name}" has no horizontal padding`,
       suggestion: 'Add px={16} or px={12}'
     })
@@ -249,6 +263,7 @@ function checkFlexContainerWithoutAlignment(
       }, 0)
       if (maxChildH > 0 && maxChildH < contentH * 0.6) {
         issues.push({
+          severity: 'warning',
           message: `"${node.name}" row children top-aligned with large empty space below`,
           suggestion: 'Add items="center" to vertically center content'
         })
@@ -262,6 +277,7 @@ function detectVisibilityIssues(node: SceneNode, graph: SceneGraph, issues: Desc
     if (!fill.visible || fill.type !== 'SOLID') continue
     if (fill.opacity < MIN_FILL_OPACITY) {
       issues.push({
+        severity: 'error',
         message: `Near-invisible fill ${colorToHex(fill.color)} at ${Math.round(fill.opacity * 100)}%`,
         suggestion: `Increase to ≥${Math.round(MIN_FILL_OPACITY * 100)}%`
       })
@@ -270,6 +286,7 @@ function detectVisibilityIssues(node: SceneNode, graph: SceneGraph, issues: Desc
   for (const stroke of node.strokes) {
     if (!stroke.visible || stroke.opacity >= MIN_STROKE_OPACITY) continue
     issues.push({
+      severity: 'error',
       message: `Near-invisible stroke at ${Math.round(stroke.opacity * 100)}%`,
       suggestion: `Increase to ≥${Math.round(MIN_STROKE_OPACITY * 100)}%`
     })
@@ -282,6 +299,7 @@ function detectVisibilityIssues(node: SceneNode, graph: SceneGraph, issues: Desc
   const dist = colorDistance(textFill.color, parentBg)
   if (dist < LOW_CONTRAST_THRESHOLD) {
     issues.push({
+      severity: 'warning',
       message: `Low contrast: text ${colorToHex(textFill.color)} on ${colorToHex(parentBg)} (distance ${Math.round(dist)})`,
       suggestion: 'Increase color difference'
     })
@@ -302,6 +320,7 @@ function detectRadiusIssues(node: SceneNode, graph: SceneGraph, issues: Describe
       continue
     if (child.cornerRadius > node.cornerRadius + RADIUS_TOLERANCE) {
       issues.push({
+        severity: 'warning',
         message: `"${child.name}" radius ${child.cornerRadius} > parent ${node.cornerRadius}`,
         suggestion: `Use rounded={${expectedInner}}`
       })
@@ -310,6 +329,7 @@ function detectRadiusIssues(node: SceneNode, graph: SceneGraph, issues: Describe
       expectedInner < node.cornerRadius
     ) {
       issues.push({
+        severity: 'info',
         message: `"${child.name}" radius ${child.cornerRadius} should be ${expectedInner} (parent ${node.cornerRadius} − padding ${minPad})`,
         suggestion: `Use rounded={${expectedInner}}`
       })
@@ -331,6 +351,7 @@ function detectTypographyIssues(node: SceneNode, graph: SceneGraph, issues: Desc
       child.fontSize > UPPERCASE_MAX_SIZE
     ) {
       issues.push({
+        severity: 'info',
         message: `"${text.slice(0, 30)}" is uppercase at ${child.fontSize}px — only for small labels ≤${UPPERCASE_MAX_SIZE}px`,
         suggestion: `Reduce size or use mixed case`
       })
@@ -354,6 +375,7 @@ function detectSpacingIssues(
   const minPad = Math.min(node.paddingTop, node.paddingRight, node.paddingBottom, node.paddingLeft)
   if (node.itemSpacing > 0 && minPad > 0 && node.itemSpacing > minPad * 2) {
     issues.push({
+      severity: 'warning',
       message: `Gap ${node.itemSpacing} >> padding ${minPad} in "${node.name}"`,
       suggestion: 'Gap should usually be ≤ padding'
     })
@@ -369,6 +391,7 @@ function detectSpacingIssues(
   for (const v of spacingValues) {
     if (v % SPACING_GRID !== 0) {
       issues.push({
+        severity: 'warning',
         message: `Spacing ${v} in "${node.name}" off ${SPACING_GRID}px grid`,
         suggestion: `Use ${Math.round(v / SPACING_GRID) * SPACING_GRID}`
       })
@@ -384,6 +407,7 @@ function detectSpacingIssues(
     const gaps = flexChildren.map((c) => c.itemSpacing)
     if (new Set(paddings).size > 2) {
       issues.push({
+        severity: 'warning',
         message: `Inconsistent padding across siblings in "${node.name}" (${uniq(paddings).join(', ')})`,
         suggestion: 'Use same padding for similar containers'
       })
@@ -391,37 +415,12 @@ function detectSpacingIssues(
     const uniqueGaps = new Set(gaps.filter((g) => g > 0))
     if (uniqueGaps.size > 2) {
       issues.push({
+        severity: 'warning',
         message: `Inconsistent gaps across siblings in "${node.name}" (${[...uniqueGaps].join(', ')})`,
         suggestion: 'Use same gap for similar containers'
       })
     }
   }
-}
-
-const ERROR_PATTERNS = [
-  /overflow/i,
-  /invisible/i,
-  /no color/i,
-  /collapses/i,
-  /no fill and no stroke/i,
-  /below WCAG AA/i,
-  /Touch target too small/i,
-  /Nested Text/i
-]
-const INFO_PATTERNS = [
-  /children named/i,
-  /uppercase at/i,
-  /fill.*matches parent/i,
-  /radius.*should be/i,
-  /width while siblings/i,
-  /height while siblings/i,
-  /icon.*width/i
-]
-
-function classifySeverity(message: string): IssueSeverity {
-  if (ERROR_PATTERNS.some((p) => p.test(message))) return 'error'
-  if (INFO_PATTERNS.some((p) => p.test(message))) return 'info'
-  return 'warning'
 }
 
 export function detectIssues(
@@ -440,8 +439,5 @@ export function detectIssues(
   checkZeroPaddingContainer(node, graph, issues)
   checkButtonWithoutPadding(node, graph, issues)
   checkFlexContainerWithoutAlignment(node, graph, issues)
-  for (const issue of issues) {
-    issue.severity = classifySeverity(issue.message)
-  }
   return issues
 }

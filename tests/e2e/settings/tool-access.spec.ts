@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 async function openSection(page: Page, name: string, phone: boolean) {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
@@ -17,9 +16,7 @@ for (const width of [1280, 390]) {
   }) => {
     const phone = width < 640
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     const search = page.getByRole('searchbox', { name: 'Search tools' })
     const create = page.getByRole('switch', { name: 'convert_to_components', exact: true })
 

@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A rectangle inside a frame inside a top-level frame, the layers #1703 was reported with. */
 export function createNestedSelectionScene(graph: SceneGraph, pageId: string) {

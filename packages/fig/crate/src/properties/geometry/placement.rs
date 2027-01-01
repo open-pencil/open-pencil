@@ -12,7 +12,7 @@ use crate::model::{
 /// The fields of an entry the replay reads; the rest are skipped in the bytes.
 #[derive(Deserialize, Default, Clone)]
 #[serde(default)]
-pub(super) struct Placed {
+pub(in crate::properties) struct Placed {
     pub(super) size: Option<Vector>,
     pub(super) transform: Option<Matrix>,
     #[serde(rename = "stackMode")]

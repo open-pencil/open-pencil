@@ -6,6 +6,7 @@ import {
   worldToScreen
 } from '@open-pencil/core/geometry'
 
+import { onlySelectedConnector } from '#vue/shared/input/connector/selected'
 import { MOVE_CURSOR, buildResizeCursor } from '#vue/shared/input/geometry'
 import type { DragState } from '#vue/shared/input/types'
 
@@ -17,10 +18,8 @@ const CURVE_HANDLE_HIT_RADIUS = 8
 /** The line handle of the only selected connector under a screen point, if any. */
 function connectorLineAt(editor: Editor, sx: number, sy: number) {
   const { state } = editor
-  if (state.selectedIds.size !== 1) return null
-  const [id] = state.selectedIds
-  const connector = editor.graph.getNode(id)
-  if (connector?.type !== 'CONNECTOR' || connector.locked) return null
+  const connector = onlySelectedConnector(editor)
+  if (!connector) return null
   // The label lies over the middle of its run, so it takes the press before that segment does.
   const plate = connectorScreenLabel(editor.graph, connector, state, state.rotationPreview)
   if (
@@ -30,7 +29,7 @@ function connectorLineAt(editor: Editor, sx: number, sy: number) {
     sy >= plate.y &&
     sy <= plate.y + plate.height
   ) {
-    return { connectorId: id, part: { kind: 'label' as const } }
+    return { connectorId: connector.id, part: { kind: 'label' as const } }
   }
   const handles = connectorRouteHandles(editor.graph, connector, state, state.rotationPreview)
   const hit = handles.find((handle) => {
@@ -43,7 +42,7 @@ function connectorLineAt(editor: Editor, sx: number, sy: number) {
   })
   if (!hit) return null
   return {
-    connectorId: id,
+    connectorId: connector.id,
     part:
       hit.kind === 'curve'
         ? { kind: 'curve' as const }

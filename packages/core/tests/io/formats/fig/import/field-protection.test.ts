@@ -4,10 +4,7 @@ import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
 import { setLayerOverride } from '@open-pencil/scene-graph/instances'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 const redFill: Fill = {
   type: 'SOLID',
@@ -85,13 +82,13 @@ describe('fig import override field protection', () => {
 
   test('protected text still inherits fills', () => {
     const graph = new SceneGraph()
-    const component = graph.createNode('COMPONENT', pageId(graph))
+    const component = graph.createNode('COMPONENT', firstPageId(graph))
     graph.createNode('TEXT', component.id, {
       text: 'Source',
       fills: [redFill],
       boundVariables: { 'fills/0/color': 'source-color' }
     })
-    const instance = graph.createInstance(component.id, pageId(graph))
+    const instance = graph.createInstance(component.id, firstPageId(graph))
     if (!instance) throw new Error('Missing instance')
     const target = graph.getChildren(instance.id)[0]
     graph.updateNode(target.id, {
@@ -114,12 +111,12 @@ describe('fig import override field protection', () => {
 
   test('protected strokes still inherit visibility', () => {
     const graph = new SceneGraph()
-    const component = graph.createNode('COMPONENT', pageId(graph))
+    const component = graph.createNode('COMPONENT', firstPageId(graph))
     graph.createNode('RECTANGLE', component.id, {
       visible: false,
       strokes: [redStroke]
     })
-    const instance = graph.createInstance(component.id, pageId(graph))
+    const instance = graph.createInstance(component.id, firstPageId(graph))
     if (!instance) throw new Error('Missing instance')
     const target = graph.getChildren(instance.id)[0]
     graph.updateNode(target.id, {

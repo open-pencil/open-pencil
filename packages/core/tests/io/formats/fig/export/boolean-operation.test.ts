@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { createNodeChangesMessage, encodeMessage, initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecords } from '@open-pencil/test-support/fig/export'
 
 describe('Figma boolean operation export', () => {
   test('exports boolean operation node type and operation', () => {
@@ -12,14 +12,7 @@ describe('Figma boolean operation export', () => {
       booleanOperation: 'INTERSECT'
     })
 
-    const changes = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = layerRecords(graph, node)
 
     expect(changes[0].type).toBe('BOOLEAN_OPERATION')
     expect(changes[0].booleanOperation).toBe('INTERSECT')
@@ -32,14 +25,7 @@ describe('Figma boolean operation export', () => {
       booleanOperation: 'EXCLUDE'
     })
 
-    const changes = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = layerRecords(graph, node)
 
     expect(changes[0].booleanOperation).toBe('XOR')
 
@@ -56,14 +42,7 @@ describe('Figma boolean operation export', () => {
     graph.createNode('RECTANGLE', node.id, { name: 'Left operand' })
     graph.createNode('ELLIPSE', node.id, { name: 'Right operand' })
 
-    const changes = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = layerRecords(graph, node)
 
     expect(changes.map((change) => change.type)).toEqual([
       'BOOLEAN_OPERATION',

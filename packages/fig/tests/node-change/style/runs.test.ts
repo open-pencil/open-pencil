@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FigBlobTable, nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps } from '#fig/node-change/index'
 import { importStyleRuns } from '#fig/node-change/style/runs'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -8,6 +8,7 @@ import { UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type StyleRun } from '@open-pencil/scene-graph'
 import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 // Field names and shapes from the Kiwi schema (`packages/kiwi/src/fig/schema/fig.kiwi`): a style
 // override is a NodeChange, which holds `textCase`, `hyperlink`, `styleIdForText`,
@@ -110,17 +111,9 @@ describe('character ranges in .fig style overrides', () => {
       styleRuns
     })
     const varIdToGuid = new Map([[size.id, { sessionID: 7, localID: 1 }]])
-    const [change] = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable(),
-      {
-        varIdToGuid
-      }
-    )
+    const change = layerRecord(graph, node, {
+      varIdToGuid
+    })
     const [override] = change.textData?.styleOverrideTable ?? []
     expect(override).toMatchObject({
       styleID: 1,
@@ -160,14 +153,7 @@ describe('character ranges in .fig style overrides', () => {
       text: 'Hello world',
       styleRuns: runs
     })
-    const [change] = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, node)
     const [override] = change.textData?.styleOverrideTable ?? []
     expect(override).toMatchObject({ styleID: 1, fillPaints: [] })
   })
@@ -190,14 +176,7 @@ describe('character ranges in .fig style overrides', () => {
       textUnderlineOffset: pixelLength(2),
       styleRuns: runs
     })
-    const [change] = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, node)
     const [override] = change.textData?.styleOverrideTable ?? []
     expect(override).toMatchObject({ textDecorationThickness: auto, textUnderlineOffset: auto })
   })
@@ -223,14 +202,7 @@ describe('character ranges in .fig style overrides', () => {
     const graph = new SceneGraph()
     const { nodeType: _type, ...text } = props
     const node = graph.createNode('TEXT', graph.getPages()[0].id, text)
-    const [change] = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, node)
     expect(change).toMatchObject(lengths)
     expect(change.textData?.styleOverrideTable?.[0]).toMatchObject(lengths)
   })
@@ -261,17 +233,9 @@ describe('character ranges in .fig style overrides', () => {
       ]
     })
     const varIdToGuid = new Map([[red.id, { sessionID: 7, localID: 2 }]])
-    const [change] = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable(),
-      {
-        varIdToGuid
-      }
-    )
+    const change = layerRecord(graph, node, {
+      varIdToGuid
+    })
     const [override] = change.textData?.styleOverrideTable ?? []
     expect(override?.fillPaints?.[0]?.colorVar?.value?.alias).toEqual({
       guid: { sessionID: 7, localID: 2 }

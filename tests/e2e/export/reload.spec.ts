@@ -4,15 +4,13 @@ import { strFromU8, unzipSync } from 'fflate'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { allowAppBoot, expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { allowAppBoot, expect, openEditor, test } from '#tests/e2e/fixtures'
 import { layerDriver } from '#tests/helpers/canvas/layers'
 import { exportReloadDriver, holdCopyImageRender } from '#tests/helpers/export/reload-driver'
 
 test('a ZIP export keeps the layers from before a document reload', async ({ page }) => {
   allowAppBoot()
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const driver = exportReloadDriver(page)
   const ids = await driver.prepareSelection()
   await expect(driver.exportButton).toBeEnabled()
@@ -31,9 +29,7 @@ test('Copy as PNG keeps the original layer when a reload happens while it waits 
   page
 }) => {
   allowAppBoot()
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const driver = exportReloadDriver(page)
   const [id] = await driver.prepareSelection()
   await layerDriver(() => page).select([id])
