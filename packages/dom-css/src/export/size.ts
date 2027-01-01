@@ -63,6 +63,21 @@ export function addSize(
   if (ratio) style['aspect-ratio'] = `${Number(ratio.toFixed(6))}`
 }
 
+/** Whether a layer's size along an axis is its own alone, which neither content nor parent changes. */
+export function fixesSize(
+  graph: SceneGraph,
+  node: SceneNode,
+  axis: 'width' | 'height',
+  preview: boolean
+): boolean {
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  if (layoutSizingInParent(parent, node, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL') !== 'FIXED')
+    return false
+  if (sharedAlong(node, axis, preview) || ratioFollower(node, parent) === axis) return false
+  const placed = placement(node, parent)
+  return !(placed && constraintSizes(node, placed.parent, axis, preview))
+}
+
 /**
  * Whether a layer fills an axis by stretching, which a fixed CSS size would prevent: across a
  * flex parent, or either axis of a grid cell. Along a flex parent, fill is `flex-grow`, and the

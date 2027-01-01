@@ -25,8 +25,6 @@
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/std": "workspace:*",
-    "@vue-email/components": "^0.0.21",
-    "@vue-email/render": "^0.0.9",
     "es-toolkit": "^1.53.2",
     "hono": "^5.0.2",
     "jose": "^6.2.19",

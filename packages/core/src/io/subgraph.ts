@@ -1,5 +1,6 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { copyImages } from '@open-pencil/scene-graph/images'
+import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createPatternSourceLookup,
   resolvedPatternSourceIds
@@ -32,7 +33,7 @@ export interface ExtractOptions {
   /**
    * Copy only the extracted layers and what is inside them, and use the source's own layers for
    * the components they show, for a graph whose instances switch variant often, such as preview's.
-   * Nothing may change a component in it.
+   * Nothing may change a component in it, or write into a value a copied layer holds.
    */
   shareComponents?: boolean
 }
@@ -147,10 +148,24 @@ function layerIn(
   const shares = shareNodes || shareComponents
   if (shares && !isRoot && !restructured && node.type !== 'CANVAS' && !ownLayers?.has(node.id))
     return node
-  const copy = shareNodes ? { ...node } : structuredClone(node)
+  if (shareNodes) return { ...node, parentId, childIds }
+  const copy = shareComponents ? shallowCopy(node) : structuredClone(node)
   copy.parentId = parentId
   copy.childIds = childIds
   return copy
+}
+
+/**
+ * A copy that shares the values inside `node`, for layers that change often: an edit gives a layer
+ * new values rather than writing into the ones it has, except for what an instance overrides and
+ * what the layer was read from, which get their own.
+ */
+function shallowCopy(node: SceneNode): SceneNode {
+  return {
+    ...node,
+    source: { ...node.source },
+    instanceOverrides: cloneInstanceOverrideState(node.instanceOverrides)
+  }
 }
 
 function depthOf(source: SceneGraph, node: ReturnType<SceneGraph['getNode']>): number {

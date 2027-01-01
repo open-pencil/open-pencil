@@ -19,7 +19,8 @@ use open_pencil_fig::model::{
 use typed_index_collections::{TiSlice, TiVec};
 
 use super::{
-    Fields, LayerId, Links, OverriddenField, Overrides, Place, PropertyCopy, Source, Tree,
+    Fields, LayerId, LayerRecords, Links, OverriddenField, Overrides, Place, PropertyCopy, Source,
+    Tree,
 };
 use crate::bindings::{consumption_entries, entry_binding};
 use crate::variables::Variables;
@@ -79,6 +80,7 @@ fn picked(record: &NodeChange, fields: &[NodeField]) -> NodeChange {
 /// What every layer keeps.
 pub(super) fn sources(
     tree: &Tree<'_>,
+    records: &LayerRecords<'_>,
     links: &TiSlice<LayerId, Links>,
     overrides: &HashMap<LayerId, Overrides>,
     variables: &Variables,
@@ -88,7 +90,7 @@ pub(super) fn sources(
         vec![SourceMetadata::default(); tree.layers().len()].into();
     // Copies of one component layer nearly always keep the layout it has.
     let mut layouts: HashMap<RecordId, Rc<NodeChange>> = HashMap::new();
-    tree.each_record(|layer, record| {
+    tree.each_record(records, |layer, record| {
         let at = tree.record_of(tree[layer].source);
         let layout = picked(record, fields::LAYOUT);
         let known = layouts.get(&at).filter(|known| ***known == layout).cloned();

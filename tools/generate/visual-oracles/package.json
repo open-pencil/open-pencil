@@ -13,6 +13,7 @@
     "test": "bun test tests"
   },
   "dependencies": {
+    "@open-pencil/std": "workspace:*",
     "citty": "^0.2.2"
   }
 }

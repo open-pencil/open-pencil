@@ -126,7 +126,7 @@ pub unsafe extern "C" fn read_trees(pointer: *mut u8, length: usize) -> i32 {
     // SAFETY: the caller passes back what `alloc` gave.
     unsafe {
         respond(pointer, length, |document| {
-            Ok(to_string(&trees::read(document)?)?)
+            Ok(to_string(&trees::read(&document.records())?)?)
         })
     }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { clipBoundsToPolygon, clipPolygon } from '@open-pencil/scene-graph/clipping'
+import { clipPolygon } from '@open-pencil/scene-graph/clipping'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 describe('clipPolygon', () => {
@@ -89,18 +89,5 @@ describe('clipPolygon', () => {
     expect(minY).toBeGreaterThanOrEqual(20)
     expect(maxX).toBeLessThanOrEqual(30)
     expect(maxY).toBeLessThanOrEqual(30)
-  })
-
-  test('clipBoundsToPolygon agrees with clipPolygon for a single axis-aligned clip', () => {
-    const bounds = { minX: 0, minY: 0, maxX: 100, maxY: 100 }
-    const clip: Vector[] = [
-      { x: 25, y: 25 },
-      { x: 75, y: 25 },
-      { x: 75, y: 75 },
-      { x: 25, y: 75 }
-    ]
-
-    const aabb = clipBoundsToPolygon(bounds, clip)
-    expect(aabb).toEqual({ minX: 25, minY: 25, maxX: 75, maxY: 75 })
   })
 })

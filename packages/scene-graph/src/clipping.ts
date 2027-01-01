@@ -1,4 +1,4 @@
-import { pointBounds, type VisualBounds } from './geometry'
+import type { VisualBounds } from './geometry'
 import type { Vector } from './primitives'
 
 /**
@@ -88,27 +88,4 @@ export function clipPolygon(subject: Vector[], clipCorners: Vector[]): Vector[] 
   }
 
   return polygon.length === 0 ? null : polygon
-}
-
-/**
- * Clip an axis-aligned VisualBounds rectangle against a convex polygon
- * (e.g. the 4 canvas-space corners of a rotated clipping ancestor).
- *
- * Returns the AABB of the intersection, or null if the bounds are fully
- * outside the clip polygon. Delegates to {@link clipPolygon}.
- *
- * For a non-rotated clip (axis-aligned corners) the result is identical
- * to `intersectVisualBounds`.
- */
-export function clipBoundsToPolygon(
-  bounds: VisualBounds,
-  clipCorners: Vector[]
-): VisualBounds | null {
-  if (clipCorners.length < 3) return bounds
-
-  const polygon = clipPolygon(visualBoundsCorners(bounds), clipCorners)
-  if (!polygon) return null
-
-  const box = pointBounds(polygon)
-  return box && box.maxX > box.minX && box.maxY > box.minY ? box : null
 }

@@ -25,11 +25,6 @@ const OPPOSITE: Record<MeshSide, MeshSide> = {
   bottom: 'top'
 }
 
-/** The handle on the other side of the point along the same axis. */
-export function oppositeMeshSide(side: MeshSide): MeshSide {
-  return OPPOSITE[side]
-}
-
 /** Where the point at `column`, `row` is in `points`. */
 export function meshIndex(mesh: Pick<MeshGradient, 'columns'>, column: number, row: number) {
   return row * mesh.columns + column

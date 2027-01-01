@@ -1,7 +1,7 @@
 import { settle } from '#guide-images/app'
 import { CLOUD_ORIGIN } from '#guide-images/cloud'
 import { dialogPicture } from '#guide-images/shots/cloud/connect'
-import { windowPicture } from '#guide-images/shots/cloud/documents'
+import { cloudWindowPicture } from '#guide-images/shots/cloud/documents'
 import type { Shot } from '#guide-images/shots/shared'
 import type { Page } from '@playwright/test'
 
@@ -25,7 +25,7 @@ export const SHOTS: Record<string, Shot> = {
     window: ACCOUNT_WINDOW,
     async take(page) {
       await openAccount(page, 'Profile')
-      return windowPicture(page)
+      return cloudWindowPicture(page)
     }
   },
   security: {
@@ -33,7 +33,7 @@ export const SHOTS: Record<string, Shot> = {
     window: { ...ACCOUNT_WINDOW, height: 520 },
     async take(page) {
       await openAccount(page, 'Sign-in and security')
-      return windowPicture(page)
+      return cloudWindowPicture(page)
     }
   },
   'new-token': {
