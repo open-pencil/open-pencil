@@ -1,4 +1,9 @@
-import { useDevicesList, useLocalStorage, useUserMedia } from '@vueuse/core'
+import {
+  useDevicesList,
+  useLocalStorage,
+  useUserMedia,
+  type UseDevicesListReturn
+} from '@vueuse/core'
 import { computed, effectScope, ref, shallowRef, watch } from 'vue'
 
 import type { RoomSession } from '@/app/collab/session'
@@ -23,17 +28,27 @@ export function createVoiceCall({ navigator }: VoiceCallOptions = {}) {
   // Device IDs are per browser and origin, so the choice is a per-device convenience.
   const inputId = useLocalStorage('open-pencil:voice:input', SYSTEM_DEVICE)
   const outputId = useLocalStorage('open-pencil:voice:output', SYSTEM_DEVICE)
-  const devices = useDevicesList({ navigator, constraints: { audio: true, video: false } })
+  const deviceScope = effectScope()
+  const devices = shallowRef<UseDevicesListReturn>()
+  const microphones = computed(() => devices.value?.audioInputs.value ?? [])
+  const speakers = computed(() => devices.value?.audioOutputs.value ?? [])
+
+  function listDevices() {
+    devices.value ??= deviceScope.run(() =>
+      useDevicesList({ navigator, constraints: { audio: true, video: false } })
+    )
+  }
+
   // A saved microphone that is unplugged falls back to the system's.
   const inputDevice = computed(() =>
-    devices.audioInputs.value.some((device) => device.deviceId === inputId.value)
+    microphones.value.some((device) => device.deviceId === inputId.value)
       ? inputId.value
       : SYSTEM_DEVICE
   )
   /** What calls play through; an empty sink is the system's. */
   const sinkId = computed(() =>
     outputId.value !== SYSTEM_DEVICE &&
-    devices.audioOutputs.value.some((device) => device.deviceId === outputId.value)
+    speakers.value.some((device) => device.deviceId === outputId.value)
       ? outputId.value
       : ''
   )
@@ -74,11 +89,16 @@ export function createVoiceCall({ navigator }: VoiceCallOptions = {}) {
 
   async function openMicrophone(): Promise<VoiceCallError | null> {
     if (!microphone.isSupported.value) return 'unsupported'
-    if (!(await devices.ensurePermissions())) {
-      return devices.audioInputs.value.length === 0 ? 'no-microphone' : 'denied'
+    listDevices()
+    if (!(await devices.value?.ensurePermissions())) {
+      return microphones.value.length === 0 ? 'no-microphone' : 'denied'
     }
     try {
-      return (await microphone.start()) ? null : 'unavailable'
+      const device = inputDevice.value
+      let stream = await microphone.start()
+      // The saved microphone is only known once devices are listed, which can end while this opens.
+      if (stream && inputDevice.value !== device) stream = await microphone.restart()
+      return stream ? null : 'unavailable'
     } catch {
       return 'unavailable'
     }
@@ -135,8 +155,9 @@ export function createVoiceCall({ navigator }: VoiceCallOptions = {}) {
     inputId,
     outputId,
     sinkId,
-    microphones: devices.audioInputs,
-    speakers: devices.audioOutputs,
+    microphones,
+    speakers,
+    listDevices,
     join,
     leave,
     setMuted,

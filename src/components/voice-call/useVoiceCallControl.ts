@@ -50,6 +50,7 @@ export function useVoiceCallControl(people: MaybeRefOrGetter<readonly PresencePe
     speakers: computed(() =>
       CAN_CHOOSE_SPEAKERS ? deviceOptions(call.speakers.value, messages.value.speakers) : undefined
     ),
+    listDevices: call.listDevices,
     join() {
       const room = activeRoom.value
       if (room) void call.join(room)

@@ -23,6 +23,7 @@ const { microphone, speaker } = control
     :error="control.error.value"
     :microphones="control.microphones.value"
     :speakers="control.speakers.value"
+    @open="control.listDevices"
     @join="control.join"
     @toggle-mute="control.toggleMuted"
     @leave="control.leave"
