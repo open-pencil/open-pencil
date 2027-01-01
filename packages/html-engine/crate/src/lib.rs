@@ -30,7 +30,7 @@ use style::stylesheets::{CssRule, Stylesheet};
 use style::values::computed::Length;
 use style::values::generics::font::LineHeight;
 use style::values::generics::svg::SVGPaintKind;
-use style::values::generics::transform::{ToMatrix as _, Translate};
+use style::values::generics::transform::{ToMatrix, Translate};
 use style::values::specified::box_::DisplayInside;
 use url::{Position, Url};
 
@@ -419,12 +419,7 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Value {
 /// `matrix3d`. Left resolved where a length is a `calc()`, which only layout works out.
 fn turned_functions(styles: &ComputedValues) -> Option<(String, Value)> {
     let id = LonghandId::Transform;
-    let turned = styles
-        .get_box()
-        .transform
-        .0
-        .iter()
-        .any(|operation| operation.is_3d());
+    let turned = styles.get_box().transform.0.iter().any(ToMatrix::is_3d);
     let functions = styles.computed_value_to_string(PropertyDeclarationId::Longhand(id));
     (turned && !functions.contains("calc(")).then(|| (id.name().to_owned(), functions.into()))
 }
