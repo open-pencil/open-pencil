@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { expectFigmaRow, renderRow, type FigmaRowScene } from '#core-tests/helpers/figma-rows'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
   SceneGraph,
@@ -12,14 +12,11 @@ import {
   type VectorSegment
 } from '@open-pencil/scene-graph'
 import { maxOf } from '@open-pencil/std/arrays'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { isolatesInnerShadows } from '#core/canvas/shadows/render'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const RED = { type: 'SOLID' as const, color: { r: 1, g: 0, b: 0, a: 1 }, visible: true }
 
 const SHARP_INNER_SHADOW = {

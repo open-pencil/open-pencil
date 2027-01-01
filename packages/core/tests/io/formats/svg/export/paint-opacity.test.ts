@@ -4,10 +4,11 @@ import { renderNodesToSVG, renderSVGNode } from '@open-pencil/core/io/formats/sv
 import { parsePenFile } from '@open-pencil/pen'
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
 import { renderNodeSVGElement } from '#core/io/formats/svg/export'
 
-import { moveTo, paths, rects, solid, svgOf } from './helpers'
+import { paths, rects, solid, svgOf } from './helpers'
 
 // Solid fill opacity is a paint attribute. Baking it into the layer would also fade strokes.
 describe('solid paint opacity exported to SVG', () => {
@@ -310,8 +311,8 @@ describe('solid paint opacity exported to SVG', () => {
         },
         // Fill geometry is one outline per region.
         fillGeometry: [
-          { windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) },
-          { windingRule: 'NONZERO', commandsBlob: moveTo(10, 0) }
+          { windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) },
+          { windingRule: 'NONZERO', commandsBlob: moveBlob(10, 0) }
         ]
       }).id
     ])
@@ -374,7 +375,7 @@ describe('solid paint opacity exported to SVG', () => {
           ]
         },
         // An import skipped the second region's empty outline.
-        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) }]
+        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) }]
       }).id
     ])
     expect(paths(svg)).toEqual([

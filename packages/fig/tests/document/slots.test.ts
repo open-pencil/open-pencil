@@ -9,6 +9,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 
 /**
@@ -154,8 +155,7 @@ describe('missing slot content', () => {
       resolvedDataType: 'SLOT_CONTENT_ID'
     })
     return [
-      { guid: guid(1), type: 'DOCUMENT' },
-      { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+      ...pageRecords({ document: 1, page: 2 }),
       {
         guid: guid(3),
         type: 'SYMBOL',

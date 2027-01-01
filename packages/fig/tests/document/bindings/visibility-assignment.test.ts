@@ -5,6 +5,7 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { materializeFigArchive } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const SHOWN = guid(90)
 const NESTED = guid(21)
@@ -12,8 +13,7 @@ const MARK = guid(11)
 
 function records(assigned: boolean, claimed: boolean): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(10),
       type: 'SYMBOL',

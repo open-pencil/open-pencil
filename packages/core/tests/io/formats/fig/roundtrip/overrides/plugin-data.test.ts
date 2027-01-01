@@ -2,7 +2,6 @@ import { beforeAll, expect, test } from 'bun:test'
 
 import { archiveOfRecords } from '#core-tests/helpers/fig/archive'
 
-import { createEditor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { createFigDocumentSession, parseFigBuffer } from '@open-pencil/fig'
@@ -13,6 +12,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readListingPart, withListingPart } from '@open-pencil/scene-graph/behaviours'
 import { hasLayerOverride, isClaimablePluginData } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 import { ReadOnlyLibraryDefinitionError } from '#core/editor/capabilities'
@@ -336,29 +336,25 @@ test('reset removes the outer claim and restores the nested layer data', async (
 
 test('undo and redo restore the first plugin override on an inherited copy', async () => {
   const graph = await parseFigFile(archive())
-  const editor = createEditor({ graph })
-  try {
-    const api = new FigmaAPI(graph)
-    const label = expectDefined(api.getNodeById(descendant(graph, 'Control', 2).id))
-    editor.recordEdit({ label: 'Set state' }, () =>
-      label.setSharedPluginData('shared_demo', 'state', 'own')
+  const editor = openTestEditor({ graph })
+  const api = new FigmaAPI(graph)
+  const label = expectDefined(api.getNodeById(descendant(graph, 'Control', 2).id))
+  editor.recordEdit({ label: 'Set state' }, () =>
+    label.setSharedPluginData('shared_demo', 'state', 'own')
+  )
+  const savedState = async () => {
+    const reopened = await parseFigFile(await patch(graph))
+    const copy = descendant(reopened, 'Control', 2)
+    return expectDefined(new FigmaAPI(reopened).getNodeById(copy.id)).getSharedPluginData(
+      'shared_demo',
+      'state'
     )
-    const savedState = async () => {
-      const reopened = await parseFigFile(await patch(graph))
-      const copy = descendant(reopened, 'Control', 2)
-      return expectDefined(new FigmaAPI(reopened).getNodeById(copy.id)).getSharedPluginData(
-        'shared_demo',
-        'state'
-      )
-    }
-    expect(await savedState()).toBe('own')
-    editor.undo.undo()
-    expect(await savedState()).toBe('inner')
-    editor.undo.redo()
-    expect(await savedState()).toBe('own')
-  } finally {
-    editor.dispose()
   }
+  expect(await savedState()).toBe('own')
+  editor.undo.undo()
+  expect(await savedState()).toBe('inner')
+  editor.undo.redo()
+  expect(await savedState()).toBe('own')
 })
 
 test('a plugin override keeps its entries while a content mark follows the layer', async () => {

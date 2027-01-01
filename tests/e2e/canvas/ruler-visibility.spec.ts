@@ -1,11 +1,8 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 for (const suppressed of [false, true]) {
   test(`ruler menu changes rendered visibility with no-rulers=${suppressed}`, async ({ page }) => {
-    await page.goto(suppressed ? '/?test&no-rulers' : '/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, suppressed ? '/?test&no-rulers' : '/?test')
     await page.mouse.move(0, 0)
     const initial = await canvas.screenshotCanvasRegion()
 

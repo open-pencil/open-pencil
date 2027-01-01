@@ -4,6 +4,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorSublayers } from '@open-pencil/scene-graph/connectors'
 import { shapeWithTextLabel } from '@open-pencil/scene-graph/generated'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 
@@ -24,13 +25,6 @@ async function read(source: string, name = 'flow.drawio') {
 
 function onPage(graph: SceneGraph): SceneNode[] {
   return graph.getChildren(graph.getPages()[0].id)
-}
-
-function byName(graph: SceneGraph, name: string): SceneNode {
-  return expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === name),
-    name
-  )
 }
 
 describe('opening draw.io files', () => {
@@ -132,7 +126,7 @@ describe('draw.io shapes', () => {
           vertex('in', 'whiteSpace=wrap;html=1;', [20, 40, 100, 50], 'Task', 'lane')
       )
     )
-    const title = byName(graph, 'Title')
+    const title = layerNamed(graph, 'Title')
     expect(title).toMatchObject({
       type: 'TEXT',
       text: 'Title',
@@ -141,7 +135,7 @@ describe('draw.io shapes', () => {
       textAlignVertical: 'TOP'
     })
     expect(title.fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
-    const lane = byName(graph, 'Team')
+    const lane = layerNamed(graph, 'Team')
     expect(lane).toMatchObject({ type: 'SECTION', x: 40, y: 100, width: 300, height: 200 })
     expect(graph.getChildren(lane.id).map((node) => [node.name, node.x, node.y])).toEqual([
       ['Task', 20, 40]
@@ -169,8 +163,8 @@ describe('draw.io edges', () => {
       connectorLineType: 'ELBOWED',
       connectorStartCap: 'CIRCLE_FILLED',
       connectorEndCap: 'ARROW_LINES',
-      connectorStart: { nodeId: byName(graph, 'A').id, magnet: 'AUTO' },
-      connectorEnd: { nodeId: byName(graph, 'B').id, magnet: 'AUTO' }
+      connectorStart: { nodeId: layerNamed(graph, 'A').id, magnet: 'AUTO' },
+      connectorEnd: { nodeId: layerNamed(graph, 'B').id, magnet: 'AUTO' }
     })
     const parts = expectDefined(connectorSublayers(graph, goes))
     expect(parts.label.text).toBe('goes')
@@ -263,7 +257,7 @@ describe('draw.io edges', () => {
     })
     expect(connectorSublayers(graph, connector)?.label.text).toBe('first')
     // A second label draws as text by the edge.
-    expect(byName(graph, 'second').type).toBe('TEXT')
+    expect(layerNamed(graph, 'second').type).toBe('TEXT')
   })
 
   test('keep a hidden extra label hidden', async () => {
@@ -274,7 +268,7 @@ describe('draw.io edges', () => {
           `<mxCell id="l" value="hidden" style="edgeLabel;" vertex="1" parent="e" visible="0"><mxGeometry x="0.5" relative="1" as="geometry"/></mxCell>`
       )
     )
-    expect(byName(graph, 'hidden').visible).toBe(false)
+    expect(layerNamed(graph, 'hidden').visible).toBe(false)
   })
 })
 
@@ -291,7 +285,7 @@ test('style values named like built-in object members fall back as unknown value
         `<mxCell id="e" style="endArrow=constructor;startArrow=valueOf;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>`
     )
   )
-  const shape = byName(graph, 'A')
+  const shape = layerNamed(graph, 'A')
   // An unknown direction points east, as draw.io's default does: FigJam's triangle turned a quarter.
   expect(shape.rotation).toBe(90)
   const connector = expectDefined(onPage(graph).find((node) => node.type === 'CONNECTOR'))
@@ -346,7 +340,7 @@ describe('draw.io pages and layers', () => {
           vertex('g', 'group;', [100, 100, 60, 60], '', '1')
       )
     )
-    const child = byName(graph, 'Child')
+    const child = layerNamed(graph, 'Child')
     const group = expectDefined(graph.getNode(expectDefined(child.parentId)))
     expect(group.type).toBe('GROUP')
     expect([group.x + child.x, group.y + child.y]).toEqual([110, 110])

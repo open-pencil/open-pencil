@@ -1,10 +1,10 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { writeFourPageFig } from '#cli-tests/helpers/fig'
 import { runCLI } from '#cli-tests/helpers/run'
+
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 setDefaultTimeout(60_000)
 
@@ -60,7 +60,7 @@ describe('--page and --page-id on a file', () => {
 
   test('export the page either names', async () => {
     const { path, pageIds } = await writeFourPageFig()
-    const output = join(await mkdtemp(join(tmpdir(), 'open-pencil-page-export-')), 'page.png')
+    const output = join(await temporaryFolder('page-export'), 'page.png')
     for (const page of [
       ['--page', 'Page 3'],
       ['--page-id', pageIds[2]]

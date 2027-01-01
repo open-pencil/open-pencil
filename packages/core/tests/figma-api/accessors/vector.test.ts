@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { encodePathCommandsBlob } from '@open-pencil/fig/node-change'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { graphOf } from '#core/figma-api/graph'
 
@@ -108,7 +109,7 @@ describe('vector paths', () => {
         {
           windingRule: 'NONZERO',
           loops: [[0, 1, 2]],
-          fills: [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+          fills: [paint({ r: 1, g: 0, b: 0, a: 1 })]
         }
       ]
     }
@@ -247,9 +248,9 @@ describe('vector paths', () => {
 // Live-verified in Figma: a vector reads mixed while its regions draw different fills, and
 // setting its fills makes every region draw them.
 describe('fills of a vector with region fills', () => {
-  const RED = solidFill({ r: 1, g: 0, b: 0, a: 1 })
-  const GREY = solidFill({ r: 0.5, g: 0.5, b: 0.5, a: 1 })
-  const GREEN = solidFill({ r: 0, g: 1, b: 0, a: 1 })
+  const RED = paint({ r: 1, g: 0, b: 0, a: 1 })
+  const GREY = paint({ r: 0.5, g: 0.5, b: 0.5, a: 1 })
+  const GREEN = paint({ r: 0, g: 1, b: 0, a: 1 })
 
   function squares(
     left: (typeof RED)[] | undefined,
@@ -300,7 +301,7 @@ describe('fills of a vector with region fills', () => {
     const collection = api.variables.createVariableCollection('Colors')
     const red = api.variables.createVariable('Red', collection, 'COLOR')
     red.setValueForMode(collection.modes[0].modeId, { r: 1, g: 0, b: 0, a: 1 })
-    const blue = solidFill({ r: 0, g: 0, b: 1, a: 1 })
+    const blue = paint({ r: 0, g: 0, b: 1, a: 1 })
     const { vector } = squares(
       [RED],
       undefined,

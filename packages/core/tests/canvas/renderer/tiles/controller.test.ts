@@ -1,18 +1,18 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
-  color,
   createGridScene,
   isPending,
-  pixelAt,
   renderFramesWhile,
   renderUntilSettled,
   steppedClock,
   stillController
 } from '#core-tests/canvas/renderer/tiles/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
 import { exactTileLevel } from '#core/canvas/renderer/tiles/geometry'
@@ -169,7 +169,7 @@ describe('tile scheduling', () => {
         y: Math.floor(index / 8) * 160,
         width: 160,
         height: 160,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
     }
     const clock = steppedClock()
@@ -191,7 +191,8 @@ describe('tile scheduling', () => {
         [1152, 656]
       ]
       const isRed = ([r = 0, g = 0, b = 0]: number[]) => r > 200 && g < 60 && b < 60
-      const redCount = () => points.filter(([x, y]) => isRed(pixelAt(ck, surface, x, y))).length
+      const redCount = () =>
+        points.filter(([x, y]) => isRed(surfacePixels(ck, surface).at(x, y))).length
       const counts: number[] = []
       for (let frame = 0; frame < 120 && counts.at(-1) !== points.length; frame++) {
         // The page colour under the tiles, as the renderer paints it before them.
@@ -240,7 +241,7 @@ describe('tile scheduling', () => {
       y: 3000,
       width: 40,
       height: 40,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
     const clock = steppedClock()
     const controller = new TiledSceneController({ now: clock.now })

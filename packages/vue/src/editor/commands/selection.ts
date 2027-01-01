@@ -347,6 +347,30 @@ export function createSelectionCommands({
       enabled: capabilities.canDistribute,
       run: () => editor.distributeNodes([...selection.selectedIds.value], 'horizontal')
     },
+    'selection.distributeLeft': {
+      id: 'selection.distributeLeft',
+      get label() {
+        return t.value.distributeLeft
+      },
+      enabled: capabilities.canDistribute,
+      run: () => editor.distributeNodes([...selection.selectedIds.value], 'horizontal', 'start')
+    },
+    'selection.distributeHorizontalCenters': {
+      id: 'selection.distributeHorizontalCenters',
+      get label() {
+        return t.value.distributeHorizontalCenters
+      },
+      enabled: capabilities.canDistribute,
+      run: () => editor.distributeNodes([...selection.selectedIds.value], 'horizontal', 'center')
+    },
+    'selection.distributeRight': {
+      id: 'selection.distributeRight',
+      get label() {
+        return t.value.distributeRight
+      },
+      enabled: capabilities.canDistribute,
+      run: () => editor.distributeNodes([...selection.selectedIds.value], 'horizontal', 'end')
+    },
     'selection.distributeVertical': {
       id: 'selection.distributeVertical',
       get label() {
@@ -354,6 +378,30 @@ export function createSelectionCommands({
       },
       enabled: capabilities.canDistribute,
       run: () => editor.distributeNodes([...selection.selectedIds.value], 'vertical')
+    },
+    'selection.distributeTop': {
+      id: 'selection.distributeTop',
+      get label() {
+        return t.value.distributeTop
+      },
+      enabled: capabilities.canDistribute,
+      run: () => editor.distributeNodes([...selection.selectedIds.value], 'vertical', 'start')
+    },
+    'selection.distributeVerticalCenters': {
+      id: 'selection.distributeVerticalCenters',
+      get label() {
+        return t.value.distributeVerticalCenters
+      },
+      enabled: capabilities.canDistribute,
+      run: () => editor.distributeNodes([...selection.selectedIds.value], 'vertical', 'center')
+    },
+    'selection.distributeBottom': {
+      id: 'selection.distributeBottom',
+      get label() {
+        return t.value.distributeBottom
+      },
+      enabled: capabilities.canDistribute,
+      run: () => editor.distributeNodes([...selection.selectedIds.value], 'vertical', 'end')
     },
     'selection.tidyUp': {
       id: 'selection.tidyUp',

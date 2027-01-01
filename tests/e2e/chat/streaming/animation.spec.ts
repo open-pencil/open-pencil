@@ -2,15 +2,13 @@ import type * as VueModule from 'vue'
 
 import type * as ChatMarkdownModule from '@/components/chat/ChatMarkdown.vue'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test('streaming words, lists, and code lines fade in and respect reduced motion and settled state', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const vueModule = await pageModule<typeof VueModule>(page, 'vue')
   const chatMarkdownModule = await pageModule<typeof ChatMarkdownModule>(
     page,

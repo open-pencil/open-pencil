@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { decodePNG } from '#core-tests/helpers/pixels'
+
 import { createEditor, type Editor } from '@open-pencil/core'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Effect, type Fill } from '@open-pencil/scene-graph'
@@ -47,25 +49,6 @@ const SHADOW: Effect = {
 }
 
 /** The RGBA of the pixel at `x`, `y` of an encoded image. */
-function pixelAt(bytes: Uint8Array, x: number, y: number): number[] {
-  const image = expectDefined(ck.MakeImageFromEncoded(bytes), 'image')
-  try {
-    const pixels = expectDefined(
-      image.readPixels(x, y, {
-        width: 1,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return [...pixels]
-  } finally {
-    image.delete()
-  }
-}
-
 /** A solid PNG of `size`, as a rasterizer would return a frame. */
 function solidPNG(size: Size, color: [number, number, number]): Uint8Array {
   const surface = expectDefined(ck.MakeSurface(size.width, size.height), 'surface')
@@ -247,8 +230,8 @@ describe('shader effects', () => {
     expect(preset).toEqual(WAVE)
     expect(size).toEqual({ width: 80, height: 40 })
     const bytes = expectDefined(input, 'input')
-    expect(pixelAt(bytes, 79, 39)).toEqual([255, 0, 0, 255])
-    expect(pixelAt(bytes, 0, 0)).toEqual([255, 0, 0, 255])
+    expect(decodePNG(ck, bytes).at(79, 39)).toEqual([255, 0, 0, 255])
+    expect(decodePNG(ck, bytes).at(0, 0)).toEqual([255, 0, 0, 255])
   })
 
   test('draws again when the layer’s content changes, not when it moves', async () => {
@@ -274,8 +257,8 @@ describe('shader effects', () => {
 
     expect(editor.graph.getNode(id)?.effects[0]).toEqual(SHADOW)
     const bytes = expectDefined(drawn.at(-1)?.input, 'input')
-    expect(pixelAt(bytes, 10, 10)).toEqual([255, 0, 0, 255])
-    expect(pixelAt(bytes, 10, 30)[3]).toBe(0)
+    expect(decodePNG(ck, bytes).at(10, 10)).toEqual([255, 0, 0, 255])
+    expect(decodePNG(ck, bytes).at(10, 30)[3]).toBe(0)
   })
 
   test('a copy of the layer draws its frame under an image of its own', async () => {
@@ -323,7 +306,7 @@ describe('shader effects', () => {
     expect(drawn).toHaveLength(3)
     const copied = expectDefined(editor.graph.getNode(copy.id))
     expect(copied.effects[0].shader?.image).not.toBe(read().effects[0].shader?.image)
-    expect(pixelAt(expectDefined(drawn[2].input, 'input'), 0, 0)).toEqual([0, 255, 0, 255])
+    expect(decodePNG(ck, expectDefined(drawn[2].input, 'input')).at(0, 0)).toEqual([0, 255, 0, 255])
   })
 
   test('the input leaves out the Shader effect itself', () => {
@@ -334,7 +317,7 @@ describe('shader effects', () => {
     const bytes = expectDefined(
       renderShaderEffectInput(renderer(), editor.graph, id, { width: 80, height: 40 })
     )
-    expect(pixelAt(bytes, 40, 20)).toEqual([255, 0, 0, 255])
+    expect(decodePNG(ck, bytes).at(40, 20)).toEqual([255, 0, 0, 255])
   })
 })
 
@@ -410,8 +393,8 @@ describe('a Shader effect frame within its layer’s shape', () => {
       solidPNG({ width: 80, height: 80 }, BLUE)
     )
 
-    expect(pixelAt(frame, 4, 4)[3]).toBe(0)
-    expect(pixelAt(frame, 40, 40)).toEqual([0, 0, 255, 255])
+    expect(decodePNG(ck, frame).at(4, 4)[3]).toBe(0)
+    expect(decodePNG(ck, frame).at(40, 40)).toEqual([0, 0, 255, 255])
   })
 
   test('a group’s frame shows only where its children are', () => {
@@ -428,9 +411,9 @@ describe('a Shader effect frame within its layer’s shape', () => {
       solidPNG({ width: 80, height: 40 }, BLUE)
     )
 
-    expect(pixelAt(frame, 10, 20)).toEqual([0, 0, 255, 255])
-    expect(pixelAt(frame, 40, 20)[3]).toBe(0)
-    expect(pixelAt(frame, 70, 20)).toEqual([0, 0, 255, 255])
+    expect(decodePNG(ck, frame).at(10, 20)).toEqual([0, 0, 255, 255])
+    expect(decodePNG(ck, frame).at(40, 20)[3]).toBe(0)
+    expect(decodePNG(ck, frame).at(70, 20)).toEqual([0, 0, 255, 255])
   })
 
   test('a frame’s shows within its rounded corners, its children’s shapes left out', () => {
@@ -455,8 +438,8 @@ describe('a Shader effect frame within its layer’s shape', () => {
       solidPNG({ width: 80, height: 80 }, BLUE)
     )
 
-    expect(pixelAt(frame, 2, 2)[3]).toBe(0)
-    expect(pixelAt(frame, 40, 4)).toEqual([0, 0, 255, 255])
+    expect(decodePNG(ck, frame).at(2, 2)[3]).toBe(0)
+    expect(decodePNG(ck, frame).at(40, 4)).toEqual([0, 0, 255, 255])
   })
 
   test('a stroked path’s frame shows along every stroke, its widest included', () => {
@@ -486,8 +469,8 @@ describe('a Shader effect frame within its layer’s shape', () => {
     )
 
     // 4 px below the path: within the 10 px stroke, past the 2 px one.
-    expect(pixelAt(frame, 40, 28)).toEqual([0, 0, 255, 255])
-    expect(pixelAt(frame, 40, 38)[3]).toBe(0)
+    expect(decodePNG(ck, frame).at(40, 28)).toEqual([0, 0, 255, 255])
+    expect(decodePNG(ck, frame).at(40, 38)[3]).toBe(0)
   })
 
   test('a layer filling its box keeps the frame as drawn', () => {
@@ -520,7 +503,7 @@ describe('a Shader effect frame within its layer’s shape', () => {
     const node = expectDefined(editor.graph.getNode(ellipse.id), 'ellipse')
     const image = expectDefined(shaderOfEffect(node, node.effects[0])?.image, 'image')
     const frame = expectDefined(editor.graph.images.get(image), 'frame')
-    expect(pixelAt(frame, 4, 4)[3]).toBe(0)
-    expect(pixelAt(frame, 40, 40)).toEqual([0, 0, 255, 255])
+    expect(decodePNG(ck, frame).at(4, 4)[3]).toBe(0)
+    expect(decodePNG(ck, frame).at(40, 40)).toEqual([0, 0, 255, 255])
   })
 })

@@ -3,14 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { FontManager, fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { isTextPictureCurrent } from '#core/canvas/renderer/fonts'
 import { nodeFontReadiness } from '#core/canvas/text'
 import { fontFaceDemand, fontResolver } from '#core/text/resolver'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
 
 describe('font lifecycle', () => {
   test('advances generation only for provider epochs and unique registrations', async () => {
@@ -122,7 +119,7 @@ describe('font lifecycle', () => {
 
   test('rejects a text picture observed before the font generation changed', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Cached fallback',
       x: 0,
       y: 0,
@@ -151,7 +148,7 @@ describe('font lifecycle', () => {
     await fontManager.markLoaded(family, 'Regular', new ArrayBuffer(12))
 
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Synthetic italic',
       x: 0,
       y: 0,

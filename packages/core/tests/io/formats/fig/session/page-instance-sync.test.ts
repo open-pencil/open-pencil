@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { createFigDocumentSession } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 test('loading a later page keeps the derived sizes of instances earlier pages placed', async () => {
   await initCodec()
@@ -22,7 +23,7 @@ test('loading a later page keeps the derived sizes of instances earlier pages pl
   const bytes = await exportFigFile(source)
 
   // The app's sessions read the sizes Figma derived, as this one does.
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer, { derivedBounds: true })
+  const session = createFigDocumentSession(bytes.slice().buffer, { derivedBounds: true })
   session.loadPage(session.pages[0].id)
   const firstPageId = session.graphPageId(session.pages[0].id)
   const instance = session.graph
@@ -52,7 +53,7 @@ test('loading a later page keeps a live edit to a nested instance layer over its
   source.updateNode(nested.id, { width: 150 })
   const bytes = await exportFigFile(source)
 
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer, { derivedBounds: true })
+  const session = createFigDocumentSession(bytes.slice().buffer, { derivedBounds: true })
   session.loadPage(session.pages[0].id)
   const libraryId = session.graphPageId(session.pages[0].id) ?? ''
   const loadedOuter = session.graph.getChildren(libraryId).find((node) => node.name === 'Outer')
@@ -80,7 +81,7 @@ async function sessionWithPlacedInstances() {
   for (let index = 0; index < 8; index++) source.createInstance(component.id, page.id)
   const bytes = await exportFigFile(source)
 
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   const synced: string[] = []
   const wholeComponents: string[] = []
   const syncInstance = session.graph.syncInstance.bind(session.graph)
@@ -160,8 +161,7 @@ async function openBadgeWithPlacedInstance() {
     width: 100
   })
   source.createInstance(component.id, source.addPage('Placed').id)
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'first-page' })
+  const graph = await reopenFig(source, { populate: 'first-page' })
   const [libraryPage, placedPage] = graph.getPages()
   return {
     graph,

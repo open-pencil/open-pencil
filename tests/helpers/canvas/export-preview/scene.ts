@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 export function scatteredExportLayers(graph: SceneGraph, pageId: string): string[] {
   return [0, 4_200].map(

@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 import { toUint8Array } from 'js-base64'
 
 import {
-  createEditor,
   editedImageCrop,
   editedImageCropLayout,
   type Editor,
@@ -11,10 +12,10 @@ import {
 } from '@open-pencil/core'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { drawImageCropHandles } from '#core/canvas/overlays/handles/image-crop'
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { editedImageCropLayoutWithGeometry } from '#core/editor/handles/image-crop'
 import { endPaintEdits } from '#core/editor/state'
 import { createSceneGeometry } from '#core/geometry'
@@ -32,11 +33,6 @@ const CROP = {
   imageScaleMode: 'CROP' as const,
   imageTransform: CROP_TRANSFORM
 } satisfies Fill
-
-const editors: Editor[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
 
 function imageEdit(nodeId: string, overrides: Partial<ImageCropEdit> = {}): ImageCropEdit {
   return {
@@ -64,10 +60,9 @@ function graphWithCrop() {
 
 function editorWithCrop() {
   const { graph, node } = graphWithCrop()
-  const editor = createEditor({ graph })
+  const editor = openTestEditor({ graph })
   editor.select([node.id])
   editor.state.imageCropEdit = imageEdit(node.id)
-  editors.push(editor)
   return { editor, graph, node }
 }
 
@@ -78,10 +73,9 @@ function editorWithNestedCrop() {
     height: 100
   })
   graph.reparentNode(node.id, ancestor.id)
-  const editor = createEditor({ graph })
+  const editor = openTestEditor({ graph })
   editor.select([node.id])
   editor.state.imageCropEdit = imageEdit(node.id)
-  editors.push(editor)
   return { editor, graph, node, ancestor }
 }
 
@@ -123,7 +117,7 @@ describe('edited image crops', () => {
 
     expect(editedImageCrop(graph, imageEdit(node.id, { index: 1 }))).toBeNull()
     graph.updateNode(node.id, {
-      fills: [{ type: 'SOLID', color: CROP.color, opacity: 1, visible: true }]
+      fills: [paint(CROP.color)]
     })
     expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
     graph.images.set('other', PNG)
@@ -276,7 +270,7 @@ describe('image crop edit lifecycle', () => {
     const { editor, node } = editorWithCrop()
 
     editor.graph.updateNode(node.id, {
-      fills: [{ type: 'SOLID', color: CROP.color, opacity: 1, visible: true }]
+      fills: [paint(CROP.color)]
     })
 
     expect(editor.state.imageCropEdit).toBeNull()
@@ -365,8 +359,7 @@ describe('image crop edit lifecycle', () => {
 describe('image crop overlay', () => {
   test('draws the transformed source outside the crop at reduced opacity and masks the viewport', async () => {
     const ck = await getCanvasKit()
-    const surface = expectDefined(ck.MakeSurface(120, 60), 'crop overlay surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 120, 60)
     const { graph, node } = graphWithCrop()
     graph.updateNode(node.id, {
       fills: [
@@ -385,33 +378,13 @@ describe('image crop overlay', () => {
       viewportHeight: 60
     })
 
-    try {
-      const canvas = surface.getCanvas()
-      canvas.clear(ck.Color4f(0, 0, 0, 0))
-      drawImageCropHandles(renderer, canvas, graph, imageEdit(node.id))
-      surface.flush()
-      const snapshot = surface.makeImageSnapshot()
-      try {
-        const pixel = (x: number, y: number) =>
-          expectDefined(
-            snapshot.readPixels(x, y, {
-              width: 1,
-              height: 1,
-              alphaType: ck.AlphaType.Unpremul,
-              colorType: ck.ColorType.RGBA_8888,
-              colorSpace: ck.ColorSpace.SRGB
-            }),
-            'overlay pixel'
-          )
-        expect([...pixel(40, 20)][3]).toBe(0)
-        const outsideAlpha = [...pixel(80, 25)][3]
-        expect(outsideAlpha).toBeGreaterThan(0)
-        expect(outsideAlpha).toBeLessThan(200)
-      } finally {
-        snapshot.delete()
-      }
-    } finally {
-      renderer.destroy()
-    }
+    const canvas = renderer.surface.getCanvas()
+    canvas.clear(ck.Color4f(0, 0, 0, 0))
+    drawImageCropHandles(renderer, canvas, graph, imageEdit(node.id))
+    const pixels = surfacePixels(ck, renderer.surface)
+    expect(pixels.at(40, 20)[3]).toBe(0)
+    const outsideAlpha = pixels.at(80, 25)[3]
+    expect(outsideAlpha).toBeGreaterThan(0)
+    expect(outsideAlpha).toBeLessThan(200)
   })
 })

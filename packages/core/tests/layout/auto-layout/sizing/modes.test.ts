@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('sizing modes', () => {
   test('hug contents horizontally', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'FIXED',
       width: 999,
@@ -27,7 +28,7 @@ describe('sizing modes', () => {
 
   test('hug contents vertically', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'FIXED',
@@ -46,7 +47,7 @@ describe('sizing modes', () => {
 
   test('hug includes padding', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG',
       width: 999,
@@ -67,7 +68,7 @@ describe('sizing modes', () => {
 
   test('child fill in horizontal layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 100
     })
@@ -83,7 +84,7 @@ describe('sizing modes', () => {
 
   test('child fill in vertical layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 200,
       height: 400
@@ -100,7 +101,7 @@ describe('sizing modes', () => {
 
   test('multiple fill children share space equally', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 300,
       height: 100
     })
@@ -118,7 +119,7 @@ describe('sizing modes', () => {
 
   test('fill with spacing and padding', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 100,
       paddingLeft: 20,

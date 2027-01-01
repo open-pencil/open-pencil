@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { SkiaRenderer } from '#core/canvas'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -19,8 +20,7 @@ describe('render chunk picture cache', () => {
     const node = graph.createNode('RECTANGLE', page.id, { width: 20, height: 20 })
     const { index } = RenderChunkIndex.build(graph, page.id)
     const chunk = expectDefined(index.getChunksForNode(node.id)[0], 'chunk')
-    const surface = expectDefined(ck.MakeSurface(32, 32), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 32, 32)
     const cache = new RenderChunkPictureCache()
     try {
       const stale = cache.get(renderer, graph, chunk)
@@ -36,7 +36,6 @@ describe('render chunk picture cache', () => {
     } finally {
       cache.clear()
       index.dispose()
-      renderer.destroy()
     }
   })
 })
