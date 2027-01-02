@@ -16,6 +16,10 @@ export type ThreadRow = {
   offsetY: number | null
   x: number
   y: number
+  regionX: number | null
+  regionY: number | null
+  regionWidth: number | null
+  regionHeight: number | null
   createdBy: string
   createdAt: Date
   updatedAt: Date
@@ -82,6 +86,13 @@ export function threadOf(
     offsetY: row.offsetY,
     x: row.x,
     y: row.y,
+    region:
+      row.regionX !== null &&
+      row.regionY !== null &&
+      row.regionWidth !== null &&
+      row.regionHeight !== null
+        ? { x: row.regionX, y: row.regionY, width: row.regionWidth, height: row.regionHeight }
+        : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
@@ -101,7 +112,11 @@ export function anchorValues(anchor: CommentAnchor) {
     offsetX: anchor.offsetX,
     offsetY: anchor.offsetY,
     x: anchor.x,
-    y: anchor.y
+    y: anchor.y,
+    regionX: anchor.region?.x ?? null,
+    regionY: anchor.region?.y ?? null,
+    regionWidth: anchor.region?.width ?? null,
+    regionHeight: anchor.region?.height ?? null
   }
 }
 
@@ -154,6 +169,10 @@ export function threads(source: Source) {
       'commentThread.offsetY',
       'commentThread.x',
       'commentThread.y',
+      'commentThread.regionX',
+      'commentThread.regionY',
+      'commentThread.regionWidth',
+      'commentThread.regionHeight',
       'commentThread.createdBy',
       'commentThread.createdAt',
       'commentThread.updatedAt',

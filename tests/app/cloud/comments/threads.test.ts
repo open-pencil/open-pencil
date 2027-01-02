@@ -165,6 +165,25 @@ describe('Cloud comment threads', () => {
     expect(v.is(importCommentThreadsSchema, { threads: [thread] })).toBe(true)
   })
 
+  test('carries a highlighted region to the server and back, including when it changes', () => {
+    const region = { x: 4, y: 8, width: 120, height: 60 }
+    const withRegion: CloudCommentThread = {
+      ...stored,
+      region: { x: 4, y: 8, width: 120, height: 60 }
+    }
+    const local = documentThread(withRegion)
+    expect(local.region).toEqual(region)
+    expect(cloudCommentChanges([local], server(stored))).toEqual([
+      {
+        kind: 'update-thread',
+        threadId: THREAD,
+        input: { anchor: expect.objectContaining({ region }) }
+      }
+    ])
+    expect(cloudCommentChanges([local], server(withRegion))).toEqual([])
+    expect(importedThreads([local]).threads[0]?.region).toEqual(region)
+  })
+
   test('acknowledge a change and nothing someone else did meanwhile', () => {
     const resolvedElsewhere: CloudCommentThread = {
       ...stored,

@@ -28,6 +28,7 @@ import * as documentLibraries from './migrations/024_document_libraries'
 import * as documentLicensing from './migrations/025_document_licensing'
 import * as collaborationFormat from './migrations/026_collaboration_format'
 import * as webhooks from './migrations/027_webhooks'
+import * as commentRegions from './migrations/028_comment_regions'
 import type { CloudDatabase } from './tables'
 
 /**
@@ -65,7 +66,8 @@ const migrations: Record<string, CloudMigration> = {
   '024_document_libraries': documentLibraries,
   '025_document_licensing': documentLicensing,
   '026_collaboration_format': collaborationFormat,
-  '027_webhooks': webhooks
+  '027_webhooks': webhooks,
+  '028_comment_regions': commentRegions
 }
 
 /** Cloud's migrations, in order. */

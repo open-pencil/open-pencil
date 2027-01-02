@@ -4,6 +4,7 @@ import {
   type CloudComment,
   type CloudCommentThread,
   type CommentAnchor,
+  type CommentRegion,
   type ImportCommentThreadsInput,
   type UpdateCommentThreadInput
 } from '@open-pencil/cloud/contract'
@@ -46,7 +47,7 @@ function firstComment(thread: CloudCommentThread): CloudComment {
 /** A thread as the document holds it, from the server's copy. */
 export function documentThread(thread: CloudCommentThread): CommentThread {
   const first = firstComment(thread)
-  return {
+  const document: CommentThread = {
     id: thread.id,
     pageId: thread.pageId,
     pageName: thread.pageName ?? undefined,
@@ -65,6 +66,15 @@ export function documentThread(thread: CloudCommentThread): CommentThread {
     resolvedAt: thread.resolvedAt,
     replies: thread.comments.slice(1).map(replyOf)
   }
+  if (thread.region) {
+    document.region = {
+      x: thread.region.x,
+      y: thread.region.y,
+      width: thread.region.width,
+      height: thread.region.height
+    }
+  }
+  return document
 }
 
 /** Text cut to what the server keeps, never through a character. */
@@ -91,8 +101,29 @@ export function threadAnchor(thread: CommentThread): CommentAnchor {
     offsetX: thread.offsetX ?? null,
     offsetY: thread.offsetY ?? null,
     x: thread.x,
-    y: thread.y
+    y: thread.y,
+    region: thread.region
+      ? {
+          x: thread.region.x,
+          y: thread.region.y,
+          width: thread.region.width,
+          height: thread.region.height
+        }
+      : null
   }
+}
+
+function regionDiffers(
+  local: CommentRegion | null | undefined,
+  server: CommentRegion | null | undefined
+) {
+  if (!local || !server) return !!local !== !!server
+  return (
+    local.x !== server.x ||
+    local.y !== server.y ||
+    local.width !== server.width ||
+    local.height !== server.height
+  )
 }
 
 function anchorMoved(local: CommentThread, server: CloudCommentThread): boolean {
@@ -103,7 +134,8 @@ function anchorMoved(local: CommentThread, server: CloudCommentThread): boolean 
     anchor.offsetX !== server.offsetX ||
     anchor.offsetY !== server.offsetY ||
     anchor.x !== server.x ||
-    anchor.y !== server.y
+    anchor.y !== server.y ||
+    regionDiffers(anchor.region, server.region)
   )
 }
 
@@ -222,7 +254,8 @@ function withAnchor(thread: CloudCommentThread, from: CloudCommentThread): Cloud
     offsetX: from.offsetX,
     offsetY: from.offsetY,
     x: from.x,
-    y: from.y
+    y: from.y,
+    region: from.region
   }
 }
 
