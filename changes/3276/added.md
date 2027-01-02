@@ -1,0 +1,1 @@
+- Dragging a box with the Comment tool leaves a comment pinned to that region, so review notes point at a part of the screen.
