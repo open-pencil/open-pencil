@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { layerDriver } from '#tests/helpers/canvas/layers'
 import { propertyField } from '#tests/helpers/properties'
 import { getNodeById, getSelectedNode } from '#tests/helpers/store'
@@ -16,10 +16,7 @@ test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser)
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  canvas = await openEditor(page, '/?test', { clear: true })
 })
 
 test.afterAll(async () => {

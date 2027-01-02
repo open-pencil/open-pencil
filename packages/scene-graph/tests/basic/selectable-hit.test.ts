@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type NodeType, type SceneNode } from '@open-pencil/scene-graph'
-
-import { pageId } from './helpers'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 // Each expectation matches a click observed in Figma desktop 126 with real pointer input.
 
@@ -12,7 +11,7 @@ const FILL = [
 
 function scene() {
   const graph = new SceneGraph()
-  const page = pageId(graph)
+  const page = firstPageId(graph)
   const add = (type: NodeType, name: string, parent: string, props: Partial<SceneNode>) =>
     graph.createNode(type, parent, { name, fills: FILL, ...props })
   const top = add('FRAME', 'Top', page, { width: 500, height: 500 })
@@ -180,7 +179,7 @@ describe('unfilled frames inside a top-level frame', () => {
   /** A card, with or without auto layout, holding an unfilled auto layout row and plain box. */
   function cards() {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const add = (type: NodeType, name: string, parent: string, props: Partial<SceneNode>) =>
       graph.createNode(type, parent, { name, fills: FILL, ...props })
     for (const [x, layoutMode] of [
@@ -267,7 +266,7 @@ describe('a click just outside a shape', () => {
   // whatever its size; the caller gives that distance in canvas units.
   test('selects the shape within the pad, and nothing beyond it', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const dot = graph.createNode('RECTANGLE', page, {
       x: 100,
       y: 100,
@@ -300,7 +299,7 @@ describe('a click just outside a shape', () => {
 
   test('a group’s empty area takes no click, so a layer under the group shows through', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const line = graph.createNode('RECTANGLE', page, {
       name: 'Line',
       x: 100,
@@ -326,7 +325,7 @@ describe('a click just outside a shape', () => {
 
   test('reaches a shape at its group’s edge, and the group only through its shapes', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const group = graph.createNode('GROUP', page, {
       name: 'Group',
       x: 100,
@@ -342,7 +341,7 @@ describe('a click just outside a shape', () => {
 
   test('leaves a frame’s edge exact, so the page around it starts a marquee', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('FRAME', page, { name: 'Empty', width: 100, height: 100, fills: FILL })
     expect(graph.hitTestSelectable(102, 50, page, new Set(), { pad: 3.5 })).toBeNull()
   })

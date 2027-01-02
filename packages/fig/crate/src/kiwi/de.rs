@@ -47,18 +47,6 @@ pub fn from_message<'a, T: de::Deserialize<'a>>(
     at: usize,
     definition: usize,
 ) -> Result<T, Error> {
-    from_message_where(schema, data, at, definition, &|_| true)
-}
-
-/// `from_message` for only the message's fields `keep` accepts, by their position in the file's
-/// definition of the message: the rest are skipped in the bytes as if the message left them out.
-pub fn from_message_where<'a, T: de::Deserialize<'a>>(
-    schema: &'a Schema,
-    data: &'a [u8],
-    at: usize,
-    definition: usize,
-    keep: &dyn Fn(usize) -> bool,
-) -> Result<T, Error> {
     let mut reader = Reader::at(data, at);
     let ty = i32::try_from(definition).map_err(|_| Error::from(Malformed))?;
     T::deserialize(Decoder {
@@ -66,7 +54,6 @@ pub fn from_message_where<'a, T: de::Deserialize<'a>>(
         schema,
         ty,
         array: false,
-        keep: Some(keep),
     })
 }
 
@@ -76,9 +63,6 @@ struct Decoder<'r, 'a> {
     schema: &'a Schema,
     ty: i32,
     array: bool,
-    /// Which of a message's fields to read; the others are skipped. Only the outermost message
-    /// is filtered.
-    keep: Option<&'r dyn Fn(usize) -> bool>,
 }
 
 impl<'a> Decoder<'_, 'a> {
@@ -178,10 +162,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
         let definition = self.definition()?;
         let shape = match definition.kind {
             DefinitionKind::Struct => Shape::Struct { next: 0 },
-            DefinitionKind::Message => Shape::Message {
-                field: None,
-                keep: self.keep,
-            },
+            DefinitionKind::Message => Shape::Message { field: None },
             DefinitionKind::Enum => {
                 return Err(de::Error::custom(
                     "expected a struct or message, found an enum",
@@ -401,7 +382,6 @@ impl<'a> SeqAccess<'a> for Elements<'_, 'a> {
             schema: self.schema,
             ty: self.ty,
             array: false,
-            keep: None,
         })
         .map(Some)
     }
@@ -412,15 +392,11 @@ impl<'a> SeqAccess<'a> for Elements<'_, 'a> {
 }
 
 /// How a definition's fields are laid out.
-enum Shape<'r, 'a> {
+enum Shape<'a> {
     /// A struct: every field, in order.
     Struct { next: usize },
-    /// A message: the fields it holds, by their ids until the zero that ends it, those `keep`
-    /// rejects skipped.
-    Message {
-        field: Option<&'a Field>,
-        keep: Option<&'r dyn Fn(usize) -> bool>,
-    },
+    /// A message: the fields it holds, by their ids until the zero that ends it.
+    Message { field: Option<&'a Field> },
 }
 
 /// A struct's or a message's fields, one type for both so a visitor is compiled once.
@@ -428,7 +404,7 @@ struct Fields<'r, 'a> {
     reader: &'r mut Reader<'a>,
     schema: &'a Schema,
     definition: &'a Definition,
-    shape: Shape<'r, 'a>,
+    shape: Shape<'a>,
     /// Whether the visitor reached the end: past a struct's last field, a message's zero.
     done: bool,
 }
@@ -442,19 +418,16 @@ impl<'a> Fields<'_, 'a> {
                 self.done = field.is_none();
                 Ok(field)
             }
-            Shape::Message { field, keep } => loop {
+            Shape::Message { field } => {
                 let id = self.reader.varuint()?;
                 if id == 0 {
                     self.done = true;
                     return Ok(None);
                 }
-                let (at, found) = self.definition.field_by_id(id)?;
-                if keep.is_none_or(|keep| keep(at)) {
-                    *field = Some(found);
-                    return Ok(Some(found));
-                }
-                self.reader.skip_field(self.schema, found)?;
-            },
+                let (_, found) = self.definition.field_by_id(id)?;
+                *field = Some(found);
+                Ok(Some(found))
+            }
         }
     }
 }
@@ -487,7 +460,6 @@ impl<'a> MapAccess<'a> for Fields<'_, 'a> {
             schema: self.schema,
             ty: field.ty,
             array: field.is_array,
-            keep: None,
         })
     }
 }

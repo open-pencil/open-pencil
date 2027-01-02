@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import { parseFigBuffer, readStreamBytes, writeFigArchive } from '#fig/index'
 import {
   type FigRecordFieldPatch,
   figArchiveRecordInfo,
+  figArchiveRecordPages,
   figComponentUsePages,
   figRecordPages,
   patchFigArchive,
@@ -21,6 +23,7 @@ import {
   initCodec,
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
+import { buildFigKiwi } from '@open-pencil/kiwi/fig/container'
 import {
   ByteBuffer,
   compileSchema,
@@ -59,6 +62,18 @@ describe('patching archive records', () => {
     expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
     expect(result[3]).toBe(renamed)
     expect(result[4]).toBe(archive[4])
+  })
+
+  test('drops the records the reader passes over for a later live one with their GUID', () => {
+    const deleted = record(3, 2, { phase: 'REMOVED' })
+    const result = patchFigRecords([record(3, 1), ...archive, deleted], {
+      records: [],
+      fields: [{ guid: guid(3), set: { name: 'Renamed' }, unset: [] }],
+      removed: [],
+      replaceVariables: false
+    })
+    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(result[3]).toEqual(record(3, 2, { name: 'Renamed' }))
   })
 
   test('merges the fields an edit changed into a record, keeping the rest of it', () => {
@@ -403,6 +418,18 @@ describe('text an older OpenPencil bound to a property', () => {
   })
 })
 
+test('an archive finds the page of the record it reads, past a deleted one with its GUID', async () => {
+  const archive = await figArchiveOf([
+    record(0, null, { type: 'DOCUMENT' }),
+    record(1, 0, { type: 'CANVAS' }),
+    record(2, 0, { type: 'CANVAS' }),
+    record(3, 2),
+    record(3, 1),
+    record(3, 2, { phase: 'REMOVED' })
+  ])
+  expect(figArchiveRecordPages(archive, ['1:3'])).toEqual(['1:1'])
+})
+
 describe('writing the patched archive', () => {
   const PATCH = { records: [], blobs: [], removed: [], replaceVariables: false }
   const IMAGE = new Uint8Array(64 * 1024).map((_, index) => index % 251)
@@ -450,10 +477,7 @@ describe('writing the patched archive', () => {
   })
 
   test('writes a bare fig-kiwi file as an archive', async () => {
-    const bare = writeFigContainer({
-      schemaDeflated: deflateSync(getSchemaBytes()),
-      dataRaw: document()
-    })
+    const bare = buildFigKiwi(deflateSync(getSchemaBytes()), document())
     const written = parseFigBuffer(
       (await readStreamBytes(patchFigArchive(bare.slice().buffer, PATCH, input))).buffer
     )

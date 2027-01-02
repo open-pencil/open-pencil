@@ -3,6 +3,8 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 
+import { withoutRepeats } from '../records/current'
+import { parentIdOf } from '../records/identity'
 import { entryOf, isVariable, type RecordEntry } from './entry'
 import { patchedRecord, type FigRecordFieldPatch } from './fields'
 
@@ -112,6 +114,8 @@ function placeVariableRecords(
       record.parentIndex = { ...record.parentIndex, position }
       last.set(entry.parent, position)
     }
+    entry.parentIndex = record.parentIndex
+    entry.parent = parentIdOf(record)
   }
 }
 
@@ -139,13 +143,15 @@ function writeFieldPatches<Value>(
 
 /**
  * Merge a patch into the archive's records. Untouched records keep their place; a written
- * record takes its archive record's, and one whose parent is new follows that parent.
+ * record takes its archive record's, and one whose parent is new follows that parent. A record
+ * the reader passed over for a later one with its GUID is dropped.
  */
 export function mergeRecords<Value>(
-  archive: ReadonlyArray<RecordEntry<Value>>,
+  saved: ReadonlyArray<RecordEntry<Value>>,
   patch: Pick<FigRecordPatch, 'records' | 'fields' | 'removed' | 'replaceVariables'>,
   decode: (value: Value) => NodeChange
 ): Array<RecordEntry<Value | NodeChange>> {
+  const archive = withoutRepeats(saved, (entry) => entry)
   const written = new Map<string, RecordEntry<NodeChange>>()
   for (const record of patch.records) {
     const entry = entryOf(record)

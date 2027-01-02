@@ -47,14 +47,9 @@ export interface NativeTitle {
   column?: number
 }
 
-/** `title` attributes and bindings in an app or SDK Vue template, except on vccs charts. */
+/** `title` attributes and bindings in the Vue template of a file under a `src` folder, except on vccs charts. */
 export function nativeTitles(sourceRel: string, content: string): NativeTitle[] {
-  if (
-    !sourceRel.endsWith('.vue') ||
-    (!sourceRel.startsWith('src/') && !sourceRel.startsWith('packages/vue/src/'))
-  ) {
-    return []
-  }
+  if (!sourceRel.endsWith('.vue') || !/(?:^|\/)src\//.test(sourceRel)) return []
   const { descriptor } = parseVueSfc(content, { filename: sourceRel })
   const template = descriptor.template?.ast
   if (!template) return []

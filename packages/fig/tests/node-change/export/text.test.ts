@@ -9,6 +9,7 @@ import {
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 describe('exporting text', () => {
   // Recorded in Figma 126's clipboard: 150% line height as RAW 1.5, 10% letter spacing as PERCENT.
@@ -21,14 +22,7 @@ describe('exporting text', () => {
       letterSpacing: percentLength(10),
       styleRuns: [{ start: 0, length: 2, style: { lineHeight: pixelLength(30) } }]
     })
-    const [change] = sceneNodeToKiwi(
-      text,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, text)
     expect(change.lineHeight).toEqual({ value: 1.5, units: 'RAW' })
     expect(change.letterSpacing).toEqual({ value: 10, units: 'PERCENT' })
     expect(change.textData?.styleOverrideTable).toEqual([

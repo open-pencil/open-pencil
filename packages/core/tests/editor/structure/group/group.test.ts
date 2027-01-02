@@ -1,15 +1,11 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 // Recorded in Figma desktop 126 with ⌘G and ⌥⌘G (scratch/pr-oracle/grouping).
 
-const editors: Editor[] = []
-afterEach(() => editors.splice(0).forEach((editor) => editor.dispose()))
-
 function setup() {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const rect = (parentId: string, name: string, x = 0, y = 0) =>
     editor.graph.createNode('RECTANGLE', parentId, { name, x, y, width: 40, height: 30 })

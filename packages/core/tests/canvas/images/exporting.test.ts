@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
   ALL_SEVEN,
   bakedImage,
@@ -23,15 +24,13 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { decodedImageBytes } from '#core/canvas/images/cache'
 import { drawingExport } from '#core/canvas/images/exporting'
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
 import { drawRegionToImage, renderNodesToImage } from '#core/io/formats/raster/render'
 import { renderThumbnail } from '#core/io/formats/raster/thumbnail'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const NOISE_EDGE = 256
 const NOISE_PNG = encode(distinctPixels(NOISE_EDGE * NOISE_EDGE), NOISE_EDGE, NOISE_EDGE)
 const NOISE_HASH = computeImageHash(NOISE_PNG)
@@ -217,16 +216,13 @@ describe('choosing between a baked image and the adjustment shader', () => {
   })
 
   test('decodes an image once when the shader draws it', () => {
-    const own = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-    try {
-      const { graph, pageId, nodeIds } = layersOf(NOISE_PNG, [16])
-      const decodes = decodesDuring(() => {
-        exportedNodes(own, graph, pageId, nodeIds)
-      })
-      expect(decodes).toBe(1)
-    } finally {
-      own.destroy()
-    }
+    const own = testRenderer(ck)
+
+    const { graph, pageId, nodeIds } = layersOf(NOISE_PNG, [16])
+    const decodes = decodesDuring(() => {
+      exportedNodes(own, graph, pageId, nodeIds)
+    })
+    expect(decodes).toBe(1)
   })
 })
 

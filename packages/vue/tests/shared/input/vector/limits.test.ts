@@ -1,20 +1,19 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import type { DragState } from '#vue/shared/input/types'
 import { handleNodeEditDown, handleNodeEditMove } from '#vue/shared/input/vector'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 /**
  * A path (0,0) → (100,0) → (100,100) in edit mode at 100%, curved by one handle at (30,-40), with
  * nothing selected, while the host lets only handles change and shows every point's handles.
  */
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const path = editor.graph.createNode('VECTOR', editor.state.currentPageId, {
     width: 100,
     height: 100,

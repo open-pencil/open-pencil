@@ -1,5 +1,7 @@
 // The values instance overrides hold: what a layer shows, in its component's own space.
 import type { SceneGraph } from '#scene-graph/graph'
+import { refreshedInteractionClaim } from '#scene-graph/interactions/claims'
+import { pluginDataValue } from '#scene-graph/plugin-data/field'
 import { scaleFieldValue } from '#scene-graph/scaling/node'
 import type { SceneNode } from '#scene-graph/types'
 import { scaleVariableBindingUnits } from '#scene-graph/variables/units'
@@ -15,7 +17,9 @@ import {
   variableModeOverrideCollection,
   type InstanceOverrideField
 } from './index'
+import { overriddenInteractionId } from './interactions'
 import { swappedInMissingComponent } from './missing-swap'
+import { overriddenPluginDataEntry } from './plugin-data'
 
 function isNodeField(node: SceneNode, field: InstanceOverrideField): field is keyof SceneNode {
   return Object.hasOwn(node, field)
@@ -24,9 +28,9 @@ function isNodeField(node: SceneNode, field: InstanceOverrideField): field is ke
 /**
  * The value an override of `field` records for `node`: what the layer shows now, without its
  * `componentScale`, so it holds however the instance is scaled later. A claim on one binding,
- * mode, or property value records that entry, null when the layer has none; a field that names
- * nothing on the layer records no value. Layer values are replaced rather than written into, so
- * an unscaled one is shared, not copied.
+ * mode, property value, interaction, or plugin-data entry records that entry, null when the layer
+ * has none; a field that names nothing on the layer records no value. Layer values are replaced
+ * rather than written into, so an unscaled one is shared, not copied.
  */
 export function layerOverrideValue(node: SceneNode, field: InstanceOverrideField): unknown {
   const binding = overriddenBindingField(field)
@@ -35,6 +39,11 @@ export function layerOverrideValue(node: SceneNode, field: InstanceOverrideField
   if (collection !== undefined) return node.variableModes[collection] ?? null
   const property = overriddenAssignmentId(field)
   if (property !== undefined) return node.componentPropertyAssignments[property] ?? null
+  const interaction = overriddenInteractionId(field)
+  if (interaction !== undefined)
+    return node.interactions.find(({ id }) => id === interaction) ?? null
+  const entry = overriddenPluginDataEntry(field)
+  if (entry) return pluginDataValue(node.pluginData, entry) ?? null
   if (!isNodeField(node, field)) return undefined
   return scaleFieldValue(field, node[field], 1 / node.componentScale)
 }
@@ -154,6 +163,20 @@ export function recordedBindingChanges(
   return changes
 }
 
+/** What `layer` shows for a recorded field, a change to an interaction staying a change. */
+function shownOverrideValue(
+  layer: SceneNode,
+  field: InstanceOverrideField,
+  recorded: unknown
+): unknown {
+  const id = overriddenInteractionId(field)
+  if (id === undefined) return layerOverrideValue(layer, field)
+  return refreshedInteractionClaim(
+    recorded,
+    layer.interactions.find((interaction) => interaction.id === id)
+  )
+}
+
 /**
  * Takes the values `instance` records for the layers inside it from those layers. A reader
  * records which fields a file overrides while it builds the copies, before later passes, such
@@ -167,12 +190,12 @@ export function takeOverrideValuesFromLayers(graph: SceneGraph, instance: SceneN
       if (swappedInMissingComponent(recorded)) {
         continue
       }
-      const value = layerOverrideValue(layer, field)
+      const value = shownOverrideValue(layer, field, recorded)
       if (value !== undefined) fields.set(field, value)
     }
   }
-  for (const field of instance.instanceOverrides.self.keys()) {
-    const value = layerOverrideValue(instance, field)
+  for (const [field, recorded] of instance.instanceOverrides.self) {
+    const value = shownOverrideValue(instance, field, recorded)
     if (value !== undefined) instance.instanceOverrides.self.set(field, value)
   }
 }

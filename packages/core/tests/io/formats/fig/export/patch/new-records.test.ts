@@ -1,13 +1,14 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 
 import { open } from '#core-tests/helpers/fig/archive'
-import { fixtureBytes, layerNamed, recordsOf } from '#core-tests/helpers/fig/patch'
+import { fixtureBytes, recordsOf } from '#core-tests/helpers/fig/patch'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { hasPendingReaderPages } from '#core/kiwi/fig/session/document-state'
 

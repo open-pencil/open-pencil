@@ -1,5 +1,6 @@
-import { idOf, type SourceIndex } from '#fig/instance-overrides/source-index'
+import { type SourceIndex } from '#fig/instance-overrides/source-index'
 import { extractVariantPropSpecs } from '#fig/node-change/convert'
+import { idOf } from '#fig/records/identity'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { VariantPropSpec } from '@open-pencil/scene-graph'

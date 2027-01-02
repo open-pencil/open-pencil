@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 /**
  * Regression test: two distinct nodes sharing the same source.id
@@ -38,8 +38,7 @@ describe('export: GUID collision prevention', () => {
       source: { ...rect2.source, id: '1:94', format: 'fig' }
     })
 
-    const figBytes = await exportFigFile(graph)
-    const reimported = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     // Both nodes must survive reimport — no silent last-write-wins
     const allNodes = [...reimported.getAllNodes()]
@@ -68,8 +67,7 @@ describe('export: GUID collision prevention', () => {
     if (!clone) throw new Error('Expected clone to exist')
     expect(clone.source.id).toBeNull()
 
-    const figBytes = await exportFigFile(graph)
-    const reimported = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const allNodes = [...reimported.getAllNodes()]
     const rects = allNodes.filter((n) => n.type === 'RECTANGLE')
@@ -99,8 +97,7 @@ describe('export: GUID collision prevention', () => {
     const page2 = graph.addPage('Page 2')
     graph.reparentNode(clone.id, page2.id)
 
-    const figBytes = await exportFigFile(graph)
-    const reimported = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const pages = reimported.getPages()
 
     expect(pages.map((page) => page.name)).toEqual(['Page 1', 'Page 2'])
@@ -129,8 +126,7 @@ describe('export: GUID collision prevention', () => {
       })
     }
 
-    const figBytes = await exportFigFile(graph)
-    const reimported = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const allNodes = [...reimported.getAllNodes()]
     const rects = allNodes.filter((n) => n.type === 'RECTANGLE')
@@ -162,8 +158,7 @@ describe('export: GUID collision prevention', () => {
       source: { ...rect2.source, id: '0:94', format: 'fig' }
     })
 
-    const figBytes = await exportFigFile(graph)
-    const reimported = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const allNodes = [...reimported.getAllNodes()]
     const rects = allNodes.filter(

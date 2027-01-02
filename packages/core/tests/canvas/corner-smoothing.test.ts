@@ -1,15 +1,12 @@
 import { describe, expect, mock, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { drawNodeFill } from '#core/canvas/fills/paint'
 import { makeSmoothRRectPath } from '#core/canvas/shapes'
 
 import { asCanvas, asRenderer } from './helpers'
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
 
 function createRenderer() {
   const paths: Array<{
@@ -59,7 +56,7 @@ function createCanvas() {
 describe('canvas corner smoothing', () => {
   test('builds cubic paths for smoothed rectangular corners', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       width: 120,
       height: 80,
       cornerRadius: 24,
@@ -80,7 +77,7 @@ describe('canvas corner smoothing', () => {
 
   test('supports independent smoothed corner radii', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       width: 120,
       height: 80,
       independentCorners: true,
@@ -103,7 +100,7 @@ describe('canvas corner smoothing', () => {
 
   test('draws smoothed rectangle fills as paths instead of regular rrects', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       width: 120,
       height: 80,
       cornerRadius: 24,

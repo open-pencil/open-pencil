@@ -1,7 +1,7 @@
 //! Where a record places its layer: its size, and the position, rotation, skew, and mirroring its
 //! transform holds (`convertFigmaTransformProps`, `localTransformFromWorld`).
 
-use kurbo::{Affine, Point};
+use kurbo::{Affine, Point, Rect, Size};
 use open_pencil_fig::model::{Matrix, NodeChange, NodeType};
 use serde::Serialize;
 
@@ -50,6 +50,67 @@ fn skew_of_axis((x, y): (f64, f64), turn: f64) -> f64 {
 }
 
 impl Placement {
+    pub(crate) fn size(&self) -> Size {
+        Size::new(self.width, self.height)
+    }
+
+    /// The layer's own axes in its parent's; a line turns about its start, any other layer about
+    /// its center.
+    pub(crate) fn matrix(&self, line: bool) -> Affine {
+        Affine::translate((self.x, self.y)) * self.turn(line)
+    }
+
+    /// `matrix` for a layer at 0, 0.
+    pub(crate) fn turn(&self, line: bool) -> Affine {
+        let pivot = if line {
+            Point::ORIGIN
+        } else {
+            Point::new(self.width / 2.0, self.height / 2.0)
+        };
+        let mut matrix = Affine::IDENTITY;
+        if self.flip_x || self.flip_y {
+            let side = |flips, size| if flips { (-1.0, size) } else { (1.0, 0.0) };
+            let (x, left) = side(self.flip_x, self.width);
+            let (y, top) = side(self.flip_y, self.height);
+            matrix = Affine::new([x, 0.0, 0.0, y, left, top]);
+        }
+        if self.rotation != 0.0 {
+            matrix *= Affine::rotate_about(self.rotation.to_radians(), pivot);
+        }
+        if self.skew != 0.0 {
+            matrix *= skewed(self.skew.to_radians(), pivot);
+        }
+        matrix
+    }
+
+    /// The placement of a layer that covers `bounds` of its own axes instead, turned and mirrored as
+    /// it was: what it draws there stays put in its parent (`placedInOwnAxes`).
+    pub(crate) fn covering(&self, bounds: Rect, line: bool) -> Self {
+        let sized = Self {
+            x: 0.0,
+            y: 0.0,
+            width: bounds.width(),
+            height: bounds.height(),
+            ..*self
+        };
+        let origin = if self.is_turned() {
+            // It turns about its center, which moves with its size.
+            self.matrix(line) * bounds.origin() - sized.turn(line).translation()
+        } else {
+            Point::new(self.x + bounds.x0, self.y + bounds.y0)
+        };
+        Self {
+            x: origin.x,
+            y: origin.y,
+            ..sized
+        }
+    }
+
+    /// Whether its axes are not its parent's.
+    pub(crate) fn is_turned(&self) -> bool {
+        self.rotation != 0.0 || self.skew != 0.0 || self.flip_x || self.flip_y
+    }
+
     pub(super) fn of(record: &NodeChange) -> Self {
         let size = record.size();
         let transform = record.transform();
@@ -88,32 +149,18 @@ impl Placement {
             rotation = 0.0;
         }
 
-        // Where the layer's own matrix takes its origin when it is placed at 0, 0. A line turns
-        // about its start, any other layer about its center.
-        let pivot = if line {
-            Point::ORIGIN
-        } else {
-            Point::new(self.width / 2.0, self.height / 2.0)
-        };
-        let mut matrix = if flip_x {
-            Affine::new([-1.0, 0.0, 0.0, 1.0, self.width, 0.0])
-        } else {
-            Affine::IDENTITY
-        };
-        if rotation != 0.0 {
-            matrix *= Affine::rotate_about(rotation.to_radians(), pivot);
-        }
-        if skew != 0.0 {
-            matrix *= skewed(skew.to_radians(), pivot);
-        }
-        let origin = matrix.translation();
-        Self {
-            x: self.x - origin.x,
-            y: self.y - origin.y,
+        let turned = Self {
             rotation,
             skew,
             flip_x,
             ..self
+        };
+        // Where the layer's own matrix takes its origin when it is placed at 0, 0.
+        let origin = turned.turn(line).translation();
+        Self {
+            x: self.x - origin.x,
+            y: self.y - origin.y,
+            ..turned
         }
     }
 }

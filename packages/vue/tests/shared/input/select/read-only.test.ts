@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { updateHoverCursor } from '#vue/shared/input/select/hover'
 import { handleSelectDown, type HitTestFns } from '#vue/shared/input/select/press'
@@ -12,12 +13,10 @@ import type { DragState } from '#vue/shared/input/types'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 const press = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false } as MouseEvent
 
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const frame = editor.graph.createNode('FRAME', pageId, { width: 240, height: 160 })
   const rect = editor.graph.createNode('RECTANGLE', frame.id, {

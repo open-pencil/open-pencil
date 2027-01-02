@@ -1,3 +1,4 @@
+import { round as roundTo } from 'es-toolkit/math'
 import valueParser from 'postcss-value-parser'
 
 import Matrix, { type Mat3 } from '../matrix'
@@ -57,6 +58,19 @@ function skewed(x: number, y: number): Mat3 {
 /** The 2D matrix `matrix(a, b, c, d, e, f)` names. */
 function affine([a, b, c, d, e, f]: number[]): Mat3 {
   return [a, c, e, b, d, f, 0, 0, 1]
+}
+
+const MATRIX_DECIMALS = 6
+
+/**
+ * A matrix as an SVG `transform` writes it, its offset to `offsetDecimals` places. The axes keep
+ * six, since fewer would move the far edge of a large layer by whole pixels.
+ */
+export function svgMatrix(matrix: Mat3, offsetDecimals = MATRIX_DECIMALS): string {
+  const [a, c, x, b, d, y] = matrix
+  const axes = [a, b, c, d].map((value) => roundTo(value, MATRIX_DECIMALS))
+  const offset = [x, y].map((value) => roundTo(value, offsetDecimals))
+  return `matrix(${[...axes, ...offset].join(' ')})`
 }
 
 function translation(x: string, y: string | undefined, box: CSSTransformBox): Mat3 | null {

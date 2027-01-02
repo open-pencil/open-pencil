@@ -1,6 +1,9 @@
 import { createNanoEvents } from 'nanoevents'
 import type { Emitter } from 'nanoevents'
 
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { holdsInspectedLayer } from '@open-pencil/scene-graph/generated'
+
 import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import { emitNavigationTrace } from '#core/profiler'
 
@@ -11,8 +14,16 @@ import { offeredTool } from './views'
  * The editor's event emitter and the state changes every view follows: the render, scene, and
  * canvas versions a canvas draws by, live edits, navigation, the selection, and the active tool.
  * Each change bumps its version or emits its event, so views never compare state themselves.
+ * `graph` gives the document open now, which says what kind of layer a selection holds, and
+ * `endLayerEdits` ends the edits in progress that change layers, such as a text edit.
  */
-export function createEditorSignals(state: EditorState) {
+export function createEditorSignals(
+  state: EditorState,
+  graph: () => SceneGraph,
+  endLayerEdits: () => void
+) {
+  // The selection the editor was given, before any change to it.
+  state.inspecting = holdsInspectedLayer(graph(), state.selectedIds)
   const events: Emitter<EditorEvents> = createNanoEvents()
   const interactiveEdits = new Set<symbol>()
 
@@ -124,7 +135,12 @@ export function createEditorSignals(state: EditorState) {
   }
 
   function setSelectedIds(ids: Set<string>) {
+    const inspecting = holdsInspectedLayer(graph(), ids)
+    // While a rendered layer is read every edit is refused, even committing one in progress.
+    if (inspecting && !state.inspecting) endLayerEdits()
     const previous = [...state.selectedIds]
+    // Noted before anything hears of the selection, since it decides what the profile allows.
+    state.inspecting = inspecting
     if (ids.size === 0) state.measurementMode = 'off'
     const selected = [...ids]
     // The same layers in the same order keep the set, so a marquee dragged across empty canvas

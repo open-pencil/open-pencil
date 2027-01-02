@@ -11,6 +11,8 @@ import {
   createTextStyleLookup,
   type TextStyleLookup
 } from '../node-change/style/lookup'
+import { currentRecords } from '../records/current'
+import { idOf, parentIdOf } from '../records/identity'
 import type { ComponentLoops } from './loops'
 import { findWithinBoundary, type TreeShape } from './tree'
 import { MAX_LAYER_DEPTH, type ComponentPropRef } from './types'
@@ -29,29 +31,6 @@ export interface InterpreterIndex extends SourceIndex {
    * loop loses depends on the whole document's layer order.
    */
   readonly componentLoops?: ComponentLoops
-}
-
-/** A record's archive identity, or undefined for the rare record without a GUID. */
-export function idOf(record: NodeChange): string | undefined {
-  return record.guid ? guidToString(record.guid) : undefined
-}
-
-export function isActiveRecord(record: NodeChange): boolean {
-  return record.phase !== 'REMOVED'
-}
-
-export function parentIdOf(record: NodeChange): string | undefined {
-  return record.parentIndex?.guid ? guidToString(record.parentIndex.guid) : undefined
-}
-
-/** Records by identity, without the child ordering the full index also builds. */
-export function indexRecords(changes: readonly NodeChange[]): Map<string, NodeChange> {
-  const sources = new Map<string, NodeChange>()
-  for (const change of changes) {
-    const id = idOf(change)
-    if (id !== undefined) sources.set(id, change)
-  }
-  return sources
 }
 
 /** Saved sibling order: the fractional position string, compared as text. */
@@ -145,7 +124,7 @@ function refuseDeepLayersBelowCycles(sources: ReadonlyMap<string, NodeChange>): 
 }
 
 export function createInterpreterIndex(changes: readonly NodeChange[]): InterpreterIndex {
-  const activeRecords = changes.filter(isActiveRecord)
+  const activeRecords = currentRecords(changes)
   const index = createSourceIndex(activeRecords)
   return {
     ...index,

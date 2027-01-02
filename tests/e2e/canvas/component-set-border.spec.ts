@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 /**
  * The thickest run of border-coloured pixels, in CSS pixels, across the top edge of the set
@@ -52,9 +51,7 @@ function borderThickness({ setId, zoom }: { setId: string; zoom: number }) {
 }
 
 test('a component set border stays one pixel wide on screen at every zoom', async ({ page }) => {
-  await page.goto('/?test&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/?test&no-rulers')
   const setId = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')

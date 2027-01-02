@@ -34,7 +34,7 @@ impl Properties<'_> {
     pub fn assigned_by_owners(&self, list: u32) -> crate::Result<Vec<u64>> {
         let sources = self.expansion.assignment_lists.get(list as usize);
         let owners = sources.and_then(|sources| sources.get(1..));
-        let assignments = self.assignments(owners.unwrap_or_default())?;
+        let assignments = self.records.assignments(owners.unwrap_or_default())?;
         let properties = assignments.iter().filter_map(|found| found.def_id.as_ref());
         Ok(properties.map(GUID::packed).collect())
     }

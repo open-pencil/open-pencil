@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
-import { pageId, toKiwi } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
+import { toKiwi } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('Fix 3: bordersTakeSpace serialization', () => {
   test('auto-layout frame with strokesIncludedInLayout=true gets bordersTakeSpace=true', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('FRAME', pageId(graph), {
+    const node = graph.createNode('FRAME', firstPageId(graph), {
       name: 'LayoutWithBorders',
       x: 0,
       y: 0,
@@ -24,7 +25,7 @@ describe('Fix 3: bordersTakeSpace serialization', () => {
 
   test('auto-layout frame with strokesIncludedInLayout=false gets bordersTakeSpace=false', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('FRAME', pageId(graph), {
+    const node = graph.createNode('FRAME', firstPageId(graph), {
       name: 'LayoutNoBorders',
       x: 0,
       y: 0,
@@ -41,7 +42,7 @@ describe('Fix 3: bordersTakeSpace serialization', () => {
 
   test('non-auto-layout frame does not get bordersTakeSpace', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('FRAME', pageId(graph), {
+    const node = graph.createNode('FRAME', firstPageId(graph), {
       name: 'PlainFrame',
       x: 0,
       y: 0,

@@ -1,8 +1,8 @@
 import { archiveOfRecords } from '#core-tests/helpers/fig/archive'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
 import { createEditor, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer } from '@open-pencil/fig'
+import { parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -88,10 +88,23 @@ export function disposeEditors(): void {
   }
 }
 
-export async function opened(source: NodeChange[] = records): Promise<Editor> {
-  const graph = await parseFigFile(archiveOfRecords(source))
+export async function opened(
+  source: NodeChange[] = records,
+  blobs: Uint8Array[] = []
+): Promise<Editor> {
+  const graph = await parseFigFile(archiveOfRecords(source, blobs))
   populateAllFigPages(graph)
   return editorOf(graph)
+}
+
+export async function pasteInto(target: Editor, source: Editor, name: string): Promise<void> {
+  source.select([layer(source.graph, name).id])
+  const { snapshot } = await source.prepareCopy()
+  if (!snapshot) {
+    throw new Error('No snapshot')
+  }
+  target.select([])
+  await target.pasteSnapshot(snapshot)
 }
 
 export function layer(graph: SceneGraph, name: string, within = graph.rootId): SceneNode {
@@ -109,7 +122,7 @@ export async function written(graph: SceneGraph): Promise<NodeChange[]> {
   if (star) {
     graph.updateNode(star.node.id, { opacity: 0.9 })
   }
-  return parseFigBuffer((await exportFigFile(graph)).slice().buffer).nodeChanges
+  return await savedFigRecords(graph)
 }
 
 export function record(changes: readonly NodeChange[], name: string): NodeChange {

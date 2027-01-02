@@ -1,7 +1,6 @@
 import type { SceneGraph, TextDecoration } from '@open-pencil/scene-graph'
 import { percentLength } from '@open-pencil/scene-graph/text'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const RED = solid(0.9, 0.2, 0.15)
 const GREEN = solid(0.25, 0.6, 0.2)

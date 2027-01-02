@@ -20,7 +20,10 @@ import {
   overrideTarget,
   pathStartsWith
 } from '@open-pencil/scene-graph/instances'
-import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  forEachInstanceOverride,
+  overriddenPluginDataEntry
+} from '@open-pencil/scene-graph/instances/overrides'
 import { instanceSlotFrames, ownsSlotContent } from '@open-pencil/scene-graph/slots'
 
 import { collectProps, positionProps } from '../props'
@@ -108,7 +111,12 @@ function layerOverrides(
       layer.componentPropertyReferences.flatMap((reference) => ASSIGNED_FIELDS[reference.field])
     )
     for (const field of layerFields) {
-      if (assigned.has(field) || swapsMissingComponents(layer, source, field)) {
+      // Design JSX writes no plugin data, an instance's or its layers'.
+      if (
+        assigned.has(field) ||
+        overriddenPluginDataEntry(field) ||
+        swapsMissingComponents(layer, source, field)
+      ) {
         continue
       }
       // A swap is written as the component the nested instance shows, before the keys that name

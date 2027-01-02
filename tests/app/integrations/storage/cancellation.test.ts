@@ -1,8 +1,8 @@
-import { expect, jest, spyOn, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { createS3StorageAdapter } from '@/app/integrations/storage/s3/adapter'
 import { readDownloadStream } from '@/app/integrations/storage/s3/client'
@@ -40,25 +40,22 @@ test('mid-stream cancellation discards partial bytes and stops progress', async 
 })
 
 test('external storage cancellation remains an AbortError rather than a timeout', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
-    new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener(
-        'abort',
-        () => reject(new DOMException('Aborted', 'AbortError')),
-        { once: true }
-      )
-    })) as typeof fetch
+  stubGlobalFetch(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true }
+        )
+      })
+  )
   const abort = new AbortController()
   const pending = storageFetch('https://storage.example.com/document.fig', {
     signal: abort.signal
   })
   abort.abort()
-  try {
-    await expect(pending).rejects.toHaveProperty('name', 'AbortError')
-  } finally {
-    globalThis.fetch = originalFetch
-  }
+  await expect(pending).rejects.toHaveProperty('name', 'AbortError')
 })
 
 test('pre-aborted storage downloads do not resolve credentials or start network work', async () => {
@@ -101,14 +98,8 @@ function trickle() {
 }
 
 async function withFetch(response: Response, run: () => Promise<void>) {
-  const stub = spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(() => Promise.resolve(response))
-  )
-  try {
-    await run()
-  } finally {
-    stub.mockRestore()
-  }
+  stubGlobalFetch(() => response)
+  await run()
 }
 
 test('a slow download that keeps arriving finishes however long it takes', async () => {
@@ -144,25 +135,17 @@ test('a download that stops arriving fails as timed out', async () => {
 
 test('an upload whose answer never comes fails as timed out', async () => {
   // The server takes the body and never answers; only the request's own signal ends it.
-  const stub = spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(
-      (_input, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
-            once: true
-          })
-        })
-    )
+  stubGlobalFetch(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+      })
   )
-  try {
-    const uploading = createStorageFetch(20)('https://storage.example.com/document.fig', {
-      method: 'PUT',
-      body: new Uint8Array([1, 2, 3])
-    })
-    await expect(uploading).rejects.toThrow('Storage request timed out')
-  } finally {
-    stub.mockRestore()
-  }
+  const uploading = createStorageFetch(20)('https://storage.example.com/document.fig', {
+    method: 'PUT',
+    body: new Uint8Array([1, 2, 3])
+  })
+  await expect(uploading).rejects.toThrow('Storage request timed out')
 })
 
 test('an upload with progress whose answer never comes fails as timed out', async () => {

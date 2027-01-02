@@ -1,7 +1,10 @@
 import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels, decodePNG } from '#core-tests/helpers/pixels'
+
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
@@ -11,8 +14,6 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { heavy, HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
 import { repoPath } from '@open-pencil/test-support/paths'
-
-import { expectRgbaPixels } from './helpers'
 
 setDefaultTimeout(HEAVY_TEST_TIMEOUT_MS)
 
@@ -24,7 +25,7 @@ beforeAll(async () => {
   ck = await getCanvasKit()
   await initCodec()
   const buf = readFileSync(repoPath('tests/fixtures/gold-preview.fig'))
-  graph = await parseFigFile(buf.buffer as ArrayBuffer)
+  graph = await parseFigFile(buf.slice().buffer)
   computeAllLayouts(graph)
   const preview = [...graph.getAllNodes()].find((node) => node.name === 'Preview Thumbnail')
   const input = preview
@@ -36,16 +37,7 @@ beforeAll(async () => {
 
 function renderPreview(renderer: SkiaRenderer, sceneVersion: number): Uint8Array {
   renderer.render(graph, new Set(), {}, sceneVersion)
-  const image = renderer.surface.makeImageSnapshot()
-  const pixels = image.readPixels(0, 0, {
-    width: 900,
-    height: 700,
-    colorType: ck.ColorType.RGBA_8888,
-    alphaType: ck.AlphaType.Unpremul,
-    colorSpace: ck.ColorSpace.SRGB
-  })
-  image.delete()
-  return expectRgbaPixels(pixels, 'rendered pixels')
+  return surfacePixels(ck, renderer.surface).data
 }
 
 function childNamed(parent: SceneNode | undefined, name: string): SceneNode | undefined {
@@ -100,58 +92,38 @@ function maskYCenter(
 
 heavy('render cache regressions', () => {
   test('badge label is vertically centered in the pill', async () => {
-    const surface = expectDefined(ck.MakeSurface(120, 60), 'badge surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 120, 60)
     await renderer.loadFonts()
-    try {
-      const badge = fixtureInputBadge()
-      const png = renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [badge.id], {
-        scale: 1,
-        format: 'PNG'
-      })
-      expect(png).toBeTruthy()
-      const image = expectDefined(
-        ck.MakeImageFromEncoded(expectDefined(png, 'badge png')),
-        'badge image'
-      )
-      const width = image.width()
-      const height = image.height()
-      const pixels = image.readPixels(0, 0, {
-        width,
-        height,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-      image.delete()
 
-      const renderedPixels = expectRgbaPixels(pixels, 'badge pixels')
-      const contentCenter = maskYCenter(
-        renderedPixels,
-        width,
-        height,
-        (i) => renderedPixels[i + 3] > 10
-      )
-      const textCenter = maskYCenter(
-        renderedPixels,
-        width,
-        height,
-        (i) =>
-          renderedPixels[i + 3] > 128 &&
-          renderedPixels[i] < 130 &&
-          renderedPixels[i + 1] < 140 &&
-          renderedPixels[i + 2] < 160,
-        [0, width]
-      )
-      expect(Math.abs(textCenter - contentCenter)).toBeLessThanOrEqual(0.6)
-    } finally {
-      surface.delete()
-    }
+    const badge = fixtureInputBadge()
+    const png = renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [badge.id], {
+      scale: 1,
+      format: 'PNG'
+    })
+    expect(png).toBeTruthy()
+    const { width, height, data: renderedPixels } = decodePNG(ck, png)
+    const contentCenter = maskYCenter(
+      renderedPixels,
+      width,
+      height,
+      (i) => renderedPixels[i + 3] > 10
+    )
+    const textCenter = maskYCenter(
+      renderedPixels,
+      width,
+      height,
+      (i) =>
+        renderedPixels[i + 3] > 128 &&
+        renderedPixels[i] < 130 &&
+        renderedPixels[i + 1] < 140 &&
+        renderedPixels[i + 2] < 160,
+      [0, width]
+    )
+    expect(Math.abs(textCenter - contentCenter)).toBeLessThanOrEqual(0.6)
   })
 
   test('scene picture redraw keeps text after moving a node', async () => {
-    const surface = expectDefined(ck.MakeSurface(900, 700), 'preview surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 900, 700)
     renderer.viewportWidth = 900
     renderer.viewportHeight = 700
     renderer.dpr = 1
@@ -161,24 +133,19 @@ heavy('render cache regressions', () => {
     renderer.zoom = 0.75
     renderer.pageId = graph.getPages()[0].id
 
-    try {
-      const beforeDark = countDarkPixels(renderPreview(renderer, 1))
-      const movingNode = graph.getNode(movingNodeId)
-      expect(movingNode).toBeDefined()
-      const originalX = movingNode?.x ?? 0
-      graph.updateNode(movingNodeId, { x: originalX + 20 })
-      expect(graph.getNode(movingNodeId)?.x).toBeCloseTo(originalX + 20, 3)
-      const afterDark = countDarkPixels(renderPreview(renderer, 2))
+    const beforeDark = countDarkPixels(renderPreview(renderer, 1))
+    const movingNode = graph.getNode(movingNodeId)
+    expect(movingNode).toBeDefined()
+    const originalX = movingNode?.x ?? 0
+    graph.updateNode(movingNodeId, { x: originalX + 20 })
+    expect(graph.getNode(movingNodeId)?.x).toBeCloseTo(originalX + 20, 3)
+    const afterDark = countDarkPixels(renderPreview(renderer, 2))
 
-      expect(afterDark).toBeGreaterThan(beforeDark * 0.8)
-    } finally {
-      surface.delete()
-    }
+    expect(afterDark).toBeGreaterThan(beforeDark * 0.8)
   })
 
   test('scene picture cache recovers after position preview commits', async () => {
-    const surface = expectDefined(ck.MakeSurface(900, 700), 'preview surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 900, 700)
     renderer.viewportWidth = 900
     renderer.viewportHeight = 700
     renderer.dpr = 1
@@ -187,46 +154,37 @@ heavy('render cache regressions', () => {
     renderer.zoom = 0.75
     renderer.pageId = graph.getPages()[0].id
 
-    try {
-      renderPreview(renderer, 10)
-      expect(renderer.profiler.stats.scenePictureMode).toBe('record')
+    renderPreview(renderer, 10)
+    expect(renderer.profiler.stats.scenePictureMode).toBe('record')
 
-      const movingNode = expectDefined(graph.getNode(movingNodeId), 'moving node')
-      const originalX = movingNode.x
-      graph.updateNodePositionPreview(movingNodeId, originalX + 20, movingNode.y)
-      renderPreview(renderer, 10)
-      expect(renderer.profiler.stats.scenePictureMode).toBe('volatile')
-      expect(renderer.profiler.stats.scenePictureMissReason).toBe('position-preview')
+    const movingNode = expectDefined(graph.getNode(movingNodeId), 'moving node')
+    const originalX = movingNode.x
+    graph.updateNodePositionPreview(movingNodeId, originalX + 20, movingNode.y)
+    renderPreview(renderer, 10)
+    expect(renderer.profiler.stats.scenePictureMode).toBe('volatile')
+    expect(renderer.profiler.stats.scenePictureMissReason).toBe('position-preview')
 
-      graph.updateNode(movingNodeId, { x: originalX + 20 })
-      renderPreview(renderer, 11)
-      expect(renderer.profiler.stats.scenePictureMode).toBe('record')
-      expect(renderer.profiler.stats.scenePictureMissReason).toBe('position-preview-version')
+    graph.updateNode(movingNodeId, { x: originalX + 20 })
+    renderPreview(renderer, 11)
+    expect(renderer.profiler.stats.scenePictureMode).toBe('record')
+    expect(renderer.profiler.stats.scenePictureMissReason).toBe('position-preview-version')
 
-      renderPreview(renderer, 11)
-      expect(renderer.profiler.stats.scenePictureMode).toBe('hit')
-    } finally {
-      surface.delete()
-    }
+    renderPreview(renderer, 11)
+    expect(renderer.profiler.stats.scenePictureMode).toBe('hit')
   })
 
   test('drop targeting and text editing reuse the cached scene', () => {
-    const surface = expectDefined(ck.MakeSurface(900, 700), 'preview surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 900, 700)
     renderer.viewportWidth = 900
     renderer.viewportHeight = 700
     renderer.dpr = 1
     renderer.zoom = 0.75
     renderer.pageId = graph.getPages()[0].id
 
-    try {
-      renderPreview(renderer, 20)
-      for (const overlays of [{ dropTargetId: movingNodeId }, { editingTextId: movingNodeId }]) {
-        renderer.render(graph, new Set(), overlays, 20)
-        expect(renderer.profiler.stats.scenePictureMode).toBe('hit')
-      }
-    } finally {
-      surface.delete()
+    renderPreview(renderer, 20)
+    for (const overlays of [{ dropTargetId: movingNodeId }, { editingTextId: movingNodeId }]) {
+      renderer.render(graph, new Set(), overlays, 20)
+      expect(renderer.profiler.stats.scenePictureMode).toBe('hit')
     }
   })
 })

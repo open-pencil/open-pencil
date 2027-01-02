@@ -11,6 +11,51 @@ use crate::records::Entries;
 
 const PLUGIN_ID: &str = "open-pencil";
 
+/// Every key OpenPencil keeps state of its own under (`OPEN_PENCIL_PLUGIN_DATA`).
+const OWN_KEYS: &[&str] = &[
+    "behaviour",
+    "boundVariables",
+    "codeComponent",
+    "codeRender",
+    "codeSlot",
+    "codeSource",
+    "comments",
+    "designSystem",
+    "documentId",
+    "enabledLibraries",
+    "exportSettings",
+    "figCompression",
+    "icon",
+    "iconTint",
+    "layoutDirection",
+    "libraryLayer",
+    "libraryModes",
+    "librarySource",
+    "lintIgnores",
+    "listingPart",
+    "lottie",
+    "mesh",
+    "modeAttribute",
+    "modeConditions",
+    "nodeType",
+    "okhcl",
+    "publishedLibraryRevision",
+    "relativeSize",
+    "shader",
+    "shaderFrame",
+    "shapeTrack",
+    "sourceLibraryPublication",
+    "specBlock",
+    "status",
+    "statuses",
+    "textDirection",
+    "textPathBox",
+    "textRunBindings",
+    "thumbnail",
+    "token",
+    "webPage",
+];
+
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +86,15 @@ pub(super) fn entries(record: &NodeChange) -> Vec<PluginEntry> {
             value: entry.value.clone(),
         })
         .collect()
+}
+
+/// The entries a plugin or a script set that an instance's claim names, by plugin and key
+/// (`isClaimablePluginData` in `packages/scene-graph/src/instances/plugin-data.ts`).
+pub fn claimed_entries(claim: &NodeChange) -> impl Iterator<Item = (&str, &str)> {
+    let entries = claim.plugin_data().into_iter().flatten();
+    entries
+        .filter_map(|entry| Some((entry.plugin_id.as_deref()?, entry.key.as_deref()?)))
+        .filter(|(plugin, key)| *plugin != PLUGIN_ID || !OWN_KEYS.contains(key))
 }
 
 pub(super) fn relaunch_entries(record: &NodeChange) -> Vec<RelaunchEntry> {

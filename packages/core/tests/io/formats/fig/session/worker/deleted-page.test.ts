@@ -46,8 +46,8 @@ async function whileSecondPageLoads(firstId?: string) {
   const result = structuredClone(backend.populate(pageId))
   const [firstLayer, ...otherLayers] = result.delta.created.map(([, node]) => node)
   const sendLayers = (created: SceneNode[]) =>
-    worker.send({ type: 'population-chunk', requestId, created })
-  const { requestId, baseRevision } = worker.request()
+    worker.send({ type: 'population-chunk', requestId: asked.requestId, created })
+  const asked = worker.request()
   return {
     editor,
     graph,
@@ -56,15 +56,20 @@ async function whileSecondPageLoads(firstId?: string) {
     names: () => graph.getChildren(pageId).map((node) => node.name),
     sendFirstLayer: () => sendLayers([firstLayer]),
     sendOtherLayers: () => sendLayers(otherLayers),
-    /** Ends the load, naming no layers again, as the worker does. */
-    sendResult: () =>
-      worker.send({
-        type: 'population-result',
-        requestId,
-        baseRevision,
-        ...result,
-        delta: { ...result.delta, created: [] }
-      }),
+    /** Ends the load, and one deleting the page waits for, naming no layers again, as the worker does. */
+    sendResult: () => {
+      const reply = (answered: Pick<typeof asked, 'requestId' | 'baseRevision'>) =>
+        worker.send({
+          type: 'population-result',
+          requestId: answered.requestId,
+          baseRevision: answered.baseRevision,
+          ...result,
+          delta: { ...result.delta, created: [] }
+        })
+      const latest = worker.request()
+      reply(asked)
+      if (latest.requestId !== asked.requestId) reply(latest)
+    },
     close() {
       releaseFigPopulationWorker(graph)
       editor.dispose()
@@ -74,7 +79,7 @@ async function whileSecondPageLoads(firstId?: string) {
 
 type Loading = Awaited<ReturnType<typeof whileSecondPageLoads>>
 
-const deletions: Record<string, (loading: Loading) => void> = {
+const deletions: Record<string, (loading: Loading) => unknown> = {
   'by hand': ({ editor, pageId }) => editor.deletePage(pageId),
   'by a script': ({ editor, graph, pageId }) =>
     editor.recordEdit({ label: 'Script' }, () => new FigmaAPI(graph).getNodeById(pageId)?.remove())
@@ -87,8 +92,10 @@ for (const [how, remove] of Object.entries(deletions)) {
     try {
       loading.sendFirstLayer()
       expect(names()).toEqual(['First'])
-      remove(loading)
+      const removed = remove(loading)
+      loading.sendOtherLayers()
       loading.sendResult()
+      await removed
       await loading.switching
       editor.undo.undo()
       await editor.switchPage(pageId)
@@ -134,8 +141,10 @@ for (const firstId of [undefined, '0:5']) {
       const moved = graph.getChildren(pageId)[0].id
       if (firstId) expect(moved).toBe(firstId)
       editor.recordEdit({ label: 'Move' }, () => graph.reparentNode(moved, first.id))
-      editor.deletePage(pageId)
+      const deleted = editor.deletePage(pageId)
+      loading.sendOtherLayers()
       loading.sendResult()
+      await deleted
       await loading.switching
       expect(graph.getNode(moved)?.parentId).toBe(first.id)
 
@@ -165,8 +174,9 @@ test('layers regrouped as they move off a loading page all stay where they went'
       graph.reparentNode(inner, outer)
       graph.reparentNode(outer, first.id)
     })
-    editor.deletePage(pageId)
+    const deleted = editor.deletePage(pageId)
     loading.sendResult()
+    await deleted
     await loading.switching
     expect(graph.getNode(outer)?.parentId).toBe(first.id)
     expect(graph.getNode(inner)?.parentId).toBe(outer)
@@ -174,6 +184,26 @@ test('layers regrouped as they move off a loading page all stay where they went'
     editor.undo.undo()
     await editor.switchPage(pageId)
     expect(graph.getChildren(pageId)).toEqual([])
+  } finally {
+    loading.close()
+  }
+})
+
+test('layers regrouped on a loading page keep their places once its deletion is undone', async () => {
+  const loading = await whileSecondPageLoads()
+  const { editor, graph, pageId } = loading
+  try {
+    loading.sendFirstLayer()
+    loading.sendOtherLayers()
+    const [inner, outer] = graph.getChildren(pageId).map((node) => node.id)
+    editor.recordEdit({ label: 'Group' }, () => graph.reparentNode(inner, outer))
+    const deleted = editor.deletePage(pageId)
+    loading.sendResult()
+    await deleted
+    await loading.switching
+    editor.undo.undo()
+    await editor.switchPage(pageId)
+    expect(graph.getNode(inner)?.parentId).toBe(outer)
   } finally {
     loading.close()
   }

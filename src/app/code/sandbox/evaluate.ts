@@ -54,7 +54,9 @@ export async function evaluateDesignJSX(
   const iframe = document.createElement('iframe')
   iframe.hidden = true
   iframe.setAttribute('sandbox', 'allow-scripts')
-  iframe.srcdoc = sandboxDocument(frameScript, document.baseURI)
+  iframe.srcdoc = sandboxDocument(frameScript, document.baseURI, {
+    policy: { 'worker-src': 'blob:' }
+  })
   document.body.append(iframe)
 
   return new Promise((resolve) => {

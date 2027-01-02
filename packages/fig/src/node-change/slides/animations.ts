@@ -11,18 +11,16 @@ import {
 
 import { float32Decimal } from '../basics'
 import { claimNewGuid, getOrCreateNodeGuid, type SceneNodeToKiwiContext } from '../export/context'
-import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
-import { guidSchema, variableDataSchema } from './schema'
+import { easingActionFields, easingFromAction } from '../interactions/easing'
+import { motionEntries } from '../interactions/schema'
+import { variableOf, variableRecord } from '../interactions/variables'
+import { guidSchema } from '../schema'
 
 const actionSchema = v.looseObject({
   transitionNodeID: guidSchema,
   animationType: v.picklist(LAYER_ANIMATION_STYLES),
   animationPhase: v.optional(v.picklist(['IN', 'OUT']), 'IN'),
-  transitionDuration: v.optional(v.number(), 0),
-  easingType: v.optional(v.string()),
-  easingFunction: v.optional(v.array(v.number())),
-  transitionDurationVar: v.optional(variableDataSchema),
-  easingVar: v.optional(variableDataSchema)
+  ...motionEntries
 })
 
 const recordSchema = v.looseObject({

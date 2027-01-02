@@ -33,6 +33,8 @@ export function useSelectionState() {
   const selectedNodeType = computed(() => selectedNode.value?.type ?? null)
 
   const isInstance = computed(() => selectedNodeType.value === 'INSTANCE')
+  /** Whether the selected layer is a code component, which detaches as an instance does. */
+  const isCodeComponent = computed(() => selectedNodeType.value === 'COMPONENT_RENDER')
   /** Whether the selection holds an icon, which can be detached into plain artwork. */
   const isIcon = useSceneComputed(() => editor.getSelectedNodes().some((node) => readIcon(node)))
   const isComponent = computed(() => selectedNodeType.value === 'COMPONENT')
@@ -89,6 +91,7 @@ export function useSelectionState() {
     selectedCount,
     selectedNodeType,
     isInstance,
+    isCodeComponent,
     isIcon,
     isComponent,
     isGroup,

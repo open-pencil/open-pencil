@@ -51,6 +51,7 @@ fn main() {
         );
     }
     for _ in 0..repeat {
+        let records = doc.records();
         let (mut expand, mut prepare, mut fields) = (0.0, 0.0, 0.0);
         let mut layers = 0usize;
         let mut bytes = 0usize;
@@ -59,7 +60,7 @@ fn main() {
             let exp = doc.expand_page(page).unwrap();
             expand += at.elapsed().as_secs_f64();
             let at = Instant::now();
-            let props = doc.properties(&exp).unwrap();
+            let props = records.properties(&exp).unwrap();
             prepare += at.elapsed().as_secs_f64();
             let at = Instant::now();
             for o in exp.occurrences.keys() {

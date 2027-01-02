@@ -9,6 +9,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import {
   floatVariableAlias,
   multipliedVariable
@@ -51,8 +52,7 @@ type NestedEffects = 'own' | 'inherited' | 'outer override'
 function nestedCards(nestedEffects: NestedEffects): NodeChange[] {
   const nestedOwnEffects = [shadow(FACTOR * NESTED_SCALE)]
   return [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     {
       guid: guid(COLLECTION),
       type: 'VARIABLE_SET',

@@ -95,6 +95,11 @@ export const settingsMessageDefaults = {
   temporaryDisableSnappingHint: 'Hold Control while dragging to temporarily disable snapping.',
   importing: 'Import',
   importingDescription: 'Control how HTML and other files become layers.',
+  codeComponents: 'Code components',
+  codeComponentsDescription: params(
+    'Draw the Vue and React components of a project whose dev server uses the {plugin} Vite plugin.'
+  ),
+  codeComponentsDevServer: 'Dev server address',
   nameImportedIcons: 'Name icons in imported HTML',
   nameImportedIconsDescription:
     'Inline SVG that draws an Iconify icon becomes that icon, which you can swap and recolor. Downloads an icon index and asks Iconify for the candidate icons by name; the SVG itself is never sent.',
@@ -102,6 +107,9 @@ export const settingsMessageDefaults = {
   navigationDescription: 'Control how the canvas moves when you scroll and zoom.',
   zoomSpeed: 'Zoom speed',
   zoomSpeedDescription: 'How far each mouse wheel step or trackpad pinch zooms the canvas.',
+  scrubbyZoom: 'Scrubby zoom',
+  scrubbyZoomDescription:
+    'Drag right or left with the Zoom tool to zoom smoothly around the pointer instead of drawing a zoom box.',
   usage: 'Usage',
   privacy: 'Privacy',
   diagnostics: 'Diagnostics',

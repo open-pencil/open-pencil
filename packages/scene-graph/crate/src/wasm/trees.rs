@@ -1,16 +1,16 @@
 //! The trees of layers a document opens as, each layer in the TypeScript scene graph's shape.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::error::Error;
 
-use open_pencil_fig::Document;
+use open_pencil_fig::Records;
 use open_pencil_fig::index::guid_string;
 use open_pencil_fig::model::{ComponentPropAssignment, GUID, Matrix, NodeChange, Vector};
 use serde::{Serialize, Serializer};
 
 use super::pages::{Page, page_id};
 use crate::tree::{
-    Fields, LayerId, Links, OverriddenField, Overrides, PropertyCopy, SourceMetadata, Tree,
+    Details, Fields, Links, OverriddenField, Overrides, PropertyCopy, SourceMetadata, Tree,
 };
 use crate::variables::{Id, Variables};
 
@@ -22,15 +22,16 @@ pub(super) struct Trees<'d> {
     all: Layers<'d>,
 }
 
-pub(super) fn read(document: &Document) -> Result<Trees<'_>, Box<dyn Error>> {
+pub(super) fn read<'d>(records: &'d Records<'d>) -> Result<Trees<'d>, Box<dyn Error>> {
+    let document = records.document();
     let (variables, _) = Variables::read(document)?;
     let mut pages = Vec::new();
-    let mut all = Tree::open(document)?;
+    let mut all = Tree::open(records)?;
     for page in 0..document.index.pages.len() {
         all = all.load_page(page)?;
         pages.push(Page {
             id: page_id(document, page),
-            layers: Layers::of(Tree::open(document)?.load_page(page)?, &variables)?,
+            layers: Layers::of(Tree::open(records)?.load_page(page)?, &variables)?,
         });
     }
     Ok(Trees {
@@ -42,22 +43,13 @@ pub(super) fn read(document: &Document) -> Result<Trees<'_>, Box<dyn Error>> {
 /// A tree and what it says about each layer, written as a list of [`TreeLayer`].
 struct Layers<'d> {
     tree: Tree<'d>,
-    links: Vec<Links>,
-    overrides: HashMap<LayerId, Overrides>,
-    sources: Vec<SourceMetadata>,
+    details: Details,
 }
 
 impl<'d> Layers<'d> {
     fn of(tree: Tree<'d>, variables: &Variables) -> open_pencil_fig::Result<Self> {
-        let links = tree.links()?;
-        let overrides = tree.overrides(&links)?;
-        let sources = tree.sources(&links, &overrides, variables)?;
-        Ok(Self {
-            tree,
-            links,
-            overrides,
-            sources,
-        })
+        let details = tree.records()?.details(variables)?;
+        Ok(Self { tree, details })
     }
 }
 
@@ -65,9 +57,9 @@ impl Serialize for Layers<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let id = |layer| self.tree[layer].id.as_str();
         let layers = self.tree.ids().zip(self.tree.layers());
-        let said = self.links.iter().zip(&self.sources);
+        let said = self.details.links.iter().zip(&self.details.sources);
         serializer.collect_seq(layers.zip(said).map(|((at, layer), (links, source))| {
-            let overrides = self.overrides.get(&at);
+            let overrides = self.details.overrides.get(&at);
             TreeLayer {
                 id: &layer.id,
                 parent_id: layer.parent.map(id),

@@ -53,7 +53,7 @@ test('Gold document exposes effective Boolean assignments and supports editor un
   graph.updateNode(inputId, { name: 'Gold edited input' })
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const saved = parseFigBuffer(bytes.buffer as ArrayBuffer)
+  const saved = parseFigBuffer(bytes.slice().buffer)
   const { graph: restored } = materializeDocument(saved.nodeChanges, saved.blobs, {
     images: new Map(saved.images),
     derivedBounds: true

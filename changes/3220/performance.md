@@ -1,0 +1,1 @@
+- Cloud documents with a large live room open faster and hold up the server for less time.

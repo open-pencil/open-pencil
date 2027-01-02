@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -133,20 +135,9 @@ describe('text ink', () => {
       canvas.clear(ck.WHITE)
       canvas.scale(scale, scale)
       layout.draw(canvas, 0, textVerticalOffset(node, layout.getHeight()))
-      const pixels = expectDefined(
-        canvas.readPixels(0, 0, {
-          width,
-          height,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixels'
-      )
+      const image = surfacePixels(ck, surface)
       const inked = (y: number) =>
-        Array.from({ length: width }, (_, x) => pixels[(y * width + x) * 4]).some(
-          (red) => red < 128
-        )
+        Array.from({ length: width }, (_, x) => image.at(x, y)[0]).some((red) => red < 128)
       const rows = Array.from({ length: height }, (_, y) => y).filter(inked)
       expect((expectDefined(rows.at(-1), 'ink') + 1) / scale).toBe(39)
     } finally {

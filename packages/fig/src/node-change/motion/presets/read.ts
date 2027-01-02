@@ -1,5 +1,5 @@
 import { float32Decimal } from '#fig/node-change/basics'
-import { guidSchema } from '#fig/node-change/slides/schema'
+import { guidSchema } from '#fig/node-change/schema'
 import { easingFromKiwi } from '#fig/node-change/variable/easing'
 import * as v from 'valibot'
 

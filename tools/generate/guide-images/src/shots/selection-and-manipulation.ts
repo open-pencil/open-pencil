@@ -23,6 +23,22 @@ async function clickSong(page: Page, clicks: number) {
   return picture(page, await layerBox(page, ['Playlist']), SCENE_RADIUS * PAIR_ZOOM)
 }
 
+/** Draws the playlist with its first two songs selected. */
+async function selectSongs(page: Page) {
+  await buildScene(page, playlist())
+  await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    const card = store?.graph.getChildren(store.state.currentPageId).at(0)
+    if (!store || !card) throw new Error('No playlist')
+    store.select(
+      store.graph
+        .getChildren(card.id)
+        .slice(0, 2)
+        .map((row) => row.id)
+    )
+  })
+}
+
 /** Loose shapes on a board without auto layout, where a box from an empty spot selects them. */
 const SHAPES = `<Frame name="Board" w={360} h={200} bg="#FFFFFF" rounded={${SCENE_RADIUS}}>
   <Rectangle name="Square" x={32} y={40} w={72} h={72} rounded={12} bg="#FB923C" />
@@ -77,18 +93,7 @@ export const SHOTS: Record<string, Shot> = {
   },
   several: {
     async take(page) {
-      await buildScene(page, playlist())
-      await page.evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        const card = store?.graph.getChildren(store.state.currentPageId).at(0)
-        if (!store || !card) throw new Error('No playlist')
-        store.select(
-          store.graph
-            .getChildren(card.id)
-            .slice(0, 2)
-            .map((row) => row.id)
-        )
-      })
+      await selectSongs(page)
       await page.mouse.move(700, 120)
       await settle(page)
       const bottom = await boxOf(page.getByLabel('Rotation').first())
@@ -98,18 +103,7 @@ export const SHOTS: Record<string, Shot> = {
   },
   'selection-colors': {
     async take(page) {
-      await buildScene(page, playlist())
-      await page.evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        const card = store?.graph.getChildren(store.state.currentPageId).at(0)
-        if (!store || !card) throw new Error('No playlist')
-        store.select(
-          store.graph
-            .getChildren(card.id)
-            .slice(0, 2)
-            .map((row) => row.id)
-        )
-      })
+      await selectSongs(page)
       const colors = page.getByTestId('selection-colors')
       await colors.evaluate((section) => section.scrollIntoView({ block: 'center' }))
       await page.mouse.move(700, 120)

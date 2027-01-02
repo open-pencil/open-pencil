@@ -1,12 +1,9 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('dragging selected nested instance content reorders its auto-layout item', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 
@@ -89,9 +86,7 @@ test('dragging selected nested instance content reorders its auto-layout item', 
 test('auto-layout drag does not show an insert indicator before order changes', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 

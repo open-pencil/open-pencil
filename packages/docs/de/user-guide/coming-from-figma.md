@@ -34,7 +34,7 @@ Bilder in eingefügten Ebenen werden von Figma geladen, daher musst du die Figma
 - **Bibliotheken.** Figmas Team-Bibliotheken lassen sich nicht mit OpenPencil verbinden. Um hier Komponenten zwischen Dateien zu teilen, [veröffentliche eine OpenPencil-Bibliothek](/user-guide/component-libraries).
 - **Stile.** Du kannst Stile anwenden und lösen, aber noch nicht erstellen oder bearbeiten. Nimm für neue Farben und Größen [Variablen](./variables).
 - **Schriften.** Die Desktop-App verwendet die Schriften auf deinem Computer. Im Browser können Chrome und Edge sie ebenfalls verwenden, sobald du es erlaubst. Siehe [Schrift wählen](./text-editing#eine-schrift-wahlen).
-- **Prototyping** gibt es noch nicht. Komponenten können in der Vorschau [wie Steuerelemente funktionieren](./components#eine-komponente-wie-ein-bedienelement-funktionieren-lassen), etwa ein Schalter, der umklappt.
+- **Prototyping** gibt es bisher nur zum Teil. Komponenten mit „Change to“-Interaktionen aus Figma wechseln in der Vorschau die Variante, wenn du sie überfährst, gedrückt hältst oder anklickst. Verknüpfungen zwischen Screens und Overlays werden noch nicht abgespielt, und Interaktionen lassen sich nicht hinzufügen oder bearbeiten. Komponenten können in der Vorschau auch [wie Steuerelemente funktionieren](./components#eine-komponente-wie-ein-bedienelement-funktionieren-lassen), etwa ein Schalter, der umklappt.
 - **Versionsverlauf** gibt es für Dateien in [OpenPencil Cloud](/cloud/).
 
 Die [Figma-Funktionsmatrix](/de/reference/figma-compatibility) listet jede Figma-Funktion auf und wie weit OpenPencil sie unterstützt.

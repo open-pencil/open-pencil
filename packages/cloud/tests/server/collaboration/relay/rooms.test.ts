@@ -20,7 +20,12 @@ import {
 import { RoomLoadRefusedError } from '#cloud/server/collaboration/relay/loads'
 import * as Y from 'yjs'
 
-import { COLLAB_ACTIONS, RELAY_SERVER_PEER } from '@open-pencil/collab'
+import {
+  COLLAB_ACTIONS,
+  decodeRoomUpdate,
+  MAX_COLLAB_MESSAGE_BYTES,
+  RELAY_SERVER_PEER
+} from '@open-pencil/collab'
 
 const documentId = crypto.randomUUID()
 
@@ -56,6 +61,50 @@ describe('collaboration relay rooms', () => {
       textOfSyncReply(bob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
     ).toBe('kept')
     await second.close()
+  })
+
+  test('brings a newcomer the latest edits before the room, which its sync reply completes', async () => {
+    const { relay: hub, store } = startTestRelay({ persistDelayMs: 60_000 })
+    const author = new Y.Doc()
+    author.getText('t').insert(0, 'long ago '.repeat(40))
+    await store.compact({ documentId, roomEpoch: 0 }, 1, {
+      format: 'v2',
+      update: Y.encodeStateAsUpdateV2(author)
+    })
+    const alice = await join(hub)
+    const before = Y.encodeStateVector(author)
+    author.getText('t').insert(0, 'now ')
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: Y.encodeStateAsUpdateV2(author, before)
+    })
+
+    const bob = await join(hub, { permission: 'view' })
+    bob.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncStep1,
+      target: RELAY_SERVER_PEER,
+      payload: Y.encodeStateVector(new Y.Doc())
+    })
+    await until(() => bob.messages(COLLAB_ACTIONS.syncReply).length > 0)
+    const document = new Y.Doc()
+    const seen = bob.frames.flatMap((frame) => {
+      if (frame.type !== 'message') return []
+      const compressed = frame.namespace === COLLAB_ACTIONS.syncReply
+      const update = decodeRoomUpdate(frame.payload, {
+        limit: MAX_COLLAB_MESSAGE_BYTES,
+        compressed
+      })
+      if (update) Y.applyUpdateV2(document, update)
+      return [[frame.namespace, document.getText('t').toJSON()]]
+    })
+    expect(seen).toEqual([
+      [COLLAB_ACTIONS.yjsUpdate, ''],
+      [COLLAB_ACTIONS.syncReply, author.getText('t').toJSON()]
+    ])
+    await hub.close()
   })
 
   test('ends a restored document’s room without saving the replaced state', async () => {

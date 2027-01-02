@@ -18,7 +18,8 @@ import {
 import {
   instanceOverridesAt,
   overriddenAssignmentId,
-  overriddenBindingField
+  overriddenBindingField,
+  overriddenPluginDataEntry
 } from '@open-pencil/scene-graph/instances/overrides'
 import type { GUID, Vector } from '@open-pencil/scene-graph/primitives'
 import { scaleFieldValue, scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
@@ -26,6 +27,7 @@ import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { forEachExportedOverride, instanceExportAddress } from '../instance/geometry'
+import { mergedPluginRecords } from '../plugin-data'
 import { mergeVariableConsumptionMaps, overrideVariableBindingEntry } from '../variable/bindings'
 import { mergeVariableModeClaims } from '../variable/maps'
 import { nestedPropertyAssignments } from './assignments/nested'
@@ -324,6 +326,14 @@ function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode)
   return differs ? { ...target, ...recorded } : target
 }
 
+function writtenOnlyOnOwnRecord(context: SceneNodeToKiwiContext, field: string): boolean {
+  const propertyId = overriddenAssignmentId(field)
+  const isSlot =
+    propertyId !== undefined &&
+    context.componentPropertyDefinitionsById.get(propertyId)?.type === 'SLOT'
+  return field === 'componentId' || isSlot
+}
+
 /**
  * Every override this instance records, as full-path claims, and the property values it gives
  * the nested instances it holds.
@@ -354,11 +364,18 @@ export function serializeRuntimePropertyOverrides(
     }
     return layer
   }
-  forEachExportedOverride(context.graph, instance, (target, field) => {
-    // The record names the component an instance shows; only its layers' swaps are claims.
-    if (target === instance && field === 'componentId') return
+  forEachExportedOverride(context.graph, instance, (target, field, value) => {
+    if (target === instance && writtenOnlyOnOwnRecord(context, field)) return
     const address = addressOf(target)
     if (!address) return
+    const entry = overriddenPluginDataEntry(field)
+    if (entry) {
+      // Figma removes an entry by claiming it with an empty value.
+      const claimed = typeof value === 'string' ? value : ''
+      const pluginData = [{ pluginID: entry.pluginId, key: entry.key, value: claimed }]
+      result.push({ guidPath: { guids: address }, pluginData })
+      return
+    }
     const claim = overrideClaim(
       { context, instance, target: claimedOf(target), records, writeNodeFields },
       field,
@@ -413,6 +430,15 @@ function mergedAssignments(
   return { componentPropAssignments: [...byProperty.values()] }
 }
 
+/** An instance's record holds one list for every plugin-data entry it changes on a layer. */
+function mergedPluginClaims(
+  earlier: KiwiSymbolOverridePayload,
+  later: KiwiSymbolOverridePayload
+): Pick<KiwiSymbolOverridePayload, 'pluginData'> {
+  if (!earlier.pluginData || !later.pluginData) return {}
+  return { pluginData: mergedPluginRecords(earlier.pluginData, later.pluginData) }
+}
+
 export function mergeOverrides(
   symbolOverrides: KiwiSymbolOverridePayload[],
   newOverrides: KiwiSymbolOverridePayload[]
@@ -435,7 +461,8 @@ export function mergeOverrides(
         ...override,
         ...mergeVariableConsumptionMaps(symbolOverrides[existingIndex], override),
         ...mergeVariableModeClaims(symbolOverrides[existingIndex], override),
-        ...mergedAssignments(symbolOverrides[existingIndex], override)
+        ...mergedAssignments(symbolOverrides[existingIndex], override),
+        ...mergedPluginClaims(symbolOverrides[existingIndex], override)
       }
   }
 }

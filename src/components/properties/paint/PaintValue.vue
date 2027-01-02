@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { useColorModel } from '@open-pencil/vue/controls/color-model'
-import { inputValue } from '@open-pencil/vue/shared/dom-events'
+import { inputValue, resetInputValue } from '@open-pencil/vue/shared/dom-events'
 
 import { BindingPill } from '@/components/ui/binding'
 
@@ -21,6 +21,12 @@ const model = useColorModel({
   color: displayColor,
   onUpdate: (updated) => emit('update', updated)
 })
+
+function commitHex(event: Event) {
+  model.updateHex(inputValue(event))
+  resetInputValue(event, model.hex.value)
+}
+
 const tooltip = computed(() => (variableName ? `${variableName} · #${model.hex.value}` : undefined))
 </script>
 
@@ -39,6 +45,6 @@ const tooltip = computed(() => (variableName ? `${variableName} · #${model.hex.
     class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
     :value="model.hex.value"
     maxlength="6"
-    @change="model.updateHex(inputValue($event))"
+    @change="commitHex"
   />
 </template>

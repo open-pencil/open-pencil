@@ -7,6 +7,7 @@ import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import type { PageSwitchProgress } from '#core/editor/pages'
 
@@ -249,8 +250,7 @@ test("loading a page's layers from the opened file asks for one render", async (
   const source = new SceneGraph()
   const second = source.addPage('Second')
   for (let i = 0; i < 30; i++) source.createNode('RECTANGLE', second.id, { name: `Layer ${i}` })
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+  const graph = await reopenFig(source, { populate: 'first-page' })
   const editor = createEditor({ graph })
   const page = graph.getPages()[1]
   if (!page) throw new Error('Expected a second page')
@@ -293,8 +293,7 @@ test('preparing a page loads the component sets its instances use, not their pag
   if (!library) throw new Error('No library page')
   const examples = source.createNode('FRAME', library.id, { name: 'Examples' })
   source.createInstance(toggle.on.id, examples.id)
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'none' })
+  const graph = await reopenFig(source, { populate: 'none' })
   const editor = createEditor({ graph, skipInitialGraphSetup: true })
   const [first] = graph.getPages()
   const variants = (setName: string) => {
@@ -349,12 +348,12 @@ test('a page deleted before it loaded still loads its layers once undo brings it
   const pageId = expectDefined(graph.getPages()[1], 'second page').id
   expect(graph.getChildren(pageId)).toHaveLength(0)
 
-  editor.deletePage(pageId)
+  await editor.deletePage(pageId)
   editor.undo.undo()
   await editor.switchPage(pageId)
   expect(graph.getChildren(pageId).map((node) => node.name)).toEqual(['Kept'])
 
-  editor.deletePage(pageId)
+  await editor.deletePage(pageId)
   editor.undo.undo()
   const reopened = await parseFigFile(new Uint8Array(await exportFigFile(graph)).buffer)
   const saved = expectDefined(reopened.getPages()[1], 'saved page')
@@ -375,7 +374,7 @@ test('layers loaded after a deletion was undone survive redoing and undoing it',
   const [first, page] = graph.getPages().map((each) => each.id)
   const names = () => graph.getChildren(page).map((node) => node.name)
 
-  editor.deletePage(page)
+  await editor.deletePage(page)
   editor.undo.undo()
   await editor.switchPage(page)
   expect(names()).toEqual(['Frame', 'Button'])

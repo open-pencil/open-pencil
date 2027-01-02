@@ -9,7 +9,6 @@ import {
   NESTED,
   OUTER_INSTANCE,
   ICON,
-  guid,
   id,
   record,
   instance,
@@ -21,11 +20,13 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { materializeFigArchive } from '#fig/document/materialize'
 import { inheritComponentPropertyDefinitions } from '#fig/document/property-inheritance'
 import { createReferenceGraph, loopReferences } from '#fig/instance-overrides/loops/references'
-import { createSourceIndex, parentIdOf } from '#fig/instance-overrides/source-index'
+import { createSourceIndex } from '#fig/instance-overrides/source-index'
 import { DEFAULT_SLOT_CONTENT } from '#fig/instance-overrides/types'
+import { parentIdOf } from '#fig/records/identity'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 // How the repair walks a document's definitions, which every read and save must agree with. The
 // walk is the one measured in Figma; cases Figma's editor cannot produce, such as a component

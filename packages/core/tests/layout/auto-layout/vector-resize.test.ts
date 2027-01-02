@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { SceneGraph, type SceneNode, type VectorNetwork } from '@open-pencil/scene-graph'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
 const INSIDE = {
   type: 'SOLID' as const,
@@ -34,12 +35,7 @@ function squareNetwork(side: number): VectorNetwork {
 
 /** A path that moves to (`x`, `y`), enough for saved geometry to scale. */
 function moveTo(x: number, y: number) {
-  const commandsBlob = new Uint8Array(9)
-  commandsBlob[0] = 1
-  const view = new DataView(commandsBlob.buffer)
-  view.setFloat32(1, x, true)
-  view.setFloat32(5, y, true)
-  return { windingRule: 'NONZERO' as const, commandsBlob }
+  return { windingRule: 'NONZERO' as const, commandsBlob: moveBlob(x, y) }
 }
 
 function point(path: SceneNode['fillGeometry'][number] | undefined): [number, number] {

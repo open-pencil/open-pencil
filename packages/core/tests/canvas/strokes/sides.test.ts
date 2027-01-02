@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { expectFigmaRow, renderRow } from '#core-tests/helpers/figma-rows'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
@@ -12,9 +12,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { sideDashSpans, sideStrokeRRects } from '#core/canvas/strokes/sides'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /** Rows of alpha from Figma 126 exports, read as `renderRow` reads ours. */
 const FIGMA = {
   sharpHalf: [0, 0, 0, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128],

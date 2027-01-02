@@ -1,5 +1,8 @@
 import { cloneRecord } from '#fig/node-change/clone'
+import { claimedInteractionRecords } from '#fig/node-change/interactions/merge'
+import { claimedPluginRecords } from '#fig/node-change/plugin-data'
 import { claimedVariableMaps } from '#fig/node-change/variable/bindings'
+import { parentIdOf } from '#fig/records/identity'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -7,12 +10,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { declareVariableBindingUnits } from '../bindings/variables'
 import { applyDerivedEntry } from '../derived-symbol-data'
 import type { PropertyLayer } from '../layers'
-import {
-  parentIdOf,
-  recordMatches,
-  resolvesInSourceComponent,
-  type InterpreterIndex
-} from '../source-index'
+import { recordMatches, resolvesInSourceComponent, type InterpreterIndex } from '../source-index'
 import { completeClearedStyleClaim } from '../style/cleared'
 import { yieldToInheritedTextStyle } from '../style/inherited-text'
 import { invalidateInheritedTextData } from '../text-provenance'
@@ -125,10 +123,13 @@ function applyPropertyClaim(
   completeClearedStyleClaim(target, retained, index.sources.get(target.sourceId))
   declareVariableBindingUnits(target, retained)
   invalidateInheritedTextData(target.properties, retained)
+  const claimed = cloneRecord(retained)
   Object.assign(
     target.properties,
-    cloneRecord(retained),
-    claimedVariableMaps(target.properties, retained as NodeChange)
+    claimed,
+    claimedVariableMaps(target.properties, retained as NodeChange),
+    claimedInteractionRecords(target.properties, claimed),
+    claimedPluginRecords(target.properties, claimed)
   )
   if ('name' in retained) {
     target.hasOwnName = true

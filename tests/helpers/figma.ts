@@ -49,7 +49,7 @@ export class FigmaHelper extends CanvasPointer {
   }
 
   async selectAll() {
-    await this.pressKey('Meta+a')
+    await this.pressKey('ControlOrMeta+a')
     await this.waitForRender()
   }
 

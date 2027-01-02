@@ -14,7 +14,7 @@ import type { HitTestFns } from '#vue/shared/input/select/press'
 import { placeSpec } from '#vue/shared/input/spec/place'
 import { startStickyDraw } from '#vue/shared/input/sticky/draw'
 import type { DragState } from '#vue/shared/input/types'
-import { startZoomDrag } from '#vue/shared/input/zoom'
+import { startZoomDrag, type ZoomDragNavigation } from '#vue/shared/input/zoom'
 
 /** Where the pointer is, in canvas (`cx`, `cy`) and screen (`sx`, `sy`) coordinates. */
 export interface CanvasToolPointer {
@@ -35,6 +35,14 @@ export interface CanvasToolContext {
   handleTextEditClick: (cx: number, cy: number, shiftKey: boolean) => boolean
   /** Shows what the pointer is over while selecting: the cursor, guides, and auto layout. */
   hoverLayers: (pointer: CanvasToolPointer) => void
+  /** How far wheel, pinch, and scrubby zoom move per event; 1 is the default rate. */
+  zoomSpeed: () => number
+  /** Whether dragging with the Zoom tool scrubs zoom smoothly instead of drawing a zoom box. */
+  scrubbyZoom: () => boolean
+  /** Navigation phase lifecycle for continuous zoom scrubbing. */
+  zoomNavigation: ZoomDragNavigation
+  /** Whether this canvas is still the active pane. */
+  isEnabled: () => boolean
 }
 
 /**
@@ -102,8 +110,17 @@ export const CANVAS_TOOLS: Readonly<Record<Tool, CanvasTool>> = {
   },
   // Held with Z, as in Figma: it selects nothing, and Alt turns it outward.
   ZOOM: {
-    press: ({ event, cx, cy, sx, sy }, { editor, setDrag }) => {
-      if (event.button === 0) startZoomDrag({ cx, cy, sx, sy }, event.altKey, editor, setDrag)
+    press: (
+      { event, cx, cy, sx, sy },
+      { editor, setDrag, zoomSpeed, scrubbyZoom, zoomNavigation, isEnabled }
+    ) => {
+      if (event.button === 0)
+        startZoomDrag({ cx, cy, sx, sy }, event.altKey, editor, setDrag, {
+          scrubby: scrubbyZoom(),
+          zoomSpeed,
+          navigation: zoomNavigation,
+          isActive: isEnabled
+        })
     },
     ...altCursor(ZOOM_OUT_CURSOR)
   },

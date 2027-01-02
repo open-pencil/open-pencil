@@ -12,9 +12,6 @@ import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { Effect, Fill, SceneNode } from '../types'
 import type { ShaderPaint, ShaderPreset } from './schema'
 
-/** What shader paints and effects read of a node. */
-type ShaderNode = Pick<SceneNode, 'fills' | 'strokes' | 'effects' | 'pluginData'>
-
 /** Every shader a node's fills and strokes draw, whether or not a paint still shows it. */
 export function readShaderPaints(node: Pick<SceneNode, 'pluginData'>): ShaderPaint[] {
   return readStillPaints(node, OPEN_PENCIL_PLUGIN_DATA.shader)
@@ -110,11 +107,6 @@ export function shaderEffectImages(effects: readonly Effect[]): string[] {
   return effects.flatMap((effect) =>
     effect.type === 'SHADER' && effect.shader ? [effect.shader.image] : []
   )
-}
-
-/** Whether any paint of `node` draws a shader. */
-export function hasShaderPaint(node: ShaderNode): boolean {
-  return [...node.fills, ...node.strokes].some((paint) => shaderOfPaint(node, paint) !== null)
 }
 
 /** Whether a Shader effect of `node` draws through a shader. */

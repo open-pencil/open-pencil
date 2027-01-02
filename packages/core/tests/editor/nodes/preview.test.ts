@@ -1,16 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
-
-function layerNamed(graph: SceneGraph, name: string) {
-  const found = [...graph.getAllNodes()].find((node) => node.name === name)
-  if (!found) throw new Error(`Missing ${name}`)
-  return found
-}
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 async function openRectangles() {
   await initCodec()
@@ -19,17 +14,12 @@ async function openRectangles() {
   for (const name of ['Moved', 'Other']) {
     source.createNode('RECTANGLE', page.id, { name, x: 10, y: 10, width: 40, height: 40 })
   }
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+  const graph = await reopenFig(source, { populate: 'first-page' })
   return {
     graph,
     editor: createEditor({ graph }),
     layer: (name: string) => layerNamed(graph, name)
   }
-}
-
-async function saveAndReopen(graph: SceneGraph) {
-  return parseFigFile((await exportFigFile(graph)).slice().buffer)
 }
 
 describe('owned node previews', () => {
@@ -58,6 +48,54 @@ describe('owned node previews', () => {
       editor.undoAction()
       expect(width()).toBe(100)
       expect(editor.undo.canUndo).toBe(false)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test.each(['commit', 'cancel'] as const)(
+    '%s keeps the edited marks another writer added meanwhile',
+    (end) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('FRAME', editor.state.currentPageId)
+        node.source.editedFields = []
+        const preview = editor.beginNodePreview('Opacity')
+        preview.update(node.id, { opacity: 0.5 })
+        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, { itemSpacing: 8 }))
+        preview[end]()
+
+        const marks = node.source.editedFields
+        expect(marks).toContain('itemSpacing')
+        expect(marks.includes('opacity')).toBe(end === 'commit')
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test('cancel and undo go back to what another writer gave a previewed field', () => {
+    const editor = createEditor()
+    try {
+      const node = editor.graph.createNode('FRAME', editor.state.currentPageId)
+      const peerSets = (opacity: number) =>
+        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, { opacity }))
+
+      const cancelled = editor.beginNodePreview('Opacity')
+      cancelled.update(node.id, { opacity: 0.5 })
+      peerSets(0.8)
+      cancelled.update(node.id, { opacity: 0.4 })
+      cancelled.cancel()
+      expect(node.opacity).toBe(0.8)
+      expect(node.source.editedFields).toContain('opacity')
+
+      const committed = editor.beginNodePreview('Opacity')
+      committed.update(node.id, { opacity: 0.5 })
+      peerSets(0.7)
+      committed.update(node.id, { opacity: 0.4 })
+      committed.commit()
+      editor.undoAction()
+      expect(node.opacity).toBe(0.7)
     } finally {
       editor.dispose()
     }
@@ -294,13 +332,32 @@ describe('owned node previews', () => {
     }
   })
 
+  test('undoing a committed preview takes back its edited marks with its values', () => {
+    const editor = createEditor()
+    try {
+      const { id } = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
+      const marks = () => editor.graph.getNode(id)?.source.editedFields
+      const preview = editor.beginNodePreview('Move')
+      preview.update(id, { x: 300 })
+      preview.commit()
+      expect(marks()).toEqual(['x'])
+
+      editor.undoAction()
+
+      expect(editor.graph.getNode(id)?.x).toBe(10)
+      expect(marks()).toEqual([])
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('an edit committed from a preview reaches the saved copy of an opened .fig', async () => {
     const { graph, editor, layer } = await openRectangles()
     try {
       const preview = editor.beginNodePreview('Move')
       preview.update(layer('Moved').id, { x: 300 })
       preview.commit()
-      expect(layerNamed(await saveAndReopen(graph), 'Moved').x).toBe(300)
+      expect(layerNamed(await reopenFig(graph), 'Moved').x).toBe(300)
     } finally {
       editor.dispose()
     }
@@ -313,7 +370,7 @@ describe('owned node previews', () => {
       preview.update(layer('Moved').id, { x: 300 })
       preview.commit()
       editor.updateNodeWithUndo(layer('Other').id, { name: 'Renamed' }, 'Rename')
-      const saved = await saveAndReopen(graph)
+      const saved = await reopenFig(graph)
       expect(layerNamed(saved, 'Moved').x).toBe(300)
       expect(layerNamed(saved, 'Renamed').x).toBe(10)
     } finally {
@@ -328,7 +385,7 @@ describe('owned node previews', () => {
       preview.update(layer('Moved').id, { x: 300 })
       preview.cancel()
       editor.updateNodeWithUndo(layer('Moved').id, { name: 'Renamed' }, 'Rename')
-      expect(layerNamed(await saveAndReopen(graph), 'Renamed').x).toBe(10)
+      expect(layerNamed(await reopenFig(graph), 'Renamed').x).toBe(10)
     } finally {
       editor.dispose()
     }

@@ -1,6 +1,5 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { requireBuiltWorkspacePackages } from '#cli-tests/helpers/paths'
@@ -9,6 +8,7 @@ import { parseMarkdown } from 'comark'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { createSpecNode, renderSpecMarkdown } from '@open-pencil/core/specs'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import { openPencil } from '#cli/comark/index'
 requireBuiltWorkspacePackages()
@@ -30,7 +30,7 @@ async function documentFile(): Promise<string> {
   })
   const spec = createSpecNode(graph, page, { name: 'Notes' })
   await renderSpecMarkdown(graph, spec.id, '# Release notes\n\nInk is :token{name="color/ink"}.\n')
-  const path = join(mkdtempSync(join(tmpdir(), 'comark-documents-')), 'design.fig')
+  const path = join(await temporaryFolder('comark-documents'), 'design.fig')
   writeFileSync(path, await exportFigFile(graph))
   return path
 }

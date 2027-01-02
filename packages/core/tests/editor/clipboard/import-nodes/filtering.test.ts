@@ -5,19 +5,14 @@ import { createClipboardGraph } from '#core-tests/helpers/clipboard'
 import { importClipboardNodes } from '@open-pencil/core/clipboard'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('importClipboardNodes: filtering', () => {
   it('skips VARIABLE_SET and VARIABLE nodes', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page 1'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page 1' }),
       {
         guid: { sessionID: 0, localID: 2 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -88,13 +83,7 @@ describe('importClipboardNodes: filtering', () => {
 
     const nonVisualTypes = ['WIDGET', 'STAMP', 'CODE_BLOCK', 'TABLE_NODE', 'TABLE_CELL']
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       ...nonVisualTypes.map((type, i) => ({
         guid: { sessionID: 0, localID: 100 + i },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: String.fromCharCode(33 + i) },

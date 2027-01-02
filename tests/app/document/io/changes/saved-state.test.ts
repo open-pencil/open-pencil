@@ -3,11 +3,13 @@ import { expect, test } from 'bun:test'
 import { computed, effectScope } from 'vue'
 
 import { applySampledColor, createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
+import { populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { fontManager } from '@open-pencil/core/text'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { DEFAULT_HISTORY_LIMIT } from '@open-pencil/scene-graph/undo'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { createDocumentChanges } from '@/app/document/io/changes'
 
@@ -123,8 +125,7 @@ test("loading a page's layers from the opened file does not dirty a document", a
   await initCodec()
   const source = new SceneGraph()
   source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Loaded later' })
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+  const graph = await reopenFig(source, { populate: 'first-page' })
   const editor = createEditor({ graph })
   const changes = createDocumentChanges(editor)
   try {
@@ -204,6 +205,33 @@ test('a history stored and loaded back still knows the step the document was sav
     await settle()
     expect(changes.hasUnsavedChanges()).toBe(false)
   })
+})
+
+test('undoing every step left after older ones were trimmed is not the document as opened', async () => {
+  const editor = createEditor()
+  const id = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 0 }).id
+  const changes = createDocumentChanges(editor)
+  const move = (x: number) => editor.updateNodeWithUndo(id, { x }, 'Move')
+  try {
+    move(1)
+    for (let x = 2; x <= DEFAULT_HISTORY_LIMIT + 1; x++) move(x)
+    while (editor.undo.canUndo) editor.undoAction()
+    await settle()
+    // The first move left the history, so undo cannot take it back.
+    expect(editor.graph.getNode(id)?.x).toBe(1)
+    expect(changes.hasUnsavedChanges()).toBe(true)
+
+    changes.markSaved()
+    move(2)
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    editor.undoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
 })
 
 test('undoing or redoing back to the saved state saves the document again', async () => {

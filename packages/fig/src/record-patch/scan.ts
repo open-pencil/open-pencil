@@ -11,7 +11,9 @@ import {
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts } from '../archive'
-import { guidKey, type RecordEntry } from './entry'
+import { withoutRepeats } from '../records/current'
+import { guidKey } from '../records/identity'
+import type { RecordEntry } from './entry'
 import { bindsPropertyTextAsString } from './text-binding'
 
 type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
@@ -35,6 +37,13 @@ export interface ScannedMessage {
   blobs: Uint8Array[]
   hasBlobs: boolean
 }
+
+/** What `readSymbolData` reads into a record's head, under the same names. */
+const SYMBOL_FIELDS: ReadonlySet<string> = new Set([
+  'symbolData',
+  'componentPropAssignments',
+  'componentPropDefs'
+] satisfies Array<keyof RecordHead>)
 
 /** Reads a record's identity, place, type and text binding, and moves past the rest of it. */
 function scanRecord(
@@ -64,17 +73,15 @@ function scanRecord(
       head.parent = guidKey(parentIndex?.guid)
     } else if (name === 'type') {
       head.type = field.definition?.names[bb.readVarUint()]
+    } else if (name === 'phase') {
+      head.deleted = field.definition?.names[bb.readVarUint()] === 'REMOVED'
     } else if (name === 'parameterConsumptionMap' && isText()) {
       head.bindsPropertyTextAsString = bindsPropertyTextAsString(
         schema.read(field, bb) as NodeChange['parameterConsumptionMap']
       )
-    } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
-    // The lists read: `name` leaves lists out.
-    else if (field.isArray && field.name === 'componentPropAssignments' && readSymbolData)
-      head.componentPropAssignments = schema.read(field, bb)
-    else if (field.isArray && field.name === 'componentPropDefs' && readSymbolData)
-      head.componentPropDefs = schema.read(field, bb)
-    else schema.skip(field, bb)
+    } else if (readSymbolData && SYMBOL_FIELDS.has(field.name)) {
+      Object.assign(head, { [field.name]: schema.read(field, bb) })
+    } else schema.skip(field, bb)
   }
   return head
 }
@@ -128,12 +135,15 @@ function archiveCodec(schemaDeflated: Uint8Array): RuntimeCodec {
   return compileSchema(decodeBinarySchema(new ByteBuffer(inflateSync(schemaDeflated))))
 }
 
-/** An encoded archive's records with only the fields the page lookups read. */
+/** The records an encoded archive is read from, with only the fields the page lookups read. */
 export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
   const parts = readFigArchiveParts(bytes)
   const codec = archiveCodec(parts.schemaDeflated)
   const scanned = scanMessage(codec, parts.dataRaw, true)
-  return scanned.records.map(
+  const current = withoutRepeats(scanned.records, (entry) => entry).filter(
+    (entry) => !entry.deleted
+  )
+  return current.map(
     (entry) =>
       ({
         guid: entry.guid,

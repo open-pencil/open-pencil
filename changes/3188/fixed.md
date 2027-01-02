@@ -1,0 +1,1 @@
+- Rows and columns in imported `.pen` files keep the gap beside children that fill them under `space_between`.

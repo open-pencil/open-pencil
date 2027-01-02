@@ -1,7 +1,7 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { blendDriver } from '#tests/helpers/canvas/blend/driver'
 import { PASS_THROUGH_SWATCHES, SOFT_LIGHT_SWATCHES } from '#tests/helpers/canvas/blend/scene'
-import { showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -10,10 +10,7 @@ const scene = blendDriver(() => editor.page)
 test('plus darker and plus lighter on layers, fills and strokes', async () => {
   await scene.showLinear()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-    'plus-darker-plus-lighter.png'
-  )
+  await expectCanvas(editor.canvas, 'plus-darker-plus-lighter')
 })
 
 test('soft light as Figma draws it', async () => {

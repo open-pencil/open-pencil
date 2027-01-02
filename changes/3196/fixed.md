@@ -1,0 +1,1 @@
+- Saving a `.fig` file whose layers nest too deep to open again fails and keeps the file on disk as it was.

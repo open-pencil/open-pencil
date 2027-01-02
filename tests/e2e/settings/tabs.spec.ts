@@ -1,11 +1,9 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('settings tabs associate panels and support vertical keyboard navigation', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   const dialog = page.getByTestId('app-settings-dialog')
   const general = dialog.getByRole('tab', { name: 'General', exact: true })

@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout, withTextBaselineMeasurer } from '@open-pencil/core/layout'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 // Inter's first baselines at 32 px and 12 px with automatic line heights, as the canvas draws them.
 const BASELINES: Record<string, number> = { Big: 31, Small: 12 }
@@ -29,7 +30,10 @@ function layOut(graph: SceneGraph, frame: SceneNode) {
 describe('alignment - baseline', () => {
   test('a row aligns text by its first baseline and a box by its bottom edge, as Figma does', () => {
     const graph = new SceneGraph()
-    const row = autoFrame(graph, pageId(graph), { counterAxisAlign: 'BASELINE', itemSpacing: 8 })
+    const row = autoFrame(graph, firstPageId(graph), {
+      counterAxisAlign: 'BASELINE',
+      itemSpacing: 8
+    })
     text(graph, row.id, 'Big', 48, 39)
     text(graph, row.id, 'Small', 30, 15)
     rect(graph, row.id, 20, 20)
@@ -40,7 +44,10 @@ describe('alignment - baseline', () => {
 
   test('a frame holding text aligns by that text’s baseline', () => {
     const graph = new SceneGraph()
-    const row = autoFrame(graph, pageId(graph), { counterAxisAlign: 'BASELINE', itemSpacing: 8 })
+    const row = autoFrame(graph, firstPageId(graph), {
+      counterAxisAlign: 'BASELINE',
+      itemSpacing: 8
+    })
     text(graph, row.id, 'Big', 48, 39)
     const inner = autoFrame(graph, row.id, {
       name: 'Inner',
@@ -55,7 +62,7 @@ describe('alignment - baseline', () => {
 
   test('without a measurer, text aligns by its bottom edge', () => {
     const graph = new SceneGraph()
-    const row = autoFrame(graph, pageId(graph), { counterAxisAlign: 'BASELINE' })
+    const row = autoFrame(graph, firstPageId(graph), { counterAxisAlign: 'BASELINE' })
     text(graph, row.id, 'Big', 48, 39)
     text(graph, row.id, 'Small', 30, 15)
     computeLayout(graph, row.id)

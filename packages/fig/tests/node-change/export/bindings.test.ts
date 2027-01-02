@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 describe('exporting variable bindings of imported layers', () => {
   test('keeps colorVar bindings on imported nodes with stale raw paints', () => {
@@ -50,14 +51,7 @@ describe('exporting variable bindings of imported layers', () => {
     const updated = graph.getNode(node.id)
     if (!updated) throw new Error('Expected updated node')
 
-    const [change] = sceneNodeToKiwi(
-      updated,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, updated)
 
     expect(change.fillPaints?.[0]?.colorVar?.resolvedDataType).toBe('COLOR')
   })
@@ -105,14 +99,7 @@ describe('exporting variable bindings of imported layers', () => {
     const updated = graph.getNode(node.id)
     if (!updated) throw new Error('Expected updated node')
 
-    const [change] = sceneNodeToKiwi(
-      updated,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, updated)
 
     expect(change.fillPaints?.[0]).toMatchObject({ type: 'SOLID', blendMode: 'NORMAL' })
     expect(change.fillPaints?.[0]?.colorVar).toBeUndefined()
@@ -132,14 +119,7 @@ describe('exporting variable bindings of imported layers', () => {
       ]
     })
 
-    const [change] = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, node)
 
     const bindingEntries = (change.pluginData ?? []).filter(
       (entry) => entry.key === 'boundVariables'

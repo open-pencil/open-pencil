@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '#collab/node/codec'
+import { changedFieldsFromYjs, decodeNodeFromYjs, syncEncodedNodeToYMap } from '#collab/node/codec'
 import * as Y from 'yjs'
 
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
@@ -51,6 +51,46 @@ describe('node codec', () => {
     expect(glyph?.commandsBlob).toEqual(commandsBlob)
     expect(glyph?.commandsBlob.buffer.byteLength).toBe(commandsBlob.byteLength)
   })
+
+  test('gives what a layer holds otherwise than the room, fields back at their default included', () => {
+    const own = createDefaultNode(() => 'text:1', 'TEXT')
+    own.text = 'Before'
+    own.opacity = 0.5
+    const shared = createDefaultNode(() => 'text:1', 'TEXT')
+    shared.text = 'After'
+    shared.derivedTextGlyphs = [
+      { commandsBlob: Uint8Array.from([1, 2, 3]), x: 0, y: 12, fontSize: 12 }
+    ]
+    const ynode = peerLayer(share(new Y.Doc(), [shared]), 'text:1')
+
+    const changes = changedFieldsFromYjs(own, ynode)
+    expect(Object.keys(changes ?? {}).sort()).toEqual([
+      'derivedTextGlyphs',
+      'opacity',
+      'text',
+      'textPicture'
+    ])
+    expect({ ...own, ...changes }).toMatchObject(decodeNodeFromYjs(ynode))
+    expect(changedFieldsFromYjs({ ...own, ...changes }, ynode)).toBeNull()
+    expect(changedFieldsFromYjs(own, ynode, ['opacity'])).not.toHaveProperty('opacity')
+  })
+
+  test("copies a changed layer's geometry to its own bytes, however the layer is read", () => {
+    const own = createDefaultNode(() => 'vector:1', 'VECTOR')
+    const commandsBlob = Uint8Array.from([1, 0, 0, 0, 0, 2, 0, 0, 128, 63])
+    const shared: SceneNode = { ...own, fillGeometry: [{ windingRule: 'NONZERO', commandsBlob }] }
+    const ynode = peerLayer(share(new Y.Doc(), [shared]), 'vector:1')
+    expect(changedFieldsFromYjs(shared, ynode)).toBeNull()
+
+    const held = ynode.get('fillGeometry') as SceneNode['fillGeometry']
+    for (const read of [changedFieldsFromYjs(own, ynode), decodeNodeFromYjs(ynode)]) {
+      const blob = read?.fillGeometry?.[0]?.commandsBlob
+      expect(blob).toEqual(commandsBlob)
+      expect(blob?.buffer).not.toBe(held[0]?.commandsBlob.buffer)
+      expect(blob?.buffer.byteLength).toBe(commandsBlob.byteLength)
+    }
+  })
+
   test("keeps a Figma shader paint's reference in either form a peer writes", () => {
     const shader: Fill = {
       type: 'CUSTOM',

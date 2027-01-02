@@ -1,14 +1,13 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 /** A section holding a top-level auto layout frame of rows of cards, as the shadcn kit lays swatches out. */
 function swatchRows() {
-  editor = createEditor()
+  editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const section = editor.graph.createNode('SECTION', pageId, { width: 800, height: 300 })
   const rows = editor.graph.createNode('FRAME', section.id, {

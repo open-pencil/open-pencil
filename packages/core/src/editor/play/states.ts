@@ -4,12 +4,18 @@ import {
   applyComponentPropertyValue,
   componentPropertyDefinitions
 } from '@open-pencil/scene-graph/components'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
-import { extractPageContext, findPageId } from '#core/io/subgraph'
+import { findPageId, pageContextCopies } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
 /** How one instance of an island is shown: the variant, properties, and layers it displays. */
 export interface InstanceState {
+  /**
+   * The variant an interaction changed the instance to, shown while the instance at the path is
+   * of the same set: a variant of what holds it may put another set's instance there.
+   */
+  componentId?: string
   /** Variant values by property name the instance must show. */
   variants?: Record<string, string>
   /**
@@ -33,11 +39,9 @@ function variantFor(
   required: Record<string, string>,
   prefer: Record<string, string>
 ): SceneNode | undefined {
-  let current = instance.componentId ? graph.getNode(instance.componentId) : undefined
-  while (current?.type === 'INSTANCE' && current.componentId)
-    current = graph.getNode(current.componentId)
+  const current = instanceMainComponent(graph, instance)
   const set = current?.parentId ? graph.getNode(current.parentId) : undefined
-  if (current?.type !== 'COMPONENT' || set?.type !== 'COMPONENT_SET') return undefined
+  if (!current || set?.type !== 'COMPONENT_SET') return undefined
   const values = current.componentPropertyValues
   const variants = graph.getChildren(set.id).filter((variant) => variant.type === 'COMPONENT')
   const showing = (wanted: Record<string, string>) => (variant: SceneNode) =>
@@ -71,13 +75,15 @@ function applyState(
   instance: SceneNode,
   state: InstanceState
 ): void {
-  if (state.variants || state.prefer) {
-    const variant = variantFor(graph, instance, state.variants ?? {}, state.prefer ?? {})
-    if (variant && variant.id !== instance.componentId) {
-      // Its layer path names the control, so the instance keeps its name in every variant.
-      graph.swapInstanceComponent(instance.id, variant.id, { keepName: true })
-      reflow(graph, instance.id)
-    }
+  let shown = state.componentId ? graph.getNode(state.componentId) : undefined
+  if (shown && shown.parentId !== instanceMainComponent(graph, instance)?.parentId)
+    shown = undefined
+  if (state.variants || state.prefer)
+    shown = variantFor(graph, instance, state.variants ?? {}, state.prefer ?? {})
+  if (shown?.type === 'COMPONENT' && shown.id !== instance.componentId) {
+    // Its layer path names the instance, so it keeps its name in every variant.
+    graph.swapInstanceComponent(instance.id, shown.id, { keepName: true })
+    reflow(graph, instance.id)
   }
   for (const [propertyId, value] of Object.entries(state.properties ?? {})) {
     const definition = componentPropertyDefinitions(graph, instance).find(
@@ -96,28 +102,41 @@ function applyState(
   }
 }
 
+/** A private graph of an island with its instances shown in the given states, by layer path. */
+export type PlayStateResolver = (states: ReadonlyMap<string, InstanceState>) => SceneGraph
+
 /**
- * A private graph of the layer `rootId` with its instances shown in the given states, by layer
- * path below the root, and laid out again. Outer instances are applied before the layers inside
- * them, since a variant switch rebuilds what an instance contains. The document is untouched.
+ * Resolves the states of the island `rootId` for as long as the document stays as it is: a
+ * private graph of the layer with its instances shown in the given states, by layer path below
+ * the root, and laid out again. Outer instances are applied before the layers inside them, since
+ * a variant switch rebuilds what an instance contains. The document is untouched.
  */
+export function playStateResolver(source: SceneGraph, rootId: string): PlayStateResolver {
+  // The root's page context with every variant its instances can switch to, reading the
+  // document's own components, variables, and images, since a state never changes them.
+  const pageId = findPageId(source, rootId) ?? source.rootId
+  const copy = pageContextCopies(source, pageId, [rootId], {
+    componentSets: true,
+    shareTables: true,
+    shareComponents: true
+  })
+  return (states) => {
+    const graph = copy()
+    const ordered = [...states].sort(([a], [b]) => a.split('/').length - b.split('/').length)
+    for (const [path, state] of ordered) {
+      const instance = findLayerByPath(graph, rootId, path)
+      if (instance?.type === 'INSTANCE') applyState(graph, rootId, instance, state)
+    }
+    computeAllLayouts(graph, rootId)
+    return graph
+  }
+}
+
+/** The island `rootId` in one set of states (`playStateResolver`). */
 export function resolvePlayState(
   source: SceneGraph,
   rootId: string,
   states: ReadonlyMap<string, InstanceState>
 ): SceneGraph {
-  // The root's page context with every variant its instances can switch to, reading the
-  // document's own variables and images, since a state never changes them.
-  const pageId = findPageId(source, rootId) ?? source.rootId
-  const graph = extractPageContext(source, pageId, [rootId], {
-    componentSets: true,
-    shareTables: true
-  })
-  const ordered = [...states].sort(([a], [b]) => a.split('/').length - b.split('/').length)
-  for (const [path, state] of ordered) {
-    const instance = findLayerByPath(graph, rootId, path)
-    if (instance?.type === 'INSTANCE') applyState(graph, rootId, instance, state)
-  }
-  computeAllLayouts(graph, rootId)
-  return graph
+  return playStateResolver(source, rootId)(states)
 }

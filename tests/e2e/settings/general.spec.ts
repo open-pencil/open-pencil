@@ -1,10 +1,7 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('language can be changed from General settings and persists', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByRole('combobox', { name: 'Theme', exact: true }).click()
@@ -28,9 +25,7 @@ test('language can be changed from General settings and persists', async ({ page
 })
 
 test('Arabic mirrors the interface until mirroring is turned off', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const root = page.locator('html')
   await expect(root).toHaveAttribute('dir', 'ltr')
   await expect(page.getByTestId('settings-mirror-interface')).toHaveCount(0)
@@ -58,9 +53,7 @@ test('Arabic mirrors the interface until mirroring is turned off', async ({ page
 })
 
 test('general snapping preferences persist and apply to editor sessions', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-editor').click()
@@ -99,9 +92,7 @@ test('general snapping preferences persist and apply to editor sessions', async 
 })
 
 test('Preferences menu snapping controls use the same preferences', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
 
   await page.getByTestId('menubar-view').click()
   await page.getByRole('menuitem', { name: 'Preferences' }).hover()
@@ -120,9 +111,7 @@ test('Preferences menu snapping controls use the same preferences', async ({ pag
 })
 
 test('settings shortcut preserves the last visited section', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-services').click()

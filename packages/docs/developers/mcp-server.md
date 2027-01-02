@@ -172,7 +172,7 @@ Set `PORT=0` to disable TCP on macOS and Linux. Windows requires TCP. Set `OPENP
 Endpoints are available over both active transports:
 
 - `GET /health` — server and app connection status; never returns a token.
-- `POST /rpc` — live-app automation for the CLI and the stdio server. Takes the server's token only, and runs raw commands, `eval` among them, whatever tools are enabled.
+- `POST /rpc` — live-app automation for the CLI. Takes the server's token only, and runs raw commands, `eval` among them, whatever tools are enabled.
 - `POST /mcp` — MCP Streamable HTTP. Takes the client token or the server's. Sessions use the `mcp-session-id` header.
 
 ## Workflow

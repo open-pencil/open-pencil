@@ -18,6 +18,7 @@ fn collection(id: &str, modes: &[&str]) -> Collection {
         modes: modes.iter().map(|id| mode(id)).collect(),
         default_mode_id: modes[0].to_owned(),
         deleted: false,
+        hidden_from_publishing: false,
     }
 }
 

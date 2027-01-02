@@ -101,15 +101,15 @@ function sceneType(pen: PenNode): NodeType {
   if (pen.type === 'ellipse') return 'ELLIPSE'
   if (pen.type === 'polygon') return 'POLYGON'
   if (pen.type === 'group') return 'GROUP'
-  if (pen.type === 'text' || pen.type === 'icon_font') return 'TEXT'
+  if (pen.type === 'text') return 'TEXT'
   if (pen.type === 'path') return 'VECTOR'
   return 'FRAME'
 }
 
 function resolveSizing(pen: PenNode, ctx: VarContext) {
-  const isTextLike = pen.type === 'text' || pen.type === 'icon_font'
-  const defaultSize = isTextLike ? 20 : 100
-  const defaultW = isTextLike && pen.width === undefined ? 0 : defaultSize
+  const isText = pen.type === 'text'
+  const defaultSize = isText ? 20 : 100
+  const defaultW = isText && pen.width === undefined ? 0 : defaultSize
   const w = parseSize(pen.width, defaultW, ctx)
   const h = parseSize(pen.height, defaultSize, ctx)
   const layout = mapLayoutMode(pen)
@@ -117,7 +117,7 @@ function resolveSizing(pen: PenNode, ctx: VarContext) {
   if (pen.width === undefined && layout !== 'NONE') w.sizing = 'HUG'
   if (pen.height === undefined && layout !== 'NONE') h.sizing = 'HUG'
 
-  return { w, h, layout, isTextLike }
+  return { w, h, layout }
 }
 
 function applyAutoLayout(
@@ -143,11 +143,6 @@ function applyAutoLayout(
   } else {
     node.primaryAxisSizing = own(widthSizing)
     node.counterAxisSizing = own(heightSizing)
-  }
-  // pen.dev keeps `gap` between children under `space_between`, as CSS does; auto layout drops it.
-  // A hugging frame has no free space to spread, so packing it from the start lays it out the same.
-  if (node.primaryAxisAlign === 'SPACE_BETWEEN' && node.primaryAxisSizing === 'HUG') {
-    node.primaryAxisAlign = 'MIN'
   }
 }
 
@@ -225,8 +220,6 @@ const PROPERTY_FIELDS = {
   library: [],
   icon: [],
   weight: [],
-  iconFontName: [],
-  iconFontFamily: [],
   ref: [],
   // Picks the component an instance is of; a switch swaps it, which records its own override.
   variant: []
@@ -267,7 +260,7 @@ export function redrawIconAtLaidOutSize(node: SceneNode, pen: PenNode, build: Bu
 // eslint-disable-next-line complexity -- .pen node mapping touches many format-specific fields
 export function applyPenProperties(node: SceneNode, pen: PenNode, build: Build): void {
   const { graph, ctx } = build
-  const { w, h, layout, isTextLike } = resolveSizing(pen, ctx)
+  const { w, h, layout } = resolveSizing(pen, ctx)
   const hasChildren = (pen.children?.length ?? 0) > 0 || node.childIds.length > 0
   const parentLayout = (node.parentId && graph.getNode(node.parentId)?.layoutMode) || 'NONE'
   // An absolute layer leaves its parent's flow; fill sizing then falls back to its value.
@@ -275,7 +268,7 @@ export function applyPenProperties(node: SceneNode, pen: PenNode, build: Build):
   const flowLayout = absolute ? 'NONE' : parentLayout
 
   Object.assign(node, {
-    name: pen.name ?? (pen.type === 'icon_font' ? (pen.iconFontName ?? 'Icon') : pen.type),
+    name: pen.name ?? pen.type,
     x: pen.x ?? 0,
     y: pen.y ?? 0,
     rotation: 0,
@@ -320,7 +313,7 @@ export function applyPenProperties(node: SceneNode, pen: PenNode, build: Build):
   applyPadding(node, pen.padding, ctx)
 
   // Text without a width resizes to its content, which laying out the document measures.
-  if (isTextLike) applyTextProps(node, pen, ctx, build.fonts)
+  if (pen.type === 'text') applyTextProps(node, pen, ctx, build.fonts)
 
   if (pen.type === 'icon') drawIconLayer(node, pen, build)
   if (pen.type === 'ellipse') node.arcData = ellipseArc(pen, ctx)

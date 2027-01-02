@@ -15,6 +15,7 @@ import {
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
 import {
+  BOUND_SIZE_TOLERANCE,
   boundNumberAtScale,
   isSizeField,
   sizeFollowingLockedRatio,
@@ -22,10 +23,9 @@ import {
 } from '@open-pencil/scene-graph/variables'
 
 const SIZE_FIELD_NAMES: readonly SizeField[] = ['width', 'height']
-const FLOAT32_SIZE_NOISE = 1e-3
 
 function sameSize(before: number, after: number | undefined): boolean {
-  return after === undefined || Math.abs(after - before) < FLOAT32_SIZE_NOISE
+  return after === undefined || Math.abs(after - before) < BOUND_SIZE_TOLERANCE
 }
 
 type BoundSizes = Map<string, Partial<Pick<SceneNode, 'width' | 'height'>>>
@@ -35,6 +35,14 @@ function addSizeField(fields: SizeFieldsById, id: string, field: SizeField) {
   const forNode = fields.get(id) ?? new Set<SizeField>()
   forNode.add(field)
   fields.set(id, forNode)
+}
+
+/**
+ * The size a binding's value is compared with. A text on a path was grown to its lettering as it
+ * was read, and its variable gives the size of the box its path is in.
+ */
+function boundSide(node: SceneNode, field: SizeField): number {
+  return node.textPathBox?.[field] ?? node[field]
 }
 
 interface SizeBindings {
@@ -161,7 +169,7 @@ export function applyDocumentLayoutBindings(
       if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
-      if (isSizeField(field) && sameSize(node[field], effectiveValue)) {
+      if (isSizeField(field) && sameSize(boundSide(node, field), effectiveValue)) {
         addSizeField(sizeBindings.leftToConstraints, node.id, field)
         continue
       }

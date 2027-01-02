@@ -1,11 +1,11 @@
 import { beforeAll, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { fontManager } from '@open-pencil/core/text'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 beforeAll(async () => {
   await initCodec()
@@ -32,7 +32,7 @@ test('keeps auto line height on text that mixes font sizes', async () => {
     ]
   })
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const text = expectDefined(
     [...reopened.getAllNodes()].find((node) => node.type === 'TEXT'),
     'reopened text'
@@ -56,7 +56,7 @@ test('keeps its own line height on text whose first line is a range with another
     })
   }
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const texts = [...reopened.getAllNodes()].filter((node) => node.type === 'TEXT')
   // Each first line was laid out at its range's line height; the second one has the text's.
   expect(texts.map((text) => [text.lineHeight, text.styleRuns[0]?.style.lineHeight])).toEqual([

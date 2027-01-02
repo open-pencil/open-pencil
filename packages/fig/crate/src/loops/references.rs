@@ -16,10 +16,15 @@ pub struct References {
 }
 
 /// A record's parent, where the record is in the document.
-pub fn parent_of(index: &Index, guid: u64) -> Option<u64> {
+fn parent_of(index: &Index, guid: u64) -> Option<u64> {
     let record = index.find(guid)?;
     let parent = index.records[record].parent;
     (parent != NO_GUID).then_some(parent)
+}
+
+/// The GUID given and that of each record holding it, nearest first.
+pub fn holders(index: &Index, guid: u64) -> impl Iterator<Item = u64> {
+    core::iter::successors(Some(guid), |&at| parent_of(index, at))
 }
 
 /// The components and slot content a run of assignments names.
@@ -48,16 +53,14 @@ struct Above<'a> {
 
 impl Above<'_> {
     fn of(&mut self, start: Option<u64>) -> Vec<u64> {
-        let mut chain = Vec::new();
-        let mut at = start;
-        while let Some(id) = at {
-            if self.found.contains_key(&id) {
-                break;
-            }
-            chain.push(id);
-            at = parent_of(self.index, id);
-        }
-        let mut outer = at
+        let chain: Vec<u64> = start
+            .into_iter()
+            .flat_map(|id| holders(self.index, id))
+            .take_while(|id| !self.found.contains_key(id))
+            .collect();
+        let mut outer = chain
+            .last()
+            .map_or(start, |&id| parent_of(self.index, id))
             .and_then(|id| self.found.get(&id).cloned())
             .unwrap_or_default();
         for id in chain.into_iter().rev() {
@@ -142,12 +145,7 @@ impl References {
         // placed before the loop does; a repair walks the components among them in layer order.
         for (id, targets) in &naming {
             if targets.iter().any(|target| reaching.contains(target)) {
-                // The record and its ancestors; `Index::build` refuses a parent loop.
-                let mut current = Some(*id);
-                while let Some(holder) = current {
-                    reaching.insert(holder);
-                    current = parent_of(index, holder);
-                }
+                reaching.extend(holders(index, *id));
             }
         }
         Self {
@@ -168,17 +166,13 @@ fn named_edges(index: &Index, naming: &[(u64, Vec<u64>)]) -> GuidMap<u64, Vec<u6
     }
     // The nearest named record holding each record, the record included, found once per record:
     // one further out reaches the records inside through it.
-    let mut holders: GuidMap<u64, Option<u64>> = GuidMap::default();
+    let mut nearest: GuidMap<u64, Option<u64>> = GuidMap::default();
     let mut holder_of = |id: u64| -> Option<u64> {
         let mut climbed = Vec::new();
         let mut holder = None;
-        let mut current = Some(id);
-        while let Some(at) = current {
-            if let Some(&known) = holders.get(&at) {
+        for at in holders(index, id) {
+            if let Some(&known) = nearest.get(&at) {
                 holder = known;
-                break;
-            }
-            if climbed.contains(&at) {
                 break;
             }
             climbed.push(at);
@@ -186,10 +180,9 @@ fn named_edges(index: &Index, naming: &[(u64, Vec<u64>)]) -> GuidMap<u64, Vec<u6
                 holder = Some(at);
                 break;
             }
-            current = parent_of(index, at);
         }
         for at in climbed {
-            holders.insert(at, holder);
+            nearest.insert(at, holder);
         }
         holder
     };
