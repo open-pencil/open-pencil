@@ -127,13 +127,15 @@ export interface AssemblyState {
 }
 
 /**
- * Forgets components the user deleted since a load built them, as a resumed session never
- * restores them, so a page whose instances need one builds it again.
+ * Whether the graph holds a component a load built. One deleted since is built again for a page
+ * whose instances need it, unless undo or a room brought it back before that page loads.
  */
-function forgetDeletedComponents({ graph, components }: AssemblyState): void {
-  for (const [sourceId, component] of components) {
-    if (!graph.getNode(component.materialized.root.id)) components.delete(sourceId)
-  }
+export function isComponentBuilt(
+  { graph, components }: Pick<AssemblyState, 'graph' | 'components'>,
+  sourceId: string
+): boolean {
+  const component = components.get(sourceId)
+  return component !== undefined && graph.getNode(component.materialized.root.id) !== undefined
 }
 
 /** The page and layers above a layer and the layer itself, outermost first. */
@@ -224,8 +226,7 @@ export function materializeReader(
   const readOptions = load.onProgress ? { ...options, onProgress: load.onProgress } : options
   const pages = reader.pages.map((page) => reader.readPage(page.id, readOptions))
   const state = previous ?? createAssemblyState(reader, options)
-  forgetDeletedComponents(state)
-  const plan = reader.planComponents(pages, readOptions, (id) => state.components.has(id))
+  const plan = reader.planComponents(pages, readOptions, (id) => isComponentBuilt(state, id))
   return state.graph.applyImportedStateDuring(
     () => materializeReaderInto(pages, plan, blobs, state, load),
     () => mintImportedId(state)
@@ -453,7 +454,7 @@ function assembleReader(
   }
   for (const item of plan) {
     onProgress?.()
-    if (!components.has(item.sourceId)) buildComponent(item)
+    if (!isComponentBuilt(state, item.sourceId)) buildComponent(item)
   }
   const populateInstances = (occurrence: InstanceOccurrence): void => {
     if (occurrence.properties.type === 'SYMBOL') return

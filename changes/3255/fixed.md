@@ -1,0 +1,1 @@
+- A component deleted from the canvas, or along with its page, keeps its edits for instances on pages that open later, and undoing that delete no longer fails.

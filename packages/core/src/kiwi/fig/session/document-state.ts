@@ -1,6 +1,8 @@
 import {
   createFigDocumentSession,
   figCheckpointRecords,
+  neededByUnloadedPages,
+  type FigArchiveRecordInfo,
   type FigSessionCheckpoint,
   type SavedVariant
 } from '@open-pencil/fig'
@@ -25,6 +27,10 @@ interface ReaderState {
   complete?: true
   /** The GUIDs of the archive's records, the IDs their layers take when they load. */
   recordIds: readonly string[]
+  /** What loading each page builds, until every page is loaded. */
+  componentNeeds?: FigArchiveRecordInfo['componentNeeds']
+  /** The components the pages not loaded yet need, until another page loads. */
+  neededUnloaded?: { loadedPages: number; ids: ReadonlySet<string> }
   /** `recordIds` in code-unit order, sorted on first lookup. */
   sortedRecordIds?: string[]
 }
@@ -40,13 +46,60 @@ export function registerReaderWorkerStop(graph: SceneGraph, stop: () => void): v
   workerStops.set(graph, stop)
 }
 
+/** Asks the state by its graph: a question holding the state would keep a released archive. */
+function registerState(graph: SceneGraph, state: ReaderState): void {
+  states.set(graph, state)
+  graph.isNeededByUnloadedLayers = (componentId) => {
+    const needed = unloadedNeeds(states.get(graph))
+    return needed.size > 0 && holdsNeeded(graph, componentId, needed)
+  }
+}
+
+/**
+ * Whether a layer or one inside it is needed, such as a pattern's source, where the layers are
+ * now. A component nested in it is kept by itself, so its layers do not count.
+ */
+function holdsNeeded(graph: SceneGraph, id: string, needed: ReadonlySet<string>): boolean {
+  return (
+    needed.has(id) ||
+    graph
+      .getChildren(id)
+      .some(
+        (child) =>
+          child.type !== 'COMPONENT' &&
+          child.type !== 'COMPONENT_SET' &&
+          holdsNeeded(graph, child.id, needed)
+      )
+  )
+}
+
+/**
+ * The components and named layers that loading the document's remaining pages builds, by
+ * ID, which is their record's GUID. A load would read one deleted for good back from the file,
+ * without what was edited since it opened.
+ */
+function unloadedNeeds(state: ReaderState | undefined): ReadonlySet<string> {
+  if (!state?.componentNeeds) {
+    return new Set()
+  }
+  const { session, checkpoint, componentNeeds } = state
+  const loaded = session?.loadedPageIds ?? new Set(checkpoint?.loadedPageIds)
+  if (state.neededUnloaded?.loadedPages !== loaded.size) {
+    const ids = neededByUnloadedPages(componentNeeds, loaded)
+    state.neededUnloaded = { loadedPages: loaded.size, ids }
+  }
+  return state.neededUnloaded.ids
+}
+
 export function registerReaderRecovery(
   graph: SceneGraph,
   bytes: ArrayBuffer,
   checkpoint: FigSessionCheckpoint,
-  recordIds: readonly string[] = []
+  { recordIds, componentNeeds }: Pick<ReaderState, 'recordIds' | 'componentNeeds'> = {
+    recordIds: []
+  }
 ): void {
-  states.set(graph, { bytes, checkpoint, diagnostics: [], recordIds })
+  registerState(graph, { bytes, checkpoint, diagnostics: [], recordIds, componentNeeds })
 }
 
 export function registerReaderSession(
@@ -54,8 +107,8 @@ export function registerReaderSession(
   session: ReturnType<typeof createFigDocumentSession>,
   diagnostics: FigReaderDiagnostic[] = []
 ): void {
-  const { recordIds } = session.archiveRecordInfo()
-  states.set(session.graph, { bytes, session, diagnostics, recordIds })
+  const { recordIds, componentNeeds } = session.archiveRecordInfo()
+  registerState(session.graph, { bytes, session, diagnostics, recordIds, componentNeeds })
 }
 
 /** Records skipped while opening, recovering, or exporting this graph's document. */
@@ -173,6 +226,8 @@ function releaseLoadedReader(state: ReaderState): void {
   state.bytes = undefined
   state.complete = true
   state.recordIds = []
+  state.componentNeeds = undefined
+  state.neededUnloaded = undefined
   state.sortedRecordIds = undefined
 }
 

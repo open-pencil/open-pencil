@@ -261,3 +261,52 @@ describe.each([
     )
   })
 })
+
+/** A set with two variants on the first page, and an empty second page. */
+const setRecords: NodeChange[] = [
+  { guid: guid(0), type: 'DOCUMENT' },
+  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(0), position: '"' } },
+  {
+    guid: guid(3),
+    type: 'FRAME',
+    name: 'Set',
+    parentIndex: { guid: guid(1), position: '!' },
+    componentPropDefs: [{ id: guid(9), type: 'VARIANT', name: 'Size' }]
+  },
+  {
+    guid: guid(4),
+    type: 'SYMBOL',
+    name: 'Size=Small',
+    parentIndex: { guid: guid(3), position: '!' }
+  },
+  {
+    guid: guid(5),
+    type: 'SYMBOL',
+    name: 'Size=Large',
+    parentIndex: { guid: guid(3), position: '"' }
+  }
+]
+
+describe.each([
+  ['live', false],
+  ['resumed', true]
+])('a %s session after a variant is deleted', (_, resumed) => {
+  test('does not offer it as one no load has built, before or after another page loads', async () => {
+    const bytes = await figArchiveOf(setRecords)
+    const opened = createFigDocumentSession(bytes)
+    opened.loadPage('1:1')
+    const setId = opened.layerOf('1:3') ?? ''
+    opened.graph.deleteNode(opened.layerOf('1:5') ?? '')
+    const session = resumed
+      ? createFigDocumentSession(
+          bytes,
+          {},
+          { graph: opened.graph, checkpoint: opened.checkpoint() }
+        )
+      : opened
+    expect(session.savedVariants(setId)).toEqual([])
+    session.loadPage('1:2')
+    expect(session.savedVariants(setId)).toEqual([])
+  })
+})

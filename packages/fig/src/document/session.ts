@@ -14,6 +14,7 @@ import { createSavedVariants, type SavedVariant } from './component/set-variants
 import type { SceneDependencyClosure } from './dependency-closure'
 import { keepContainerOrder, loadPageTransaction } from './load-transaction'
 import {
+  isComponentBuilt,
   materializeReader,
   withArchiveMedia,
   type AssemblyState,
@@ -137,10 +138,12 @@ export function createFigDocumentSession(
   const loaded = new Set<string>(resume?.checkpoint.loadedPageIds)
   const edits = watchGraphEdits(state.graph, resume !== undefined)
   let recordInfo: FigArchiveRecordInfo | undefined
+  const isDeleted = (layerId: string | undefined): boolean =>
+    layerId !== undefined && !state.graph.getNode(layerId)
   const savedVariants = createSavedVariants({
     sets: () => archive.reader.componentSetVariants,
     layerOf: () => state.sources,
-    isBuilt: (id) => state.components.has(id),
+    isBuilt: (id) => isComponentBuilt(state, id) || isDeleted(state.sources.get(id)),
     header: (id) => archive.reader.recordHeader(id)
   })
   /** The page a record sits on in the file. */
@@ -160,9 +163,7 @@ export function createFigDocumentSession(
    * instances still use is built on the internal page instead (`materializeReader`).
    */
   const deletedFromUnloadedPage = (sourceId: string, layerId: string | undefined): boolean =>
-    layerId !== undefined &&
-    !state.graph.getNode(layerId) &&
-    !loaded.has(savedPageOf(sourceId) ?? '')
+    isDeleted(layerId) && !loaded.has(savedPageOf(sourceId) ?? '')
   let slotContentIds: ReadonlySet<string> | undefined
   /** Whether a record is slot content, whose layer is in the instance showing it. */
   const isSlotContent = (id: string): boolean => {
@@ -189,7 +190,7 @@ export function createFigDocumentSession(
     accept: () => void = () => undefined,
     onProgress?: () => void
   ): boolean => {
-    const pending = ids.filter((id) => !state.components.has(id))
+    const pending = ids.filter((id) => !isComponentBuilt(state, id))
     if (pending.length === 0) {
       return true
     }
@@ -256,7 +257,8 @@ export function createFigDocumentSession(
         resources: archive.reader.resources,
         slotContent: archive.reader.slotContent,
         blobs: archive.blobs,
-        imageHashes: archive.images.map(([hash]) => hash)
+        imageHashes: archive.images.map(([hash]) => hash),
+        componentNeeds: archive.componentNeeds
       })
       return recordInfo
     },

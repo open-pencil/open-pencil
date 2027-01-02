@@ -18,23 +18,27 @@ export function vectorStyleTable(node: NodeChange): NodeChange[] {
 }
 
 /**
+ * A record with what names styles and paints as it does: the ranges of its text and the regions
+ * of its vector, in their style tables.
+ */
+export function styledRecords(record: NodeChange): readonly NodeChange[] {
+  const ranges = record.textData?.styleOverrideTable ?? []
+  const regions = vectorStyleTable(record)
+  return ranges.length + regions.length === 0 ? [record] : [record, ...ranges, ...regions]
+}
+
+/**
  * Include available style definitions, including references declared on override paths, by
  * ranges of text, and by a vector's regions.
  */
 export function styleDependencies(
   node: NodeChange,
   resolve: (reference: StyleReference) => string | undefined,
-  available: ReadonlySet<string>
+  available: Pick<ReadonlySet<string>, 'has'>
 ): Set<string> {
   const result = new Set<string>()
   forEachOverrideRecord(node, (source) => {
-    // Ranges of a text and regions of a vector name their styles in a style table, as the record
-    // names its own.
-    for (const record of [
-      source,
-      ...(source.textData?.styleOverrideTable ?? []),
-      ...vectorStyleTable(source)
-    ]) {
+    for (const record of styledRecords(source)) {
       for (const field of STYLE_REFERENCE_FIELDS) {
         const reference = record[field]
         if (!reference) continue

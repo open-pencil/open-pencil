@@ -103,6 +103,11 @@ export class SceneGraph {
   figKiwiVersion: number | null = null
   /** Deflated kiwi schema bytes from the original .fig file, preserved for roundtrip fidelity. */
   figSchemaDeflated: Uint8Array | null = null
+  /**
+   * Whether layers not in the graph yet, as on pages its file has not loaded, need a component or
+   * a layer inside it.
+   */
+  isNeededByUnloadedLayers: (componentId: string) => boolean = () => false
   documentColorSpace: ColorProfile = 'srgb'
   documentKind: DocumentKind = 'design'
   enabledLibraries = new Map<string, EnabledLibraryBinding>()

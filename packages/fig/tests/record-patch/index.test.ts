@@ -502,6 +502,7 @@ describe('what the archive tells a save', () => {
       slotContent: [],
       blobs: [],
       imageHashes: [],
+      componentNeeds: { pageIds: [], targets: new Map() },
       ...extra
     })
 
