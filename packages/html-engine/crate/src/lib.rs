@@ -539,13 +539,18 @@ fn write_url(raw: &str, local: &[Url], out: &mut String) {
     out.push(')');
 }
 
+/// What Blitz resolves a `url()` in a presentation attribute against, such as `fill="url(#fade)"`:
+/// the base URL of a document without one, whatever the document's own is.
+const ATTRIBUTE_BASE: &str = "data:text/css;charset=utf-8;base64,";
+
 /// What a `url()` resolves against when it points into the document: the document's base URL,
-/// and each author stylesheet's, imported ones included. A fragment-only `url(#fade)` refers to
+/// its presentation attributes', and each author stylesheet's, imported ones included. A fragment-only `url(#fade)` refers to
 /// the document whichever stylesheet holds it, but Stylo resolves it against that stylesheet's
 /// URL and keeps only the result; a stylesheet itself is never what a paint or clip points at.
 fn local_bases(doc: &BaseDocument) -> Vec<Url> {
     let guard = doc.guard().read();
     let mut bases = vec![doc.base_url().clone()];
+    bases.extend(Url::parse(ATTRIBUTE_BASE));
     let mut sheets: Vec<ServoArc<Stylesheet>> = doc
         .author_stylesheets()
         .map(|sheet| sheet.0.clone())

@@ -4,6 +4,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { idOf, parentIdOf, type SourceIndex } from '../instance-overrides/source-index'
 import { isComponentSetRecord } from '../node-change/convert'
 import {
+  changeToDependencies,
   componentDependencies,
   patternSourceDependencies,
   slotContentDependencies
@@ -114,7 +115,7 @@ export function collectSceneDependencies(
   // The other variants of a variant's set: switching an instance's variant, in the panel or in
   // preview, needs the whole set, while the set's page, whose other layers examples of it use,
   // does not come with it. A set on Figma's internal canvas is a copy of a library's, kept for
-  // the variants the file uses, so it stays as the file uses it. Each parent is looked at once;
+  // the variants the file uses, so only those instances show or interactions change to come. Each parent is looked at once;
   // record headers leave out what marks a set, so its whole record is read then.
   const lookedAt = new Set<string>()
   const onInternalCanvas = (record: NodeChange): boolean => {
@@ -165,6 +166,11 @@ export function collectSceneDependencies(
     const patternSources = [...patternSourceDependencies(record)].filter((source) =>
       availableIds.has(source)
     )
+    // A variant an interaction changes to is used too, and it may be the only sign of it in a
+    // library copy. Figma drops a link's target from the file at times, which leaves the link.
+    const changedTo = [...changeToDependencies(record)].filter(
+      (target) => sources.get(target)?.type === 'SYMBOL'
+    )
     // A page can hold more children than an engine takes arguments, so none are spread.
     for (const child of children.get(id) ?? []) {
       const childId = idOf(child)
@@ -176,7 +182,8 @@ export function collectSceneDependencies(
       shaderDependencies(record, resolveReference, availableIds),
       components,
       slotContent,
-      patternSources
+      patternSources,
+      changedTo
     ])
       for (const dependencyId of dependency) pending.push(dependencyId)
   }

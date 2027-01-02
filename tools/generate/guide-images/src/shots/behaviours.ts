@@ -1,6 +1,12 @@
 import { boxOf, buildScene, layerBox, selectLayer, settle, showPlain } from '#guide-images/app'
 import { SCENE_RADIUS, toggle } from '#guide-images/scenes'
-import { PANEL_RADIUS, panelClip, picture, type Shot } from '#guide-images/shots/shared'
+import {
+  PANEL_RADIUS,
+  panelClip,
+  picture,
+  popoverPicture,
+  type Shot
+} from '#guide-images/shots/shared'
 import type { Page } from '@playwright/test'
 
 const ZOOM = 1.3
@@ -60,6 +66,19 @@ async function openPicker(page: Page) {
   await settle(page)
 }
 
+/** The Behaviour section, down to the Position section under it. */
+async function behaviourSection(page: Page) {
+  const panel = page.getByTestId('properties-panel')
+  const next = await boxOf(panel.getByText('Position', { exact: true }).first())
+  const clip = await panelClip(page, 'Behaviour', {
+    x: next.x,
+    y: next.y - 24,
+    width: 0,
+    height: 0
+  })
+  return picture(page, clip, PANEL_RADIUS)
+}
+
 /** The plan select and a settings card beside it, with the card centred. */
 async function buildSettings(page: Page) {
   await buildScene(page, plans(), 1)
@@ -94,14 +113,7 @@ export const SHOTS: Record<string, Shot> = {
     async take(page) {
       await buildScene(page, plainSwitch())
       await openPicker(page)
-      const popover = await boxOf(page.locator('[data-reka-popper-content-wrapper]').last())
-      const clip = {
-        x: popover.x + 1,
-        y: popover.y + 1,
-        width: popover.width - 2,
-        height: popover.height - 2
-      }
-      return picture(page, clip, 12)
+      return popoverPicture(page)
     }
   },
   missing: {
@@ -111,15 +123,7 @@ export const SHOTS: Record<string, Shot> = {
       await page.getByRole('option', { name: /^Switch/ }).click()
       await page.mouse.move(700, 120)
       await settle(page)
-      const panel = page.getByTestId('properties-panel')
-      const next = await boxOf(panel.getByText('Position', { exact: true }).first())
-      const clip = await panelClip(page, 'Behaviour', {
-        x: next.x,
-        y: next.y - 24,
-        width: 0,
-        height: 0
-      })
-      return picture(page, clip, PANEL_RADIUS)
+      return behaviourSection(page)
     }
   },
   ready: {
@@ -140,14 +144,7 @@ export const SHOTS: Record<string, Shot> = {
           scroller?.scrollBy(0, -48)
         })
       await settle(page)
-      const next = await boxOf(panel.getByText('Position', { exact: true }).first())
-      const clip = await panelClip(page, 'Behaviour', {
-        x: next.x,
-        y: next.y - 24,
-        width: 0,
-        height: 0
-      })
-      return picture(page, clip, PANEL_RADIUS)
+      return behaviourSection(page)
     }
   },
   'open-variant': {

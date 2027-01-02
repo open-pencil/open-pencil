@@ -40,10 +40,10 @@ impl Plan {
     /// Notes the definitions at and below a place. One inside an instance is a copy, and none.
     fn define(&mut self, tree: &Tree<'_>, place: Place) {
         let placed = tree.occurrence(place);
-        if placed.main != RecordId::NONE {
+        if placed.shows_component() {
             return;
         }
-        if tree.is_symbol(placed.record) {
+        if tree.is_component(placed.record) {
             self.defined.insert(placed.record, place);
         }
         for child in tree.children(place) {
@@ -55,10 +55,11 @@ impl Plan {
     fn visit(&mut self, tree: &mut Tree<'_>, root: Place, from: usize) -> Result<(), Error> {
         for place in tree.below(root, from) {
             let placed = tree.occurrence(place);
-            if placed.main != RecordId::NONE {
+            if placed.shows_component() {
                 self.ensure(tree, placed.main)?;
             }
-            if tree.is_symbol(placed.record) && tree.reach.of(placed.record) == Reached::Content {
+            if tree.is_component(placed.record) && tree.reach.of(placed.record) == Reached::Content
+            {
                 self.ensure(tree, placed.record)?;
             }
         }

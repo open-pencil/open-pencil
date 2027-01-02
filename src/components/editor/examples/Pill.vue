@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import { formatShortcut } from '@open-pencil/vue/editor/commands'
+
 import WorkspacePill from '../WorkspacePill.vue'
 
+const previewShortcut = formatShortcut('Mod+Alt+Enter') ?? ''
+const showUIShortcut = formatShortcut('Mod+\\') ?? ''
 const log = ref<string[]>([])
 const motion = ref<'playing' | 'paused'>('playing')
 const record = (entry: string) => {
@@ -16,7 +20,7 @@ const record = (entry: string) => {
       <WorkspacePill
         mode="preview"
         document-name="Settings screen"
-        shortcut="⌥⌘↩"
+        :shortcut="previewShortcut"
         @reset="record('reset')"
         @leave="record('leave')"
       />
@@ -25,7 +29,7 @@ const record = (entry: string) => {
       <WorkspacePill
         mode="preview"
         document-name="Hero motion"
-        shortcut="⌥⌘↩"
+        :shortcut="previewShortcut"
         :motion="motion"
         @toggle-motion="motion = motion === 'playing' ? 'paused' : 'playing'"
         @reset="record('reset')"
@@ -36,7 +40,7 @@ const record = (entry: string) => {
       <WorkspacePill
         mode="collapsed"
         document-name="Settings screen"
-        shortcut="⌘\"
+        :shortcut="showUIShortcut"
         @show-ui="record('show UI')"
       />
     </div>

@@ -12,21 +12,13 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
-import { loadFigFixture, readFigFixture } from '@open-pencil/test-support/fig/fixtures'
+import { loadFigFixture, readFigFixture, reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
-import { exportFigFile } from '#core/io/formats/fig/export'
-import { parseFigFile } from '#core/io/formats/fig/read'
 function worldCorners(graph: SceneGraph, name: string) {
   const node = [...graph.getAllNodes()].find((n) => n.name === name)
   if (!node) throw new Error(`node ${name} not found`)
   const m = getWorldMatrix(node, graph)
   return Matrix.mapPoints(m, [0, 0, node.width, 0, node.width, node.height, 0, node.height])
-}
-
-async function roundTrip(graph: SceneGraph) {
-  const out = await exportFigFile(graph)
-  const ab = out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer
-  return parseFigFile(ab)
 }
 
 describe('rotated node transform round-trip', () => {
@@ -41,7 +33,7 @@ describe('rotated node transform round-trip', () => {
       rotation
     })
     const before = worldCorners(graph, 'R')
-    const after = worldCorners(await roundTrip(graph), 'R')
+    const after = worldCorners(await reopenFig(graph), 'R')
     for (let i = 0; i < before.length; i++) {
       expect(after[i]).toBeCloseTo(before[i], 2)
     }
@@ -58,7 +50,7 @@ describe('rotated node transform round-trip', () => {
       rotation: 62
     })
     const before = worldCorners(graph, 'R')
-    const after = worldCorners(await roundTrip(graph), 'R')
+    const after = worldCorners(await reopenFig(graph), 'R')
     for (let i = 0; i < before.length; i++) {
       expect(after[i]).toBeCloseTo(before[i], 2)
     }
@@ -89,7 +81,7 @@ async function assertEditKeepsGlyphs(edit: (node: SceneNode) => Partial<SceneNod
   if (!node) throw new Error('node missing')
   graph.updateNode(node.id, edit(node))
   const before = glyphWorld(graph)
-  const after = glyphWorld(await roundTrip(graph))
+  const after = glyphWorld(await reopenFig(graph))
   let maxDrift = 0
   for (let i = 0; i < before.length; i++) {
     maxDrift = Math.max(

@@ -9,6 +9,7 @@ import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
 import { imagesLoading } from '../dom/globals'
 import { createKitMarks, type RenderRequest } from '../kit'
+import { loadModules } from '../served/load'
 import { kitModulesPlugin } from '../served/modules'
 import type { mountedMarkup } from './mount'
 import { markedRekaPlugin } from './reka'
@@ -58,14 +59,8 @@ export async function render({ page, sources, about }: RenderRequest): Promise<s
     optimizeDeps: { noDiscovery: true }
   })
   try {
-    const modules: Record<string, Record<string, unknown>> = {}
-    for (const [name, path] of Object.entries(sources.modules)) {
-      modules[name] = await server.ssrLoadModule(path)
-    }
-    const storyModules: Record<string, Record<string, unknown>> = {}
-    for (const [name, path] of Object.entries(sources.stories ?? {})) {
-      storyModules[name] = await server.ssrLoadModule(path)
-    }
+    const modules = await loadModules(server, sources.modules)
+    const storyModules = await loadModules(server, sources.stories ?? {})
     const drawn = await server.ssrLoadModule(page)
     // The mount loads through Vite too, so it mounts with the Vue the page was compiled against.
     const mount = await server.ssrLoadModule(join(import.meta.dir, 'mount.ts'))

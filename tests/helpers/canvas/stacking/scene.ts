@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const SQUARE = 80
 const OVERLAP = 30

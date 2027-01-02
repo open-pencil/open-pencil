@@ -52,7 +52,11 @@ export const pathSet = defineTool({
     if (!raw) return nodeNotFound(args.id)
     const parsed = parseVectorNetworkJSON(args.path)
     if ('error' in parsed) return parsed
-    graphOf(figma).updateNode(args.id, { vectorNetwork: parsed.network })
+    graphOf(figma).updateNode(args.id, {
+      vectorNetwork: parsed.network,
+      fillGeometry: [],
+      strokeGeometry: []
+    })
     return { id: args.id }
   }
 })
@@ -122,7 +126,11 @@ export const pathTransform = defineTool({
         vertex.x += move.dx
         vertex.y += move.dy
       }
-    graphOf(figma).updateNode(id, { vectorNetwork: vn })
+    graphOf(figma).updateNode(id, {
+      vectorNetwork: vn,
+      fillGeometry: [],
+      strokeGeometry: []
+    })
     return { id, scale, flip, move }
   }
 })

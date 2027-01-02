@@ -56,6 +56,7 @@ function setup() {
 function unclaimedKey(code: 'Delete' | 'Backspace') {
   return asDouble<KeyboardEvent>({
     code,
+    composedPath: () => [],
     preventDefault() {
       throw new Error(`A guide unexpectedly consumed ${code}`)
     }
@@ -151,6 +152,7 @@ describe('guide canvas input', () => {
     let prevented = false
     const event = asDouble<KeyboardEvent>({
       code: 'Delete',
+      composedPath: () => [],
       preventDefault: () => {
         prevented = true
       }

@@ -27,6 +27,16 @@
       "maximumDifferentPercent": 0.05
     },
     {
+      "node": "P Shadows",
+      "penNodeId": "tW3sa",
+      "maximumDifferentPercent": 0.05
+    },
+    {
+      "node": "P Nested outline shadow",
+      "penNodeId": "zN4st",
+      "maximumDifferentPercent": 0.05
+    },
+    {
       "node": "P Shapes",
       "penNodeId": "G1aH4g",
       "maximumDifferentPercent": 0.05
@@ -45,6 +55,11 @@
     {
       "node": "P Layout",
       "penNodeId": "MBeS5",
+      "maximumDifferentPercent": 0.05
+    },
+    {
+      "node": "P Filled space between",
+      "penNodeId": "wF5kh",
       "maximumDifferentPercent": 0.05
     },
     {

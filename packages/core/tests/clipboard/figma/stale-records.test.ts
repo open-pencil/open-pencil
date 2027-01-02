@@ -8,6 +8,7 @@ import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 import { buildFigmaClipboardHTML } from '#core/clipboard'
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
@@ -18,14 +19,7 @@ import { exportFigFile } from '#core/io/formats/fig'
 // to a variable the copy no longer carries. Opening a file skips and reports both; a paste of
 // the same records reads them the same way instead of failing whole.
 const records = [
-  { guid: guid(1), type: 'DOCUMENT' },
-  { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-  {
-    guid: guid(3),
-    type: 'CANVAS',
-    internalOnly: true,
-    parentIndex: { guid: guid(1), position: '"' }
-  },
+  ...pageRecords({ document: 1, page: 2, internal: 3 }),
   { guid: guid(4), type: 'SYMBOL', name: 'Button', parentIndex: { guid: guid(3), position: '!' } },
   {
     guid: guid(5),

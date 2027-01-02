@@ -3,12 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import {
   sceneNodeToDesignDocument,
   type DesignElement,
-  type DesignNode,
   type DrawingPaintValues
 } from '@open-pencil/dom-css/export'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { Keyframe } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { expectElement } from '@open-pencil/test-support/dom-css'
 
 const at = (time: number, value: number): Keyframe => ({
   time,
@@ -31,11 +31,6 @@ const fading = {
   keyframes: [at(0, 0.5), at(1, 0)]
 }
 
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
-}
-
 function shape(tagName: string, attrs: Record<string, string>, ...children: DesignElement[]) {
   return { type: 'element' as const, tagName, attrs, children }
 }
@@ -56,7 +51,7 @@ function exportedWith(
   const document = sceneNodeToDesignDocument(graph, layer.id, {
     vectorElement: (_graph, _node, paints) => shape('svg', {}, ...draw(paints ?? {}))
   })
-  const svg = element(document.children[0])
+  const svg = expectElement(document.children[0])
   return { svg, keyframes: document.keyframes?.join('\n') ?? '' }
 }
 
@@ -77,7 +72,7 @@ function exported(
     },
     space
   )
-  return { ...drawn, path: element(drawn.svg.children[0]) }
+  return { ...drawn, path: expectElement(drawn.svg.children[0]) }
 }
 
 describe("a vector's paint and trims in CSS export", () => {
@@ -114,7 +109,7 @@ describe("a vector's paint and trims in CSS export", () => {
         })
       ]
     )
-    const outline = element(svg.children[0])
+    const outline = expectElement(svg.children[0])
     expect(outline.inlineStyle?.fill).toBe('var(--op-paint-stroke)')
     expect(outline.attrs.pathLength).toBeUndefined()
     expect(keyframes).toContain('--op-paint-stroke-opacity:')
@@ -135,7 +130,7 @@ describe("a vector's paint and trims in CSS export", () => {
         shape('path', { d: 'M18 18L20 20L18 20Z', fill: paints.stroke ?? '#ff0000' })
       ]
     )
-    const [fill, dashes, head] = svg.children.map(element)
+    const [fill, dashes, head] = svg.children.map(expectElement)
     expect(fill.inlineStyle?.fill).toBe('var(--op-paint-fill)')
     expect(dashes.attrs.fill).toBe('none')
     expect(dashes.inlineStyle?.stroke).toBe('var(--op-paint-stroke)')
@@ -158,12 +153,11 @@ describe("a vector's paint and trims in CSS export", () => {
         )
       ]
     )
-    const group = element(svg.children[0])
+    const group = expectElement(svg.children[0])
     expect(group.inlineStyle?.opacity).toBe('var(--op-paint-stroke-opacity)')
-    expect(group.children.map((child) => element(child).inlineStyle?.['stroke-opacity'])).toEqual([
-      undefined,
-      undefined
-    ])
+    expect(
+      group.children.map((child) => expectElement(child).inlineStyle?.['stroke-opacity'])
+    ).toEqual([undefined, undefined])
     expect(svg.inlineStyle?.['--op-paint-stroke-opacity']).toBe('0.5')
   })
 
@@ -172,7 +166,7 @@ describe("a vector's paint and trims in CSS export", () => {
       { fills: [solid(0, 0, 1)], keyframeTracks: { 'fills/0/opacity': fading } },
       () => [shape('path', { d: 'M0 0L20 20', fill: '#0000ff' })]
     )
-    expect(element(svg.children[0]).attrs.fill).toBe('#0000ff')
+    expect(expectElement(svg.children[0]).attrs.fill).toBe('#0000ff')
     expect(keyframes).not.toContain('--op-paint')
   })
 
@@ -204,7 +198,7 @@ describe("a vector's paint and trims in CSS export", () => {
       (child): child is DesignElement => child.type === 'element' && child.tagName === 'mask'
     )
     expect(path.attrs.mask).toBe(`url(#${mask?.attrs.id})`)
-    const shown = element(mask?.children[0])
+    const shown = expectElement(mask?.children[0])
     expect(shown.attrs).toMatchObject({ d: 'M0 0L20 20', stroke: 'white', pathLength: '1' })
     expect(shown.attrs['stroke-dasharray']).toBeUndefined()
     expect(keyframes).toContain('stroke-dasharray')

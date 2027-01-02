@@ -1,8 +1,8 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
 import { getWorldHandles } from '@open-pencil/scene-graph/coordinate'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import {
   commitRotationDrag,
@@ -12,12 +12,8 @@ import {
 import { selectionBox } from '#vue/shared/input/resize/selection'
 import type { DragState } from '#vue/shared/input/types'
 
-let editor: Editor
-
-afterEach(() => editor.dispose())
-
 test('layers inside a skewed frame turn on the canvas with their shape, and undo gives it back', () => {
-  editor = createEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const frame = graph.createNode('FRAME', page, { width: 400, height: 400, skew: 30 })
@@ -70,7 +66,7 @@ test('layers inside a skewed frame turn on the canvas with their shape, and undo
 })
 
 test('a turn that ends where it began leaves the layers exactly as they were', () => {
-  editor = createEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const frame = graph.createNode('FRAME', editor.state.currentPageId, {
     width: 400,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { autoFrame, fixed, fr, gridFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, fixed, fr, gridFrame, rect } from '#core-tests/helpers/layout'
 import { mapValues } from 'es-toolkit'
 
 import {
@@ -12,9 +12,10 @@ import {
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { getNodeWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 function column(graph: SceneGraph, overrides: Partial<SceneNode> = {}): SceneNode {
-  return autoFrame(graph, pageId(graph), {
+  return autoFrame(graph, firstPageId(graph), {
     layoutMode: 'VERTICAL',
     width: 271,
     height: 1,
@@ -55,7 +56,11 @@ const wrappingMeasurer: TextMeasurer = (node, maxWidth) => {
 }
 
 function fillingFrame(graph: SceneGraph, rotation: number): SceneNode {
-  const frame = autoFrame(graph, pageId(graph), { layoutMode: 'VERTICAL', width: 200, height: 300 })
+  const frame = autoFrame(graph, firstPageId(graph), {
+    layoutMode: 'VERTICAL',
+    width: 200,
+    height: 300
+  })
   const filling = autoFrame(graph, frame.id, {
     layoutMode: 'VERTICAL',
     primaryAxisSizing: 'HUG',
@@ -131,7 +136,7 @@ describe('turned children in auto layout', () => {
 
   test('a row hugs a child turned a quarter by its turned box', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'HORIZONTAL',
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG',
@@ -183,7 +188,7 @@ describe('turned children in auto layout', () => {
   ] as const) {
     test(`a grid cell with no room holds a child turned a quarter at ${held} px`, () => {
       const graph = new SceneGraph()
-      const grid = gridFrame(graph, pageId(graph), [fr()], [fixed(200)], {
+      const grid = gridFrame(graph, firstPageId(graph), [fr()], [fixed(200)], {
         width: 20,
         paddingLeft: 16,
         paddingRight: 16
@@ -225,7 +230,7 @@ describe('turned children in auto layout', () => {
 
   test('a grid places a child turned a quarter by its turned box, the same every pass', () => {
     const graph = new SceneGraph()
-    const frame = gridFrame(graph, pageId(graph), [fixed(200)], [fixed(200)])
+    const frame = gridFrame(graph, firstPageId(graph), [fixed(200)], [fixed(200)])
     const child = rect(graph, frame.id, 100, 40, { rotation: 90 })
 
     computeLayout(graph, frame.id)
@@ -243,9 +248,9 @@ describe('turned children in auto layout', () => {
   ] as const) {
     test(`a row and a grid cell fill a quarter-turned child the same with ${Object.keys(fields)[0]}`, () => {
       const graph = new SceneGraph()
-      const row = autoFrame(graph, pageId(graph), { width: 200, height: 100 })
+      const row = autoFrame(graph, firstPageId(graph), { width: 200, height: 100 })
       const inRow = rect(graph, row.id, 10, 20, { rotation: 90, ...fields })
-      const grid = gridFrame(graph, pageId(graph), [fixed(200)], [fixed(100)])
+      const grid = gridFrame(graph, firstPageId(graph), [fixed(200)], [fixed(100)])
       const inCell = rect(graph, grid.id, 10, 20, { rotation: 90, ...fields })
 
       computeAllLayouts(graph)
@@ -257,7 +262,7 @@ describe('turned children in auto layout', () => {
 
   test('a grid hugs a frame turned a quarter before placing it', () => {
     const graph = new SceneGraph()
-    const grid = gridFrame(graph, pageId(graph), [fixed(200)], [fixed(200)])
+    const grid = gridFrame(graph, firstPageId(graph), [fixed(200)], [fixed(200)])
     const turned = autoFrame(graph, grid.id, {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG',
@@ -275,7 +280,7 @@ describe('turned children in auto layout', () => {
   for (const vectorNetwork of [null, flatNetwork(50)]) {
     test(`a flat line turned a quarter stays flat across a column${vectorNetwork ? ' with its network' : ''}`, () => {
       const graph = new SceneGraph()
-      const frame = autoFrame(graph, pageId(graph), {
+      const frame = autoFrame(graph, firstPageId(graph), {
         layoutMode: 'VERTICAL',
         width: 104,
         height: 200,
@@ -340,7 +345,7 @@ describe('turned children in auto layout', () => {
     test(`one layout is final for a wrapping frame turned a quarter and ${placement}`, () => {
       const graph = new SceneGraph()
       const grown = placement === 'grown along a column'
-      const parent = autoFrame(graph, pageId(graph), {
+      const parent = autoFrame(graph, firstPageId(graph), {
         layoutMode: grown ? 'VERTICAL' : 'HORIZONTAL',
         primaryAxisSizing: grown ? 'FIXED' : 'HUG',
         counterAxisSizing: grown ? 'HUG' : 'FIXED',
@@ -373,7 +378,7 @@ describe('turned children in auto layout', () => {
   for (const rotation of [90, 1e-9]) {
     test(`one layout of a row follows a frame turned ${rotation} degrees as it hugs`, () => {
       const graph = new SceneGraph()
-      const row = autoFrame(graph, pageId(graph), {
+      const row = autoFrame(graph, firstPageId(graph), {
         primaryAxisSizing: 'HUG',
         counterAxisSizing: 'HUG'
       })
@@ -398,7 +403,7 @@ describe('turned children in auto layout', () => {
   test('nested turned frames cost a layout no more than twice the unturned nest', () => {
     const childListings = (rotation: number) => {
       const graph = new SceneGraph()
-      const root = autoFrame(graph, pageId(graph), {
+      const root = autoFrame(graph, firstPageId(graph), {
         layoutMode: 'VERTICAL',
         primaryAxisSizing: 'HUG',
         counterAxisSizing: 'HUG'
@@ -425,7 +430,7 @@ describe('turned children in auto layout', () => {
   test('a resized stretch chain of turned frames costs no more than twice the unturned chain', () => {
     const layOutResizedChain = (rotation: number) => {
       const graph = new SceneGraph()
-      const root = autoFrame(graph, pageId(graph), {
+      const root = autoFrame(graph, firstPageId(graph), {
         layoutMode: 'VERTICAL',
         width: 300,
         height: 300
@@ -465,7 +470,7 @@ describe('turned children in auto layout', () => {
     test('a row hugs auto-width text turned a quarter by its measured box', () => {
       setTextMeasurer(wrappingMeasurer)
       const graph = new SceneGraph()
-      const row = autoFrame(graph, pageId(graph), {
+      const row = autoFrame(graph, firstPageId(graph), {
         primaryAxisSizing: 'HUG',
         counterAxisSizing: 'HUG'
       })
@@ -487,7 +492,7 @@ describe('turned children in auto layout', () => {
     test('auto-height text turned a quarter wraps at the width a row stretches it to', () => {
       setTextMeasurer(wrappingMeasurer)
       const graph = new SceneGraph()
-      const row = autoFrame(graph, pageId(graph), { width: 300, height: 40 })
+      const row = autoFrame(graph, firstPageId(graph), { width: 300, height: 40 })
       const text = graph.createNode('TEXT', row.id, {
         text: 'abcdefghij',
         width: 100,
@@ -506,7 +511,7 @@ describe('turned children in auto layout', () => {
     test('one layout is final for a frame turned a quarter whose wrapping text grows along a column', () => {
       setTextMeasurer(wrappingMeasurer)
       const graph = new SceneGraph()
-      const frame = autoFrame(graph, pageId(graph), {
+      const frame = autoFrame(graph, firstPageId(graph), {
         layoutMode: 'VERTICAL',
         counterAxisSizing: 'HUG',
         width: 10,
@@ -542,7 +547,7 @@ describe('turned children in auto layout', () => {
       setTextMeasurer(wrappingMeasurer)
       const graph = new SceneGraph()
       const auto = { sizing: 'AUTO', value: 0 } as const
-      const grid = gridFrame(graph, pageId(graph), [auto, fixed(10)], [fixed(30)])
+      const grid = gridFrame(graph, firstPageId(graph), [auto, fixed(10)], [fixed(30)])
       const turned = autoFrame(graph, grid.id, {
         layoutMode: 'VERTICAL',
         primaryAxisSizing: 'HUG',
@@ -574,7 +579,7 @@ describe('turned children in auto layout', () => {
       setTextMeasurer(wrappingMeasurer)
       const graph = new SceneGraph()
       const auto = { sizing: 'AUTO', value: 0 } as const
-      const frame = gridFrame(graph, pageId(graph), [auto, fixed(10), fr()], [auto])
+      const frame = gridFrame(graph, firstPageId(graph), [auto, fixed(10), fr()], [auto])
       graph.createNode('TEXT', frame.id, {
         text: 'abcdefghij',
         width: 30,

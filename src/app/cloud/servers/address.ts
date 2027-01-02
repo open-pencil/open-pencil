@@ -1,5 +1,7 @@
 import { hasProtocol } from 'ufo'
 
+import { isLoopbackHostname } from '@open-pencil/std/hosts'
+
 /**
  * The canonical address of a Cloud server from what a person typed: HTTPS unless they wrote a
  * scheme, no query, fragment, or trailing slash. Null when it cannot be a server address.
@@ -17,9 +19,8 @@ export function normalizeCloudServerURL(input: string): string | null {
   if (!url.hostname) return null
   // The app sends its session token to the server, so plain HTTP is only for this computer, as
   // with MCP servers.
-  const loopback =
-    url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) return null
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopbackHostname(url.hostname)))
+    return null
   if (url.username || url.password) return null
   url.search = ''
   url.hash = ''

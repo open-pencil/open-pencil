@@ -75,6 +75,15 @@ function holdsOtherUnsentSave(
 }
 
 /**
+ * The save outside the room that one written for room `roomId` was made from, or null for none. It
+ * is not the room's to replace, drop, or settle, as one the tab made before the room took its
+ * document: it uploads or waits for the person in turn, and the room's save builds on its upload.
+ */
+function saveOutsideRoom(base: StorageSaveBase, roomId: string | null | undefined): number | null {
+  return roomId && base.roomId !== roomId ? base.localRevision : null
+}
+
+/**
  * The copy's status once a save made from `base` is in: pending, unless a save waiting on the
  * person in front of it, as in the provider's Trash, still waits, which it replaces only when made
  * from it. A conflict in front is the parked save's own, which no status hides.
@@ -104,11 +113,13 @@ async function writeOverCopy(
 ) {
   for (;;) {
     const copy = await store.getMeta(options.canvasId)
-    const base = options.base ?? {
+    const madeFrom = options.base ?? {
       localRevision: copy?.revision ?? null,
       remoteRevision: copy?.remoteRevision ?? null
     }
-    const baseRevision = remoteBaseOf(base, copy)
+    const outside = saveOutsideRoom(madeFrom, options.roomId)
+    const base = outside === null ? madeFrom : { ...madeFrom, localRevision: null }
+    const baseRevision = remoteBaseOf(madeFrom, copy)
     if (holdsOtherUnsentSave(copy, base)) await store.keepSave(options.canvasId, copy.revision)
     const syncStatus = await statusAfterSave(outbox, options.canvasId, copy, base)
     try {
@@ -127,7 +138,7 @@ async function writeOverCopy(
         // A document's first save writes only while there is still no copy.
         ifRevision: copy?.revision ?? null
       })
-      return { copy, base, baseRevision, metadata }
+      return { copy, base, baseRevision, outside, metadata }
     } catch (error) {
       if (!(error instanceof LocalCopyChangedError)) throw error
     }
@@ -148,7 +159,7 @@ export async function persistStorageCanvasLocally(
   }
   const thumbnailBytes = await figThumbnail(options.figBytes)
   const outbox = runtime.outbox ?? getOutbox()
-  const { copy, base, baseRevision, metadata } = await writeOverCopy(
+  const { copy, base, baseRevision, outside, metadata } = await writeOverCopy(
     options,
     runtime.store,
     outbox,
@@ -158,6 +169,7 @@ export async function persistStorageCanvasLocally(
     canvasId: options.canvasId,
     revision: metadata.revision,
     parentRevision: base.localRevision,
+    ancestorRevisions: outside === null ? undefined : [outside],
     baseRevision,
     name: options.name
   })

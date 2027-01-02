@@ -10,7 +10,6 @@ import {
 } from '#core/figma-api/page-backgrounds'
 import { defaultIcons } from '#core/icons'
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
-import { releaseOriginalFigArchive } from '#core/kiwi/fig/session/original-archive'
 import { createLayoutRunner } from '#core/layout/mutations'
 import { fontManager } from '#core/text/font/manager'
 import { prepareTextFonts } from '#core/text/prepare'
@@ -41,6 +40,7 @@ import { createFindActions } from './find/actions'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
+import { observeImageCropEdit } from './handles/image-crop'
 import { createUndoReplay, undoChangeRules, type UndoChange } from './history/step'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
@@ -91,7 +91,7 @@ export function createEditor(options?: EditorOptions) {
   const state: EditorState = options?.state ?? createDefaultEditorState(_graph.getPages()[0].id)
   state.documentKind = _graph.documentKind
   state.activeTool = offeredTool(state, state.activeTool)
-  const signals = createEditorSignals(state)
+  const signals = createEditorSignals(state, () => _graph, endLayerEdits)
   const {
     emitEditorEvent,
     onEditorEvent,
@@ -215,7 +215,7 @@ export function createEditor(options?: EditorOptions) {
   const selection = createSelectionActions(ctx)
   const shaderFrames = createShaderFrames(ctx, options)
   const meshFrames = createMeshFrames(ctx)
-  const pages = createPageActions(ctx, shaderFrames)
+  const pages = createPageActions(ctx, shaderFrames, () => readOnly.refusal('deletePage', []))
   const designIssues = createDesignIssueActions(ctx)
   const structure = createStructureActions(ctx)
   const components = createComponentActions(ctx)
@@ -332,6 +332,8 @@ export function createEditor(options?: EditorOptions) {
   onEditorEvent('node:updated', invalidateEditedText)
   onEditorEvent('node:previewUpdated', invalidateEditedText)
 
+  observeImageCropEdit(ctx)
+
   function replaceGraph(newGraph: SceneGraph) {
     connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
@@ -377,7 +379,6 @@ export function createEditor(options?: EditorOptions) {
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */
   function releaseGraphResources(graph: SceneGraph = _graph) {
     releaseFigPopulationWorker(graph)
-    releaseOriginalFigArchive(graph)
   }
 
   const editor = {

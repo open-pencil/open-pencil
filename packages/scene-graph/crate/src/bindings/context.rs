@@ -6,11 +6,11 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use open_pencil_fig::Document;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
-use open_pencil_fig::properties::Properties;
+use open_pencil_fig::{Blobs, Document, Records};
+use typed_index_collections::TiVec;
 
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
@@ -21,33 +21,35 @@ use crate::variables::{Id, Literal, Memo, Variables};
 pub(super) struct Context<'a> {
     pub(super) document: &'a Document,
     pub(super) variables: &'a Variables,
-    /// Records prepared whole, which the fig crate keeps once each.
-    properties: &'a Properties<'a>,
+    records: &'a Records<'a>,
     /// The collections bound under each record, and the modes each is laid out in, found as a
     /// saved size is asked about.
     under: RefCell<HashMap<RecordId, Rc<HashSet<Id>>>>,
     laid_out: RefCell<HashMap<RecordId, Rc<HashMap<Id, Id>>>>,
-    pub(super) layers: Vec<Layer>,
+    pub(super) blobs: &'a Blobs<'a>,
+    pub(super) layers: TiVec<OccurrenceId, Layer>,
 }
 
 impl<'a> Context<'a> {
     pub(super) fn new(
-        document: &'a Document,
+        records: &'a Records<'a>,
         variables: &'a Variables,
-        properties: &'a Properties<'a>,
-        layers: Vec<Layer>,
+        blobs: &'a Blobs<'a>,
+        layers: TiVec<OccurrenceId, Layer>,
     ) -> Self {
         Self {
-            document,
+            document: records.document(),
             variables,
-            properties,
+            records,
             under: RefCell::default(),
             laid_out: RefCell::default(),
+            blobs,
             layers,
         }
     }
+
     pub(super) fn layer(&self, occurrence: OccurrenceId) -> &Layer {
-        &self.layers[usize::from(occurrence)]
+        &self.layers[occurrence]
     }
 
     /// The layer and each layer above it, nearest first.
@@ -55,15 +57,7 @@ impl<'a> Context<'a> {
         &self,
         occurrence: OccurrenceId,
     ) -> impl Iterator<Item = OccurrenceId> + '_ {
-        let mut current = occurrence;
-        core::iter::from_fn(move || {
-            if current == OccurrenceId::NONE {
-                return None;
-            }
-            let at = current;
-            current = self.layer(at).parent;
-            Some(at)
-        })
+        core::iter::successors(Some(occurrence), |&at| self.layer(at).parent.some())
     }
 
     /// The mode a layer is in for a collection: the nearest mode set on it or above it, else
@@ -107,11 +101,7 @@ impl<'a> Context<'a> {
 
     /// A record whole, its library references resolved as the reader resolves them.
     pub(super) fn record(&self, id: RecordId) -> Rc<NodeChange> {
-        self.properties
-            .prepared(id)
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        self.records.prepared(id).ok().flatten().unwrap_or_default()
     }
 
     /// The modes a record is in where the document lays it out: those set above it, then its
@@ -123,10 +113,11 @@ impl<'a> Context<'a> {
         let index = &self.document.index;
         let record = self.record(id);
         let mut modes = index
-            .find(index.records[id].parent)
+            .parent(id)
             .map(|parent| (*self.laid_out_modes(parent)).clone())
             .unwrap_or_default();
-        let component = (index.records[id].ty == index.ids.instance)
+        let component = index
+            .is_instance(id)
             .then(|| index.find(index.records[id].component))
             .flatten()
             .map(|component| self.record(component));
@@ -174,14 +165,15 @@ impl<'a> Context<'a> {
     }
 
     /// Whether a width and height Figma saved for a layer stay: those of saved derived data, and
-    /// an instance's own, unless the modes it is placed in give a collection bound under it
-    /// another mode than the modes the document lays it out in (`differsFromDocument`).
+    /// an instance's own, unless a swap put another component in it (`laidOutAround`) or the modes
+    /// it is placed in give a collection bound under it another mode than the modes the document
+    /// lays it out in (`differsFromDocument`).
     pub(super) fn saved_size(&self, occurrence: OccurrenceId) -> bool {
         let layer = self.layer(occurrence);
         if layer.derived_size {
             return true;
         }
-        if !layer.instance || layer.record.size().is_none() {
+        if !layer.instance || layer.swapped || layer.record.size().is_none() {
             return false;
         }
         let mut placed: HashMap<Id, Id> = HashMap::new();

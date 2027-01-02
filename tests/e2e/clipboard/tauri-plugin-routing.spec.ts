@@ -12,12 +12,8 @@ import {
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { layerDriver } from '#tests/helpers/canvas/layers'
+import { getPageChildren, getSelectedCount } from '#tests/helpers/store'
 import { installTauriClipboardMock } from '#tests/helpers/tauri/clipboard-mock'
-
-type PageChildSummary = {
-  name: string
-  type: string
-}
 
 async function createTauriEditorPage(page: Page) {
   const clipboard = await installTauriClipboardMock(page)
@@ -28,23 +24,8 @@ async function createTauriEditorPage(page: Page) {
   return { canvas, clipboard }
 }
 
-function pageChildren(page: Page): Promise<PageChildSummary[]> {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((node) => ({
-      name: node.name,
-      type: node.type
-    }))
-  })
-}
-
-function selectedCount(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.selectedIds.size
-  })
+async function pageChildren(page: Page) {
+  return (await getPageChildren(page)).map(({ name, type }) => ({ name, type }))
 }
 
 async function selectProbeText(page: Page, selector: string) {
@@ -105,7 +86,7 @@ test('Tauri paste restores copied design data from plugin clipboard text', async
   await dispatchClipboardEvent(page, 'paste')
   // A paste reads the plugin clipboard and loads the layer's fonts before it adds the layer.
   await expect.poll(() => pageChildren(page)).toEqual([{ name: 'Rectangle 1', type: 'RECTANGLE' }])
-  await expect.poll(() => selectedCount(page)).toBe(1)
+  await expect.poll(() => getSelectedCount(page)).toBe(1)
   await canvas.waitForRender()
   await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
   canvas.assertNoErrors()
@@ -135,7 +116,7 @@ test('Tauri cut keeps the selection when the clipboard write fails', async ({ pa
   await canvas.waitForRender()
 
   await expect.poll(() => pageChildren(page)).toEqual([{ name: 'Rectangle 1', type: 'RECTANGLE' }])
-  expect(await selectedCount(page)).toBe(1)
+  expect(await getSelectedCount(page)).toBe(1)
   const snapshot = clipboard.snapshot()
   expect(snapshot.html).toBe('')
   expect(snapshot.text).toBe('')
@@ -193,7 +174,7 @@ test('Tauri copy preserves selected document text instead of copying canvas laye
   await dispatchClipboardEvent(page, 'copy', '[data-clipboard-probe="document-text"]')
 
   expect(clipboard.snapshot()).toEqual(before)
-  expect(await selectedCount(page)).toBe(1)
+  expect(await getSelectedCount(page)).toBe(1)
 })
 
 test('Tauri context-menu copy uses plugin clipboard fallback instead of blocked browser command', async ({
@@ -239,7 +220,7 @@ test('Tauri paste places images copied in a file manager', async ({ page }) => {
       { name: 'photo', type: 'RECTANGLE' },
       { name: 'mark', type: 'FRAME' }
     ])
-  expect(await selectedCount(page)).toBe(2)
+  expect(await getSelectedCount(page)).toBe(2)
   canvas.assertNoErrors()
 })
 

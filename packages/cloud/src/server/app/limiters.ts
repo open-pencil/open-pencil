@@ -61,6 +61,14 @@ export function createAppRateLimiters(database: Kysely<CloudDatabase>, config: C
     }),
     // The gallery's own budget, across its paths, in place of the per-path public one.
     communityLimiter: publicLimiter(CLOUD_RATE_LIMITS.communityRead, { route: true }),
+    // A font list is no secret, so a spent budget says so and the editor asks again.
+    fontListLimiter: createTrustedIPRateLimiter(
+      database,
+      config.authSecret,
+      CLOUD_RATE_LIMITS.fontList,
+      { trustedHeaders: config.authTrustedIPHeaders },
+      (context) => context.json({ error: { code: 'rate_limited' as const } }, 429)
+    ),
     authenticatedMutationLimiter: createActorRateLimiter(
       database,
       config.authSecret,

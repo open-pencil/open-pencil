@@ -9,9 +9,10 @@ import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const BLUE = {
   type: 'SOLID' as const,
@@ -54,13 +55,6 @@ async function archiveWithoutItsVariables() {
   )
   parsed.nodeChanges = parsed.nodeChanges.filter((record) => record.type !== 'VARIABLE')
   return { bytes: encodeArchive(parsed), variableGuids }
-}
-
-function layerNamed(graph: SceneGraph, name: string): SceneNode {
-  return expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === name),
-    name
-  )
 }
 
 test('a page loaded after a component edit saves overrides bound to variables the file lacks', async () => {

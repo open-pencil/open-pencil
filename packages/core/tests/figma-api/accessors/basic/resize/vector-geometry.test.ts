@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { createSVGNodes } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg"><rect width="318" height="80" rx="12" fill="#558855"/></svg>'
@@ -67,12 +68,7 @@ test('resize keeps the stroke weight and draws the stroke from the scaled path',
 
 /** A path that moves to (x, y), enough for saved geometry to scale. */
 function moveTo(x: number, y: number) {
-  const commandsBlob = new Uint8Array(9)
-  commandsBlob[0] = 1
-  const view = new DataView(commandsBlob.buffer)
-  view.setFloat32(1, x, true)
-  view.setFloat32(5, y, true)
-  return { windingRule: 'NONZERO' as const, commandsBlob }
+  return { windingRule: 'NONZERO' as const, commandsBlob: moveBlob(x, y) }
 }
 
 test('a vector without a network keeps its saved stroke outline, scaled with the shape', () => {

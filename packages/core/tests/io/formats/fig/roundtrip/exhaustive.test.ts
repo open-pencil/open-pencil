@@ -7,9 +7,8 @@ import {
 import { unzipSync } from 'fflate'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { isZstdCompressed } from '@open-pencil/kiwi/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { parseFigKiwiChunks } from '@open-pencil/kiwi/fig/container'
+import { isZstdCompressed, parseFigKiwiChunks } from '@open-pencil/kiwi/fig/container'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageSize } from '@open-pencil/scene-graph/images'
 import { heavy } from '@open-pencil/test-support/heavy'
@@ -72,7 +71,7 @@ function verifyFixture(spec: FixtureSpec): void {
         g1Ready = (async () => {
           await g0Ready
           g1Export = await exportFigFile(g0Graph)
-          g1Graph = await parseFigFile(g1Export.buffer as ArrayBuffer)
+          g1Graph = await parseFigFile(g1Export.slice().buffer)
           g1 = buildPathMap(g1Graph)
         })()
       }
@@ -85,7 +84,7 @@ function verifyFixture(spec: FixtureSpec): void {
         g2Ready = (async () => {
           await ensureG1()
           g2Export = await exportFigFile(g1Graph)
-          g2Graph = await parseFigFile(g2Export.buffer as ArrayBuffer)
+          g2Graph = await parseFigFile(g2Export.slice().buffer)
           g2 = buildPathMap(g2Graph)
         })()
       }
@@ -180,7 +179,7 @@ function verifyFixture(spec: FixtureSpec): void {
       const bytes = await exportFigFile(edited)
       expect(bytes).not.toEqual(new Uint8Array(g0Bytes))
       expectSaveLoadedOnlyInternalPages(edited, before)
-      const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
+      const reopened = await parseFigFile(bytes.slice().buffer)
       expect(reopened.getPages()[0].name).toBe(name)
       // Unreferenced internal style definitions are outside the reader's reachable closure.
       const visibleCount = (nodes: Map<string, SceneNode>) =>

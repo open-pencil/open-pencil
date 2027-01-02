@@ -1,6 +1,6 @@
 import { settle } from '#guide-images/app'
 import { CLOUD_ORIGIN, MAIN_DOCUMENT, openDocument, showServerAs, TEAM } from '#guide-images/cloud'
-import { picture, type Shot } from '#guide-images/shots/shared'
+import { windowPicture, type Shot } from '#guide-images/shots/shared'
 import type { Page } from '@playwright/test'
 
 /** Opens Home on a place in its sidebar. */
@@ -15,12 +15,10 @@ export async function openHome(page: Page, place: string) {
   await page.waitForTimeout(2000)
 }
 
-/** The whole window. */
-export async function windowPicture(page: Page) {
-  const size = page.viewportSize()
-  if (!size) throw new Error('The window has no size')
+/** The whole window, with the server's address shown as the guide's example one. */
+export async function cloudWindowPicture(page: Page) {
   await showServerAs(page)
-  return picture(page, { x: 0, y: 0, ...size }, 0)
+  return windowPicture(page)
 }
 
 /** The pictures on this page, by name. */
@@ -30,7 +28,7 @@ export const SHOTS: Record<string, Shot> = {
     window: { width: 1280, height: 640 },
     async take(page) {
       await openHome(page, TEAM)
-      return windowPicture(page)
+      return cloudWindowPicture(page)
     }
   },
   'version-history': {
@@ -48,7 +46,7 @@ export const SHOTS: Record<string, Shot> = {
       await page.mouse.move(1100, 560)
       await settle(page)
       await page.waitForTimeout(1500)
-      return windowPicture(page)
+      return cloudWindowPicture(page)
     }
   },
   trash: {
@@ -56,7 +54,7 @@ export const SHOTS: Record<string, Shot> = {
     window: { width: 1280, height: 480 },
     async take(page) {
       await openHome(page, 'Trash')
-      return windowPicture(page)
+      return cloudWindowPicture(page)
     }
   }
 }

@@ -5,7 +5,7 @@ import { hasInstanceOverride, syncInstances } from '@open-pencil/scene-graph/ins
 
 import { FigmaAPI } from '#core/figma-api'
 import { computeAllLayouts } from '#core/layout'
-import { setLayoutChild } from '#core/tools/modify/layout'
+import { setLayout, setLayoutChild } from '#core/tools/modify/layout'
 
 function row() {
   const graph = new SceneGraph()
@@ -21,6 +21,44 @@ function row() {
   const child = graph.createNode('RECTANGLE', frame.id, { width: 50, height: 50, layoutGrow: 1 })
   return { graph, page, screen, frame, child, figma: new FigmaAPI(graph) }
 }
+
+describe('set_layout counter alignment', () => {
+  test('aligns children by baseline', () => {
+    const { graph, frame, figma } = row()
+    setLayout.execute(figma, { id: frame.id, counter_align: 'BASELINE' })
+    expect(graph.getNode(frame.id)?.counterAxisAlign).toBe('BASELINE')
+  })
+
+  test('refuses an alignment the frame cannot take before changing anything', () => {
+    const { graph, frame, figma } = row()
+    expect(() =>
+      setLayout.execute(figma, { id: frame.id, spacing: 8, counter_align: 'STRETCH' })
+    ).toThrow('Invalid arguments for set_layout')
+    expect(graph.getNode(frame.id)?.itemSpacing).toBe(0)
+  })
+})
+
+describe('set_layout_child grow and alignment', () => {
+  test('a layer grows with 1 and keeps its size with 0', () => {
+    const { graph, child, figma } = row()
+    setLayoutChild.execute(figma, { id: child.id, grow: 0 })
+    expect(graph.getNode(child.id)?.layoutGrow).toBe(0)
+    setLayoutChild.execute(figma, { id: child.id, grow: '1' })
+    expect(graph.getNode(child.id)?.layoutGrow).toBe(1)
+  })
+
+  test.each([
+    ['a share between', { grow: 0.5 }],
+    ['a larger share', { grow: 2 }],
+    ['an alignment a layer cannot take', { align_self: 'BASELINE' }]
+  ])('refuses %s before changing anything', (_, args) => {
+    const { graph, child, figma } = row()
+    expect(() =>
+      setLayoutChild.execute(figma, { id: child.id, sizing_vertical: 'FILL', ...args })
+    ).toThrow('Invalid arguments for set_layout_child')
+    expect(graph.getNode(child.id)?.layoutAlignSelf).toBe('AUTO')
+  })
+})
 
 describe('set_layout_child relative sizes', () => {
   test('a share of the parent or the viewport sizes the layer and stops it filling', () => {

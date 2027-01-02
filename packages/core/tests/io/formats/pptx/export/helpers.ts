@@ -5,6 +5,7 @@ import { toUint8Array } from 'js-base64'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Fill, Stroke } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 // 1x1 transparent PNG — stub rasterizer output so unit tests avoid CanvasKit.
 export const TINY_PNG = toUint8Array(
@@ -32,12 +33,8 @@ export function solidStroke(r: number, g: number, b: number, a = 1, weight = 2):
   }
 }
 
-export function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
-
 export function makeSlideFrame(graph: SceneGraph, name: string) {
-  return graph.createNode('FRAME', pageId(graph), {
+  return graph.createNode('FRAME', firstPageId(graph), {
     name,
     width: 1280,
     height: 720,

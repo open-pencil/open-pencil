@@ -1,29 +1,8 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { getPageChildren, getSelectedCount } from '#tests/helpers/store'
 const editor = useEditorSetup()
-
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      visible: n.visible,
-      locked: n.locked
-    }))
-  })
-}
-
-function getSelectedCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.selectedIds.size
-  })
-}
 
 async function rightClickShape(x: number, y: number) {
   const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
@@ -66,7 +45,7 @@ test('draw shape and right-click selects it', async () => {
   // Right-click the shape
   await rightClickShape(250, 230)
 
-  expect(await getSelectedCount()).toBe(1)
+  expect(await getSelectedCount(editor.page)).toBe(1)
   await expect(contextMenu()).toBeVisible()
   await closeMenu()
 })
@@ -93,13 +72,13 @@ test('context menu shows expected items', async () => {
 })
 
 test('duplicate via context menu works', async () => {
-  const countBefore = (await getPageChildren()).length
+  const countBefore = (await getPageChildren(editor.page)).length
 
   await rightClickShape(250, 230)
   await contextItem('context-duplicate').click()
   await editor.canvas.waitForRender()
 
-  const countAfter = (await getPageChildren()).length
+  const countAfter = (await getPageChildren(editor.page)).length
   expect(countAfter).toBe(countBefore + 1)
 })
 
@@ -147,7 +126,7 @@ test('toggle lock via context menu', async () => {
   await contextItem('context-toggle-lock').click()
   await editor.canvas.waitForRender()
 
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   const locked = children.find((c) => c.locked)
   expect(locked).toBeTruthy()
 
@@ -156,18 +135,18 @@ test('toggle lock via context menu', async () => {
   await contextItem('context-toggle-lock').click()
   await editor.canvas.waitForRender()
 
-  const after = await getPageChildren()
+  const after = await getPageChildren(editor.page)
   expect(after.every((c) => !c.locked)).toBe(true)
 })
 
 test('delete via context menu removes node', async () => {
-  const countBefore = (await getPageChildren()).length
+  const countBefore = (await getPageChildren(editor.page)).length
 
   await rightClickShape(250, 230)
   await contextItem('context-delete').click()
   await editor.canvas.waitForRender()
 
-  const countAfter = (await getPageChildren()).length
+  const countAfter = (await getPageChildren(editor.page)).length
   expect(countAfter).toBe(countBefore - 1)
 })
 
@@ -182,7 +161,7 @@ test('group via context menu', async () => {
   await contextItem('context-group').click()
   await editor.canvas.waitForRender()
 
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   const group = children.find((c) => c.type === 'GROUP')
   expect(group).toBeTruthy()
 })
@@ -198,7 +177,7 @@ test('ungroup via store after context-menu group', async () => {
   })
   await editor.canvas.waitForRender()
 
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   expect(children.every((c) => c.type !== 'GROUP')).toBe(true)
   expect(children.length).toBe(2)
 
@@ -213,7 +192,7 @@ test('create component via context menu', async () => {
   await contextItem('context-create-component').click()
   await editor.canvas.waitForRender()
 
-  const children = await getPageChildren()
+  const children = await getPageChildren(editor.page)
   const comp = children.find((c) => c.type === 'COMPONENT')
   expect(comp).toBeTruthy()
 

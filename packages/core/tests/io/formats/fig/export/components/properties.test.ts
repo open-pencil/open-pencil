@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer, materializeDocument } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -176,10 +178,7 @@ describe('Figma component property roundtrip', () => {
     if (!instance) throw new Error('Expected instance')
     instance.source.id = '20:1'
 
-    const imported = materializeDocument(
-      parseFigBuffer((await exportFigFile(graph)).buffer as ArrayBuffer).nodeChanges,
-      []
-    ).graph
+    const imported = materializeDocument(await savedFigRecords(graph), []).graph
     const importedInstance = [...imported.getAllNodes()].find(
       (node) => node.name === 'Card instance'
     )
@@ -188,10 +187,7 @@ describe('Figma component property roundtrip', () => {
       componentPropertyAssignments: { '30:1': 'Edited' }
     })
 
-    const reloaded = materializeDocument(
-      parseFigBuffer((await exportFigFile(imported)).buffer as ArrayBuffer).nodeChanges,
-      []
-    ).graph
+    const reloaded = materializeDocument(await savedFigRecords(imported), []).graph
     const reloadedInstance = [...reloaded.getAllNodes()].find(
       (node) => node.name === 'Card instance'
     )

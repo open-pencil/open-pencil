@@ -6,6 +6,7 @@ import { readFigDocument } from '@/app/document/io/fig'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import {
   activeStorageProviderID,
   createStorageAdapter,
@@ -25,7 +26,6 @@ import {
 } from '@/app/storage/local-store'
 import { seedStorageCanvasFromRemote } from '@/app/storage/sync/persist'
 import type { StorageContentWithBase } from '@/app/storage/sync/types'
-import { figFile } from '@/app/tabs/open/fig'
 import {
   failPreparation,
   releaseOpeningTab,
@@ -162,9 +162,8 @@ async function showStorageDocument(
     return
   }
   const { bytes, base } = given ?? (await readStorageDocument(binding, document, load))
-  const file = figFile(bytes, document.name)
   load.update({ phase: 'decoding', detail: document.name })
-  const imported = await readFigDocument(file, load.signal)
+  const imported = await readFigDocument(bytes, load.signal)
   try {
     beforeReplace?.()
   } catch (error) {
@@ -266,7 +265,7 @@ export async function openStorageDocumentInNewTab(
       toast.error(
         notificationMessages.get().openFileFailed({
           name: document.name,
-          error: errorMessage(error)
+          error: openFailureMessage(error)
         }),
         viewDiagnosticsAction()
       )

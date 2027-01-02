@@ -8,6 +8,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { difference, readWithCrate } from './crate'
+import { isOutlineField, sameOutlines } from './outlines'
 
 const crateLayersSchema = v.object({
   pages: v.array(
@@ -24,18 +25,19 @@ export function readLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
   return readWithCrate(file, 'read_layers', crateLayersSchema)
 }
 
-/** The fields the crate does not convert yet; a field it starts converting must leave this list. */
-export const NOT_CONVERTED: ReadonlySet<string> = new Set(['source', 'textPathBox'])
+/** The layers a `.fig` file opens as, showing their bound values, as the scene graph crate reads them. */
+export function readBoundLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
+  return readWithCrate(file, 'read_bound_layers', crateLayersSchema)
+}
 
-/** Text on a path grows its box to its lettering, which the crate does not lay out yet. */
-const PATH_TEXT_BOX: ReadonlySet<string> = new Set([
-  'x',
-  'y',
-  'width',
-  'height',
-  'fillGeometry',
-  'strokeGeometry',
-  'derivedTextGlyphs'
+/**
+ * The fields the crate does not convert yet; a field it starts converting must leave this list. A
+ * grid cell names tracks of the grid around the layer, which its own record does not hold.
+ */
+export const NOT_CONVERTED: ReadonlySet<string> = new Set([
+  'gridPosition',
+  'interactions',
+  'source'
 ])
 
 /** Fields the two compute with their own sine and arctangent, which may round the last bit apart. */
@@ -43,7 +45,7 @@ const TRIGONOMETRIC: ReadonlySet<string> = new Set(['x', 'y', 'rotation', 'skew'
 
 const TRIGONOMETRIC_TOLERANCE = 1e-9
 
-function sameField(field: string, reader: unknown, crate: unknown): boolean {
+export function sameField(field: string, reader: unknown, crate: unknown): boolean {
   if (TRIGONOMETRIC.has(field) && typeof reader === 'number' && typeof crate === 'number')
     return Math.abs(reader - crate) <= TRIGONOMETRIC_TOLERANCE
   return isEqual(reader, crate)
@@ -71,7 +73,8 @@ export function layerDifference(
   blobIndexes: ReadonlyMap<unknown, number>,
   crate: unknown
 ): { compared: number; differences: string[] } {
-  const expected = asJSON(nodeChangeToProps(record, blobs, 'occurrence'), blobIndexes)
+  const layer = nodeChangeToProps(record, blobs, 'occurrence')
+  const expected = asJSON(layer, blobIndexes)
   const actual = asJSON(crate)
   if (!isPlainObject(expected) || !isPlainObject(actual))
     return { compared: 0, differences: [difference(`${sourceId} layer`, expected, actual)] }
@@ -82,8 +85,8 @@ export function layerDifference(
       if (field in actual) differences.push(`${field} is converted but listed as missing`)
       continue
     }
-    if (record.type === 'TEXT_PATH' && PATH_TEXT_BOX.has(field)) continue
     compared++
+    if (isOutlineField(field) && sameOutlines(layer[field] ?? [], actual[field], blobs)) continue
     if (!sameField(field, expected[field], actual[field]))
       differences.push(difference(`${sourceId} ${field}`, expected[field], actual[field]))
   }

@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { FigBlobTable, sceneNodeToKiwi } from '#fig/node-change/index'
-
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 test('an outline moved out of a skewed frame is saved at its new size', () => {
   const graph = new SceneGraph()
@@ -19,13 +18,6 @@ test('an outline moved out of a skewed frame is saved at its new size', () => {
   expect(node.source.editedFields).toEqual(
     expect.arrayContaining(['width', 'height', 'fillGeometry'])
   )
-  const [change] = sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )
+  const change = layerRecord(graph, node)
   expect(change.size?.x).toBeCloseTo(node.width, 3)
 })

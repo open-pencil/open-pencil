@@ -11,6 +11,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { loadFigFixture } from '@open-pencil/test-support/fig/fixtures'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 
 import { importClipboardNodes } from '#core/clipboard'
@@ -140,25 +141,6 @@ describe('TEXT_PATH real fixture (optional local)', () => {
   })
 })
 
-function unitSquareBlob(): Uint8Array {
-  const blob = new Uint8Array(1 + 4 * 9 + 1)
-  const view = new DataView(blob.buffer)
-  const pts = [
-    [1, 0, 0],
-    [2, 1, 0],
-    [2, 1, 1],
-    [2, 0, 1]
-  ] as const
-  let offset = 0
-  for (const [cmd, x, y] of pts) {
-    blob[offset] = cmd
-    view.setFloat32(offset + 1, x, true)
-    view.setFloat32(offset + 5, y, true)
-    offset += 9
-  }
-  return blob
-}
-
 describe('TEXT_PATH resize export', () => {
   test('bakes glyph scaleX/scaleY into blobs — Kiwi Glyph has no scale field', async () => {
     const graph = new SceneGraph()
@@ -175,7 +157,7 @@ describe('TEXT_PATH resize export', () => {
       },
       derivedTextGlyphs: [
         {
-          commandsBlob: unitSquareBlob(),
+          commandsBlob: rectBlob(rect(0, 0, 1, 1)),
           x: 10,
           y: 20,
           fontSize: 40,
@@ -233,7 +215,7 @@ describe('TEXT_PATH raw payload round-trip (synthetic)', () => {
         forward: false
       },
       derivedTextGlyphs: [
-        { commandsBlob: unitSquareBlob(), x: 10, y: 20, fontSize: 40, rotation: 0 }
+        { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 10, y: 20, fontSize: 40, rotation: 0 }
       ]
     })
     node.source.fig.rawNodeFields = {
@@ -305,7 +287,7 @@ describe('TEXT_PATH save and reopen', () => {
     const pasted = new SceneGraph()
     const [id] = importClipboardNodes([record], pasted, pasted.getPages()[0].id, 0, 0, [
       networkBlob,
-      unitSquareBlob()
+      rectBlob(rect(0, 0, 1, 1))
     ])
     const box = expectDefined(pasted.getNode(id)?.textPathBox, 'pasted path box')
     expect(box.y).toBeGreaterThan(0)

@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FigBlobTable, nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 function serialize(overrides: Partial<SceneNode>) {
   const graph = new SceneGraph()
   const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, overrides)
-  const guid = { sessionID: 1, localID: 1 }
-  return sceneNodeToKiwi(node, guid, 0, { value: 2 }, graph, new FigBlobTable())[0]
+  return layerRecord(graph, node)
 }
 
 // Figma keeps a skew in the layer's transform, both axes at a length of one.

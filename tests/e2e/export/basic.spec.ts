@@ -4,8 +4,8 @@ import type { Page } from '@playwright/test'
 
 import type { ExportSetting } from '@open-pencil/scene-graph'
 
-import { expectInViewport, test, expect, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expectInViewport, test, expect, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { propertyItems, propertySection } from '#tests/helpers/properties'
 
 let page: Page
@@ -16,10 +16,7 @@ test.describe.configure({ mode: 'serial' })
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser)
   await page.setViewportSize({ width: 1440, height: 1100 })
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  canvas = await openEditor(page, '/?test', { clear: true })
   await canvas.drawRect(200, 200, 100, 100)
 })
 

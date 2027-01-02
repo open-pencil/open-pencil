@@ -2,8 +2,9 @@ import { range } from 'es-toolkit'
 
 import type { Effect, SceneGraph } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { linearGradient, solid } from '../paints'
+import { linearGradient } from '../paints'
 
 const GROUND = { x: 100, y: 100, width: 400, height: 300, level: 30 / 255 }
 const BAR = { x: 200, y: 160, width: 200, height: 20 }

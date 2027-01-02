@@ -3,9 +3,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { buildP3BlendCells } from '#core-tests/helpers/display-p3'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
-import type { Fill, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
@@ -19,10 +20,6 @@ import {
 } from '#core/editor/eyedropper'
 import { TOOL_SHORTCUTS } from '#core/editor/tool-registry'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
-
-function solid(color: Color): Fill {
-  return { type: 'SOLID', color, opacity: 1, visible: true }
-}
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const GREEN = { r: 0, g: 1, b: 0, a: 1 }
@@ -54,7 +51,7 @@ describe('sampleSceneColor', () => {
         y,
         width: 1,
         height: 1,
-        fills: [solid(color)]
+        fills: [paint(color)]
       })
     }
     return { graph: editor.graph, pageId }
@@ -90,7 +87,7 @@ describe('sampleSceneColor', () => {
       y: 0,
       width: 1,
       height: 1,
-      fills: [{ ...solid(BLUE), opacity: 0.5 }]
+      fills: [{ ...paint(BLUE), opacity: 0.5 }]
     })
     const [r, g, b] = bytes(sampleSceneColor(ck, renderer, graph, pageId, 0.5, 0.5))
     expect(Math.abs(r - 128)).toBeLessThanOrEqual(1)
@@ -160,7 +157,7 @@ describe('applySampledColor', () => {
     const rect = editor.graph.createNode('RECTANGLE', pageId, {
       width: 10,
       height: 10,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       ...overrides
     })
     editor.select([rect.id])
@@ -177,7 +174,7 @@ describe('applySampledColor', () => {
 
   test('keeps the fill opacity and its alpha, and drops a colour variable binding', () => {
     const { editor, rect } = setup({
-      fills: [{ ...solid({ ...BLUE, a: 0.4 }), opacity: 0.4 }],
+      fills: [{ ...paint({ ...BLUE, a: 0.4 }), opacity: 0.4 }],
       boundVariables: { 'fills/0/color': 'VariableID:1:2' }
     })
     applySampledColor(editor, RED)
@@ -188,7 +185,7 @@ describe('applySampledColor', () => {
 
   test('adds a solid fill above a gradient', () => {
     const { editor, rect } = setup({
-      fills: [{ ...solid(BLUE), type: 'GRADIENT_LINEAR', gradientStops: [] }]
+      fills: [{ ...paint(BLUE), type: 'GRADIENT_LINEAR', gradientStops: [] }]
     })
     applySampledColor(editor, GREEN)
     const fills = getNodeOrThrow(editor.graph, rect.id).fills
@@ -215,8 +212,8 @@ describe('applySampledColor', () => {
     const pageId = editor.graph.getPages()[0].id
     const text = editor.graph.createNode('TEXT', pageId, {
       text: 'Hello',
-      fills: [solid(BLUE)],
-      styleRuns: [{ start: 0, length: 2, style: { fills: [solid(GREEN)], fontWeight: 700 } }]
+      fills: [paint(BLUE)],
+      styleRuns: [{ start: 0, length: 2, style: { fills: [paint(GREEN)], fontWeight: 700 } }]
     })
     const changes = eyedropperChanges(text, RED, 'fill')
     expect(changes.styleRuns?.[0].style).toEqual({ fontWeight: 700 })

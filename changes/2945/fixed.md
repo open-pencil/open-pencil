@@ -1,0 +1,2 @@
+- Grids in `.fig` files stay grids: their rows, columns, gaps, cells, spans, alignment, automatic rows and flow open for editing, survive saving, and paste into Figma as grids. An instance keeps its own track sizes and gaps.
+- Grid rows and columns that hug their content fit the auto layouts and text that fill their cells, as in Figma, instead of taking an equal share of the room.

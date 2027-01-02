@@ -1,0 +1,1 @@
+- Chats with Pi start again instead of failing with an MCP server error before the first reply.

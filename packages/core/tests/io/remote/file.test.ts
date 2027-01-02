@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { fetchStub, routeStub } from '@open-pencil/test-support/fetch'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
@@ -82,6 +82,85 @@ describe('fetchRemoteFile', () => {
     })
   })
 
+  test('uses the named design of an attachment when the address has no document extension', async () => {
+    const url = new URL('https://files.example.test/download/123')
+    for (const [disposition, name, title] of [
+      ['Attachment; FILENAME="Draft; review.fig"', 'Draft; review.fig', 'Draft; review'],
+      ['attachment; filename = "Plan.pen"', 'Plan.pen', 'Plan'],
+      [
+        'attachment; filename = "Draft; filename = review.fig"',
+        'Draft; filename = review.fig',
+        'Draft; filename = review'
+      ],
+      ["attachment; filename=Plan.pen; filename*\t=\tUTF-8'en'Caf%C3%A9.pen", 'Café.pen', 'Café'],
+      ["attachment; filename=Plan.pen; filename*=UTF-8'en'Caf%C3%A9.pen", 'Café.pen', 'Café'],
+      ["attachment; filename=Plan.pen; filename*=UTF-8''%C3", 'Plan.pen', 'Plan']
+    ]) {
+      const fetch = fetchStub(
+        async () =>
+          new Response('{}', {
+            headers: {
+              'content-type': 'application/octet-stream',
+              'content-disposition': disposition
+            }
+          })
+      )
+      expect(await fetchRemoteFile(url, { fetch, io })).toMatchObject({
+        url: url.href,
+        name,
+        title,
+        kind: 'document'
+      })
+    }
+  })
+
+  test('keeps the address’s name for a download that suggests none', async () => {
+    const fetch = fetchStub(
+      async () => new Response('{}', { headers: { 'content-disposition': 'attachment' } })
+    )
+    const url = new URL('https://files.example.test/download/123')
+    expect(await fetchRemoteFile(url, { fetch, io })).toMatchObject({
+      name: '123',
+      kind: 'unsupported'
+    })
+  })
+
+  test('keeps a known URL filename and the media type of an inline page', async () => {
+    const document = fetchStub(
+      async () =>
+        new Response('{}', {
+          headers: { 'content-disposition': 'attachment; filename=Other.pen' }
+        })
+    )
+    const html = fetchStub(
+      async () =>
+        new Response('<p>Page</p>', {
+          headers: {
+            'content-type': 'text/html',
+            'content-disposition': 'inline; filename=Other.pen'
+          }
+        })
+    )
+    expect(
+      await fetchRemoteFile(new URL('https://files.example.test/Board.fig'), {
+        fetch: document,
+        io
+      })
+    ).toMatchObject({
+      name: 'Board.fig',
+      kind: 'document'
+    })
+    expect(
+      await fetchRemoteFile(new URL('https://files.example.test/page'), {
+        fetch: html,
+        io
+      })
+    ).toMatchObject({
+      name: 'page',
+      kind: 'html'
+    })
+  })
+
   test('follows a page that sends a browser elsewhere at once, as a browser does', async () => {
     const pages: Record<string, string> = {
       'https://pages.example.test/':
@@ -90,8 +169,7 @@ describe('fetchRemoteFile', () => {
       'https://loop.example.test/':
         '<meta http-equiv="refresh" content="0; url=https://loop.example.test/">'
     }
-    const fetch = fetchStub(async (input) => {
-      const url = input instanceof Request ? input.url : input.toString()
+    const fetch = routeStub(({ href: url }) => {
       const response = new Response(pages[url] ?? '', { headers: { 'content-type': 'text/html' } })
       Object.defineProperty(response, 'url', { value: url })
       return response

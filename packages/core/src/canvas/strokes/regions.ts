@@ -7,7 +7,8 @@ import {
   addStrokeRunToPath,
   leavingDirection,
   segmentsByVertex,
-  strokeRuns
+  strokeRuns,
+  type PathSink
 } from '@open-pencil/scene-graph/paths'
 
 import { unitedPath } from '#core/canvas/paths/union'
@@ -47,10 +48,16 @@ function enclosingBounds(boxes: Float32Array[]): Float32Array {
   return enclosing
 }
 
-function indexedFillTest(fills: Path[]): FillTest {
-  const bounds = fills.map((fill) => fill.getBounds())
+/**
+ * Whether any of several fills holds a point, asking `holds` only of those whose `bounds`, as
+ * left, top, right, and bottom, lie near it.
+ */
+export function indexedFillTest(
+  bounds: Float32Array[],
+  holds: (index: number, x: number, y: number) => boolean
+): FillTest {
   const enclosing = enclosingBounds(bounds)
-  const side = Math.max(1, Math.ceil(Math.sqrt(fills.length)))
+  const side = Math.max(1, Math.ceil(Math.sqrt(bounds.length)))
   const cellWidth = (enclosing[2] - enclosing[0]) / side || 1
   const cellHeight = (enclosing[3] - enclosing[1]) / side || 1
   const column = (x: number) => clamp(Math.floor((x - enclosing[0]) / cellWidth), 0, side - 1)
@@ -81,7 +88,7 @@ function indexedFillTest(fills: Path[]): FillTest {
     }
   }
   const fillHolds = (index: number, x: number, y: number) =>
-    holdsPoint(bounds[index], x, y) && fills[index].contains(x, y)
+    holdsPoint(bounds[index], x, y) && holds(index, x, y)
   return (x, y) => {
     if (!holdsPoint(enclosing, x, y)) {
       return false
@@ -151,30 +158,50 @@ function outlinePartners(network: VectorNetwork, counts: number[], isFilled: Fil
   return partners
 }
 
-function strokedSegments(
-  r: SkiaRenderer,
+function traceSegments(
+  sink: PathSink,
   network: VectorNetwork,
   members: number[],
-  partners: Partners,
-  options: Parameters<Path['makeStroked']>[0]
-): Path | null {
-  if (members.length === 0) {
-    return null
-  }
+  partners: Partners
+): void {
   const local = new Map(members.map((segment, index) => [segment, index]))
   const segments = members.map((index) => network.segments[index])
   const runs = strokeRuns(segments, (vertex, from) => {
     const partner = partners.get(vertex)?.get(members[from])
     return partner === undefined ? undefined : local.get(partner)
   })
-  const builder = new r.ck.PathBuilder()
-  for (const run of runs) {
-    addStrokeRunToPath(builder, run, segments, network.vertices)
-  }
-  const centerline = builder.detachAndDelete()
-  const outline = centerline.makeStroked(options)
-  centerline.delete()
-  return outline
+  for (const run of runs) addStrokeRunToPath(sink, run, segments, network.vertices)
+}
+
+/** Borders of a network's regions stroked together, at `widths` times the stroke's weight. */
+export interface RegionBorders {
+  widths: 1 | 2
+  trace: (sink: PathSink) => void
+}
+
+/**
+ * The borders a stroke on a network's regions follows, `sided` for one kept inside or outside
+ * them. Figma strokes a segment several regions share at its own weight, even on a stroke taking
+ * a side.
+ */
+export function regionBorders(
+  network: VectorNetwork,
+  sided: boolean,
+  isFilled: FillTest
+): RegionBorders[] {
+  const counts = regionsPerSegment(network)
+  const partners = outlinePartners(network, counts, isFilled)
+  const indexes = network.segments.map((_, index) => index)
+  const bounding = indexes.filter((index) => counts[index] > 0)
+  const ownedByOne = indexes.filter((index) => counts[index] === 1)
+  const anyShared = ownedByOne.length < bounding.length
+  const plain = !sided || anyShared ? bounding : []
+  const doubled = sided ? ownedByOne : []
+  const borders = (widths: 1 | 2, members: number[]): RegionBorders[] =>
+    members.length > 0
+      ? [{ widths, trace: (sink) => traceSegments(sink, network, members, partners) }]
+      : []
+  return [...borders(1, plain), ...borders(2, doubled)]
 }
 
 function mergedNonzero(r: SkiaRenderer, outlines: Path[]): Path {
@@ -188,7 +215,6 @@ function mergedNonzero(r: SkiaRenderer, outlines: Path[]): Path {
   return path
 }
 
-// Figma strokes a segment several regions share at its own weight, even on a stroke taking a side.
 export function regionStrokeOutline(
   r: SkiaRenderer,
   node: SceneNode,
@@ -197,29 +223,27 @@ export function regionStrokeOutline(
   stroke: Stroke,
   sided: boolean
 ): Path | null {
-  const counts = regionsPerSegment(network)
   let fillTest: FillTest | null = null
   const isFilled: FillTest = (x, y) => {
-    fillTest ??= indexedFillTest(fills)
+    fillTest ??= indexedFillTest(
+      fills.map((fill) => fill.getBounds()),
+      (index, px, py) => fills[index].contains(px, py)
+    )
     return fillTest(x, y)
   }
-  const partners = outlinePartners(network, counts, isFilled)
-  const options = (width: number) => ({
-    width,
+  const options = {
     miter_limit: node.strokeMiterLimit,
     cap: getStrokeCapEntity(r, 'NONE'),
     join: getStrokeJoinEntity(r, stroke.join ?? 'MITER')
+  }
+  const outlines = regionBorders(network, sided, isFilled).flatMap(({ widths, trace }) => {
+    const builder = new r.ck.PathBuilder()
+    trace(builder)
+    const centerline = builder.detachAndDelete()
+    const outline = centerline.makeStroked({ ...options, width: stroke.weight * widths })
+    centerline.delete()
+    return outline ?? []
   })
-  const indexes = network.segments.map((_, index) => index)
-  const bounding = indexes.filter((index) => counts[index] > 0)
-  const ownedByOne = indexes.filter((index) => counts[index] === 1)
-  const anyShared = ownedByOne.length < bounding.length
-  const plain = !sided || anyShared ? bounding : []
-  const doubled = sided ? ownedByOne : []
-  const outlines = [
-    strokedSegments(r, network, plain, partners, options(stroke.weight)),
-    strokedSegments(r, network, doubled, partners, options(stroke.weight * 2))
-  ].filter((outline) => outline !== null)
   // Skia's stroke outlines all wind the same way, so one nonzero path fills their overlaps once;
   // a PathOps union of them costs several times the whole render on large networks.
   return outlines.length > 1 ? mergedNonzero(r, outlines) : (outlines[0] ?? null)

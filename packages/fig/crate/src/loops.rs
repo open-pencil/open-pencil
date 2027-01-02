@@ -9,9 +9,9 @@ mod references;
 
 use std::collections::HashSet;
 
-use crate::expand::{Choice, Expansion};
+use crate::expand::{Choice, Expansion, MAX_DEPTH};
 use crate::index::{GuidMap, GuidSet, Index, NO_GUID, RecordId};
-use references::{References, parent_of};
+use references::{References, holders};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Walk {
@@ -32,15 +32,10 @@ fn subtree(index: &Index, record: RecordId) -> Vec<RecordId> {
 
 /// The component definition a record lies in, the record included.
 fn definition_of(index: &Index, guid: u64) -> Option<u64> {
-    let mut current = Some(guid);
-    while let Some(id) = current {
-        let record = &index.records[index.find(id)?];
-        if record.ty == index.ids.symbol {
-            return Some(id);
-        }
-        current = parent_of(index, id);
-    }
-    None
+    let definition = index
+        .ancestors(index.find(guid)?)
+        .find(|&at| index.is_component(at))?;
+    Some(index.records[definition].guid)
 }
 
 /// The component definition an instance chain ends at.
@@ -51,11 +46,11 @@ fn terminal_component(index: &Index, guid: u64) -> u64 {
         let Some(record) = index.find(current) else {
             return current;
         };
-        let record = &index.records[record];
-        if record.ty != index.ids.instance || record.component == NO_GUID {
+        let component = index.records[record].component;
+        if !index.is_instance(record) || component == NO_GUID {
             return current;
         }
-        current = record.component;
+        current = component;
     }
     current
 }
@@ -95,14 +90,10 @@ impl Repair<'_> {
             if definition_of(self.index, current).is_some() {
                 return current;
             }
-            let mut assigner = None;
-            let mut at = Some(current);
-            while let (Some(id), None) = (at, assigner) {
-                assigner = self.references.slot_assigners.get(&id).copied();
-                at = parent_of(self.index, id);
-            }
+            let assigner =
+                holders(self.index, current).find_map(|id| self.references.slot_assigners.get(&id));
             match assigner {
-                Some(assigner) => current = assigner,
+                Some(&assigner) => current = assigner,
                 None => return current,
             }
         }
@@ -114,10 +105,10 @@ impl Repair<'_> {
         let index = self.index;
         order
             .iter()
+            .filter(|&&at| index.is_component(at))
             .map(|&at| &index.records[at])
             .filter(|record| {
                 record.guid != component
-                    && record.ty == index.ids.symbol
                     && record.parent != NO_GUID
                     && definition_of(index, record.parent) == Some(component)
             })
@@ -167,7 +158,7 @@ impl Repair<'_> {
     fn is_component(&self, guid: u64) -> bool {
         self.index
             .find(guid)
-            .is_some_and(|at| self.index.records[at].ty == self.index.ids.symbol)
+            .is_some_and(|at| self.index.is_component(at))
     }
 
     fn walk(&mut self, record: RecordId, entered_by: Option<u64>) {
@@ -209,8 +200,12 @@ impl Repair<'_> {
                     }
                 }
                 // An instance chain that leads back into itself ends without a component: the
-                // read shows it empty, and there is no definition to walk.
-                None if self.references.reaching.contains(&target) && self.is_component(target) => {
+                // read shows it empty, and there is no definition to walk. Past `MAX_DEPTH` the
+                // expansion leaves the definition out, so there is none to walk either.
+                None if self.references.reaching.contains(&target)
+                    && self.is_component(target)
+                    && self.stack.len() < MAX_DEPTH as usize =>
+                {
                     let before = self.dropped.len();
                     if let Some(at) = index.find(target) {
                         self.walk(at, if held { None } else { Some(owner) });
@@ -248,7 +243,7 @@ pub fn left_out(index: &Index) -> GuidSet {
     for root in roots(index) {
         for at in subtree(index, root) {
             let record = &index.records[at];
-            if record.ty == index.ids.symbol
+            if index.is_component(at)
                 && repair.references.reaching.contains(&record.guid)
                 && !repair.state.contains_key(&record.guid)
             {

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 describe('a collection copied from a library', () => {
   test('saves which library mode each of its modes came from', async () => {
@@ -20,7 +20,7 @@ describe('a collection copied from a library', () => {
       variableIds: []
     })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const collection = expectDefined(reimported.variableCollections.get('4:90'), 'theme copy')
 
     expect(collection.modes).toMatchObject([

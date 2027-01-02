@@ -1,15 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor, type MoveChange } from '@open-pencil/core'
+import type { Editor, MoveChange } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const rect = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
     x: 0,
     y: 0,

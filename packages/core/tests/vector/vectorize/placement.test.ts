@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { importSVG } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 async function importVectors(svg: string) {
   const graph = new SceneGraph()
@@ -18,8 +18,7 @@ describe('SVG vector placement', () => {
       '<svg viewBox="0 0 24 24"><path d="M8 2v4m8-4v4" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="bevel"/></svg>'
     )
 
-    const bytes = await exportFigFile(graph)
-    const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
+    const reopened = await reopenFig(graph)
     const vector = expectDefined(
       [...reopened.nodes.values()].find((node) => node.type === 'VECTOR'),
       'reopened vector'

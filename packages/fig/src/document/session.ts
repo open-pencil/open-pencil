@@ -3,7 +3,7 @@ import { uniq } from 'es-toolkit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import type { MaterializedComponentOccurrence } from '../instance-overrides/source-children'
-import { parentIdOf } from '../instance-overrides/source-index'
+import { idOf, parentIdOf } from '../instance-overrides/source-index'
 import { figArchiveRecordInfo, type FigArchiveRecordInfo } from '../record-patch'
 import {
   checkpointComponent,
@@ -15,7 +15,7 @@ import type { SceneDependencyClosure } from './dependency-closure'
 import { keepContainerOrder, loadPageTransaction } from './load-transaction'
 import {
   materializeReader,
-  withArchiveImages,
+  withArchiveMedia,
   type AssemblyState,
   type DocumentAssemblyOptions
 } from './materialize'
@@ -119,14 +119,14 @@ function restoreAssemblyState(
   }
 }
 
-/** The graph's images are views of `bytes`, which nothing may write to once the session has it. */
+/** The graph's images and videos are views of `bytes`, which nothing may write to afterwards. */
 export function createFigDocumentSession(
   bytes: ArrayBuffer,
   options: DocumentAssemblyOptions = {},
   resume?: FigSessionResume
 ) {
   const archive = createArchiveDocumentReader(bytes, new Set())
-  const sessionOptions = withArchiveImages(options, archive.images)
+  const sessionOptions = withArchiveMedia(options, archive)
   const state: AssemblyState = resume
     ? restoreAssemblyState(resume, archive.reader, sessionOptions)
     : materializeReader(archive.reader, archive.blobs, sessionOptions)
@@ -163,13 +163,23 @@ export function createFigDocumentSession(
     layerId !== undefined &&
     !state.graph.getNode(layerId) &&
     !loaded.has(savedPageOf(sourceId) ?? '')
+  let slotContentIds: ReadonlySet<string> | undefined
+  /** Whether a record is slot content, whose layer is in the instance showing it. */
+  const isSlotContent = (id: string): boolean => {
+    slotContentIds ??= new Set(archive.reader.slotContent.flatMap((record) => idOf(record) ?? []))
+    return slotContentIds.has(id)
+  }
   /**
    * A layer the user deleted stays deleted: nothing that nests one of its components, or that
-   * would sit inside it, is built from the file while that would put it back.
+   * would sit inside it, is built from the file while that would put it back. Slot content
+   * is replaced in its instance by a variant switch or an edit of the slot, and building its
+   * record on the internal canvas puts nothing back there.
    */
   const needsDeletedLayer = ({ contentIds, ancestorIds }: SceneDependencyClosure): boolean =>
     [...contentIds].some((id) => deletedFromUnloadedPage(id, state.componentIds.get(id))) ||
-    [...ancestorIds].some((id) => deletedFromUnloadedPage(id, state.sources.get(id)))
+    [...ancestorIds].some(
+      (id) => deletedFromUnloadedPage(id, state.sources.get(id)) && !isSlotContent(id)
+    )
   /**
    * All or none: the components' joint dependencies are checked before any of them is built, and
    * the load is undone when `accept`, run once they are built, throws.

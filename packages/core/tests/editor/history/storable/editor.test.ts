@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { createHistoryFrame } from '#core-tests/helpers/editor-history'
 import { expectStorableEdit, rebuildGraph } from '#core-tests/helpers/history/storable'
@@ -6,20 +6,13 @@ import { expectStorableEdit, rebuildGraph } from '#core-tests/helpers/history/st
 import { createResizeSnapshot } from '@open-pencil/scene-graph/resize'
 import { slideRows } from '@open-pencil/scene-graph/slides'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { createEditor, type Editor } from '#core/editor'
 import { createDocumentGraph } from '#core/editor/document-settings'
-
-const opened: Editor[] = []
-
-afterEach(() => {
-  for (const editor of opened.splice(0)) editor.dispose()
-})
 
 /** An editor with two frames side by side on its page, the second holding a rectangle. */
 function setup() {
-  const editor = createEditor()
-  opened.push(editor)
+  const editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const card = createHistoryFrame(editor, pageId, { x: 0, y: 0 })
   const box = createHistoryFrame(editor, pageId, { name: 'Box', x: 300, y: 0 })
@@ -30,8 +23,7 @@ function setup() {
 
 /** A deck of two sections, A and B, then C, with its history empty. */
 function deck() {
-  const editor = createEditor()
-  opened.push(editor)
+  const editor = openTestEditor()
   editor.replaceGraph(createDocumentGraph('slides', 'light'))
   const slides = () =>
     slideRows(editor.graph, editor.state.currentPageId).map((row) => row.map(({ id }) => id))
@@ -206,8 +198,7 @@ describe('steps of view state are data', () => {
     expect(editor.state.nodeEditState).toBeNull()
 
     // A stored copy of the history, in an editor on a rebuilt copy of the document, replays it.
-    const twin = createEditor({ graph: rebuildGraph(editor.graph), skipInitialGraphSetup: true })
-    opened.push(twin)
+    const twin = openTestEditor({ graph: rebuildGraph(editor.graph), skipInitialGraphSetup: true })
     twin.state.currentPageId = editor.state.currentPageId
     twin.undo.load(structuredClone(editor.undo.stacks))
     twin.redoAction()

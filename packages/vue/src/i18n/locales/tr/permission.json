@@ -1,0 +1,23 @@
+{
+  "requestTitle": "İzin isteği",
+  "runCommand": "{agent} bu komutu çalıştırsın mı?",
+  "changeFile": "{agent} bu dosyayı değiştirsin mi?",
+  "deleteFile": "{agent} bu dosyayı silsin mi?",
+  "readFile": "{agent} bu dosyayı okusun mu?",
+  "openPage": "{agent} bu sayfayı açsın mı?",
+  "approvePlan": "{agent} bu planla başlasın mı?",
+  "useTool": "{agent} {tool} aracını kullansın mı?",
+  "useServerTool": "{agent}, {server} sunucusundaki {tool} aracını kullansın mı?",
+  "modeTitle": "Araçlar sormadan çalıştırılsın mı?",
+  "modeRequest": "{mode} modunda {agent}, önce size sormadan komut çalıştırır ve dosyaları değiştirir.",
+  "modeAllow": "Modu değiştir",
+  "modeKeep": "Sormaya devam et",
+  "moreAnswers": "Daha fazla yanıt",
+  "moreWaiting": "Bekleyen {count} istek daha",
+  "fileTitle": "Bir ajanın dosya kullanmasına izin verilsin mi?",
+  "fileRead": "{client} {path} yolunu okumak istiyor.",
+  "fileWrite": "{client} {path} yoluna yazmak istiyor.",
+  "fileSomeAgent": "Bir ajan",
+  "fileAllow": "İzin ver",
+  "fileRefuse": "İzin verme"
+}

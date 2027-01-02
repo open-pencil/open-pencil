@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { findLayerByPath, layerPath } from '@open-pencil/scene-graph/behaviours'
+import { findLayerByPath, isWithinLayer, layerPath } from '@open-pencil/scene-graph/behaviours'
 
 describe('layer paths', () => {
   test('round-trip names that contain the path separators', () => {
@@ -14,6 +14,14 @@ describe('layer paths', () => {
       expect(findLayerByPath(graph, root.id, path)?.id).toBe(node.id)
     }
     expect(layerPath(graph, root.id, group.id)).toBe('Row%2F1')
+  })
+
+  test('tell a layer inside another from one whose name starts the same', () => {
+    expect(isWithinLayer('Card/Label', 'Card')).toBe(true)
+    expect(isWithinLayer('Card', 'Card')).toBe(true)
+    expect(isWithinLayer('Card', '')).toBe(true)
+    expect(isWithinLayer('Card two', 'Card')).toBe(false)
+    expect(isWithinLayer('Card', 'Card/Label')).toBe(false)
   })
 
   test('find no layer for a twin suffix that is not an index, even beside an unnamed layer', () => {

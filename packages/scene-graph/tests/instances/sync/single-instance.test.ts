@@ -2,11 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { instanceLayerId } from '@open-pencil/scene-graph/instances'
-
-function must<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Missing ${what}`)
-  return value
-}
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 /** A Button with a label, drawn in a Card, and a Card placed on the page. */
 function buttonInCard() {
@@ -15,11 +11,17 @@ function buttonInCard() {
   const button = graph.createNode('COMPONENT', page, { name: 'Button', width: 80, height: 20 })
   const label = graph.createNode('TEXT', button.id, { name: 'Label', text: 'Buy' })
   const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 200, height: 40 })
-  const cardButton = must(graph.createInstance(button.id, card.id), 'button in card')
-  const placed = must(graph.createInstance(card.id, page), 'placed card')
-  const copy = must(graph.getNode(instanceLayerId(placed.id, [cardButton.id])), 'button copy')
+  const cardButton = expectDefined(graph.createInstance(button.id, card.id), 'button in card')
+  const placed = expectDefined(graph.createInstance(card.id, page), 'placed card')
+  const copy = expectDefined(
+    graph.getNode(instanceLayerId(placed.id, [cardButton.id])),
+    'button copy'
+  )
   const copyLabel = () =>
-    must(graph.getNode(instanceLayerId(placed.id, [cardButton.id, label.id])), 'label copy')
+    expectDefined(
+      graph.getNode(instanceLayerId(placed.id, [cardButton.id, label.id])),
+      'label copy'
+    )
   return { graph, label, cardButton, copy, copyLabel }
 }
 

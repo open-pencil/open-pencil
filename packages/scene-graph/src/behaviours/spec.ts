@@ -2,7 +2,7 @@ import { omitBy } from 'es-toolkit/object'
 
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyDefinition, SceneNode } from '../types'
-import { motionFromSpec, motionToSpec } from '../variables/motion'
+import { motionFromSpec, motionToSpec } from '../variables/motion/spec'
 import { behaviourContract, hasInvalidState } from './kinds'
 import { behaviourProperties, emptyBehaviour, guessInteractionStates, textBinding } from './model'
 import { isNumberRange, type Behaviour, type BehaviourSpec } from './schema'

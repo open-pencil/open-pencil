@@ -5,7 +5,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { layersUnder } from '@open-pencil/test-support/fig/traversal'
+import { layersUnder } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
 

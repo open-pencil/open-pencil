@@ -1,0 +1,1 @@
+- An MCP server the desktop app gave up on while it was starting now exits instead of holding its port for about 30 seconds, so the next start connects and stays connected.

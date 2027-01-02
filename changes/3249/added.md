@@ -1,0 +1,1 @@
+- **Arrange** distributes selected layers by their left, right, top, or bottom edges, or by their centers.

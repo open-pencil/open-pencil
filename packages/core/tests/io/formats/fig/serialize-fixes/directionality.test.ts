@@ -1,14 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
-
-import { pageId } from './helpers'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('Directionality plugin fallback', () => {
   test('text and layout direction roundtrip through export/parse', async () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       name: 'RTL Row',
       layoutMode: 'HORIZONTAL',
       layoutDirection: 'RTL',
@@ -22,8 +21,7 @@ describe('Directionality plugin fallback', () => {
       height: 24
     })
 
-    const bytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(bytes.buffer as ArrayBuffer)
+    const parsed = await reopenFig(graph)
 
     const parsedFrame = [...parsed.getAllNodes()].find((node) => node.name === 'RTL Row')
     const parsedText = [...parsed.getAllNodes()].find((node) => node.type === 'TEXT')

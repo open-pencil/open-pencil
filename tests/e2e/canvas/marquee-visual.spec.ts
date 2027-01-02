@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as MarqueeScenes from '#tests/helpers/canvas/marquee/scene'
 import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
-import { getSelectedIds } from '#tests/helpers/store'
+import { getSelectedCount } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scenes = (page: () => Page) =>
@@ -27,7 +27,7 @@ test('the marquee border stays one pixel wide at 5% zoom', async () => {
   await page.mouse.move(box.x + 450, box.y + 350, { steps: 10 })
   await canvas.waitForRender()
 
-  expect(await getSelectedIds(page), 'the marquee catches one layer').toBe(1)
+  expect(await getSelectedCount(page), 'the marquee catches one layer').toBe(1)
 
   // The marquee's top-left corner against the page, short of the caught layer and its handles.
   expect(await canvas.screenshotCanvasRegion(95, 130)).toMatchSnapshot('marquee-border.png', {

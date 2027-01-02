@@ -94,6 +94,23 @@ export async function openPage(browser: Browser, options?: BrowserContextOptions
   return page
 }
 
+/**
+ * Opens the editor at `url` in the test's own page and waits for it to start; `clear` also removes
+ * the layers the document opens with. Routes, mocks, and a clock the page needs from its first
+ * request go on the page before this call.
+ */
+export async function openEditor(
+  page: Page,
+  url = '/?test',
+  { clear = false }: { clear?: boolean } = {}
+): Promise<CanvasHelper> {
+  await page.goto(url)
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  if (clear) await canvas.clearCanvas()
+  return canvas
+}
+
 export interface EditorSetupOptions {
   /**
    * Lets the spec move the page's clock (`page.clock.runFor`) past the editor's delays, debounces,
@@ -111,9 +128,7 @@ export function useEditorSetup(url = '/?test', options: EditorSetupOptions = {})
   test.beforeAll(async ({ browser }) => {
     page = await openPage(browser)
     if (options.clock) await page.clock.install()
-    await page.goto(url)
-    canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    canvas = await openEditor(page, url)
   })
 
   test.afterAll(async () => {

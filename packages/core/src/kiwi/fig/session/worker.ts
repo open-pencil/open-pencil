@@ -23,15 +23,15 @@ const PROGRESS_INTERVAL_MS = 1000
 const POPULATION_CHUNK_LAYERS = 1000
 
 /**
- * The images that are views of `archive` as the same views of `shipped`, the archive the main
- * thread receives, so the message moves one archive rather than cloning it for its images.
+ * The images or videos that are views of `archive` as the same views of `shipped`, the archive the
+ * main thread receives, so the message moves one archive rather than cloning it for them.
  */
-function imagesOver(
-  images: ReadonlyArray<[string, Uint8Array]>,
+function mediaOver(
+  media: ReadonlyArray<[string, Uint8Array]>,
   archive: ArrayBuffer,
   shipped: ArrayBuffer
 ): Array<[string, Uint8Array]> {
-  return images.map(([hash, bytes]) => [
+  return media.map(([hash, bytes]) => [
     hash,
     bytes.buffer === archive ? new Uint8Array(shipped, bytes.byteOffset, bytes.byteLength) : bytes
   ])
@@ -172,7 +172,11 @@ self.onmessage = async (event: MessageEvent<FigSessionOpenRequest>) => {
     respond(
       {
         type: 'graph',
-        graph: { ...graph, images: imagesOver(graph.images, request.buffer, shipped) },
+        graph: {
+          ...graph,
+          images: mediaOver(graph.images, request.buffer, shipped),
+          videos: mediaOver(graph.videos, request.buffer, shipped)
+        },
         checkpoint: opened.checkpoint(),
         archiveInfo,
         archive: keepsSession ? shipped : undefined

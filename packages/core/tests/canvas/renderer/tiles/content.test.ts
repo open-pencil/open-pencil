@@ -1,21 +1,22 @@
 import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
-  color,
   createGridScene,
   idleRenderer,
   isPending,
-  pixelAt,
   renderFramesWhile,
   renderUntilSettled,
   stillController
 } from '#core-tests/canvas/renderer/tiles/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas'
+import type { SkiaRenderer } from '#core/canvas'
 import type { ImagePreview, ImagePreviewDecoder } from '#core/canvas/images/previews'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
@@ -61,10 +62,10 @@ describe('tile page content changes', () => {
       y: 1000,
       width: 40,
       height: 40,
-      fills: color(0, 0, 1)
+      fills: [solid(0, 0, 1)]
     })
-    const surface = expectDefined(ck.MakeSurface(320, 240), 'preview surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 320, 240)
+    const { surface } = renderer
     const controller = renderer.tiledScene
     renderer.pageId = page.id
     renderer.pageColor = { r: 1, g: 1, b: 1, a: 1 }
@@ -91,40 +92,37 @@ describe('tile page content changes', () => {
     renderer.images.previews.setDecoder(decoder)
     const ready: string[] = []
     renderer.images.onPreviewReady = (readyHash) => ready.push(readyHash)
-    try {
-      const canvas = surface.getCanvas()
-      canvas.clear(ck.WHITE)
-      let result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
-      expect(result.covered).toBe(true)
-      // The preview is still decoding, so the image draws nothing yet.
-      expect(pixelAt(ck, renderer.surface, 160, 120)).toEqual([255, 255, 255, 255])
-      expect(renderer.images.fillUsers.get(hash)).toEqual(new Set([node.id]))
 
-      expectDefined(release, 'release')()
-      await decoded
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0)
-      })
-      expect(ready).toEqual([hash])
+    const canvas = surface.getCanvas()
+    canvas.clear(ck.WHITE)
+    let result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
+    expect(result.covered).toBe(true)
+    // The preview is still decoding, so the image draws nothing yet.
+    expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 255, 255, 255])
+    expect(renderer.images.fillUsers.get(hash)).toEqual(new Set([node.id]))
 
-      // The next frame invalidates only that node's tiles and renders them again.
-      const invalidated = spyOn(controller, 'invalidateNode')
-      renderer.flushDecodedPreviews(graph)
-      expect(invalidated).toHaveBeenCalledWith(node.id, graph, 'refinement')
-      canvas.clear(ck.WHITE)
-      result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
-      expect(result.covered).toBe(true)
-      expect(pixelAt(ck, renderer.surface, 160, 120)).toEqual([255, 0, 0, 255])
-      expect(edges).toEqual([256])
+    expectDefined(release, 'release')()
+    await decoded
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    expect(ready).toEqual([hash])
 
-      // Four times closer, the tiles record the chunk again with a preview for their level.
-      renderer.zoom = 4
-      renderer.images.detailScale = 4
-      result = renderFramesWhile(controller, { renderer, graph }, 10, isPending, 1, 1)
-      expect(edges).toEqual([256, 1024])
-    } finally {
-      renderer.destroy()
-    }
+    // The next frame invalidates only that node's tiles and renders them again.
+    const invalidated = spyOn(controller, 'invalidateNode')
+    renderer.flushDecodedPreviews(graph)
+    expect(invalidated).toHaveBeenCalledWith(node.id, graph, 'refinement')
+    canvas.clear(ck.WHITE)
+    result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
+    expect(result.covered).toBe(true)
+    expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 0, 0, 255])
+    expect(edges).toEqual([256])
+
+    // Four times closer, the tiles record the chunk again with a preview for their level.
+    renderer.zoom = 4
+    renderer.images.detailScale = 4
+    renderFramesWhile(controller, { renderer, graph }, 10, isPending, 1, 1)
+    expect(edges).toEqual([256, 1024])
   })
 
   test('a layer added to one page child keeps the tiles of the others', () => {
@@ -142,7 +140,7 @@ describe('tile page content changes', () => {
         y: 10,
         width: 20,
         height: 20,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(added.id, first.id)
       expect(controller.hasPendingWork()).toBe(true)
@@ -176,9 +174,9 @@ describe('tile page content changes', () => {
         y: 10,
         width: 40,
         height: 40,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
-      const rgbAt = (x: number, y: number) => pixelAt(ck, surface, x, y).slice(0, 3)
+      const rgbAt = (x: number, y: number) => surfacePixels(ck, surface).at(x, y).slice(0, 3)
       renderUntilSettled(controller, { renderer, graph })
       expect(rgbAt(30, 430)).toEqual([255, 0, 0])
       expect(rgbAt(230, 430)).toEqual([255, 255, 255])
@@ -210,7 +208,7 @@ describe('tile page content changes', () => {
       y: 0,
       width: 1280,
       height: 800,
-      fills: color(1, 1, 1),
+      fills: [solid(1, 1, 1)],
       ...frame
     })
     const square = (x: number, y: number) =>
@@ -219,12 +217,12 @@ describe('tile page content changes', () => {
         y,
         width: 80,
         height: 80,
-        fills: color(0.2, 0.4, 0.8)
+        fills: [solid(0.2, 0.4, 0.8)]
       })
     const near = square(40, 40)
     square(1100, 600)
     const { surface, renderer } = idleRenderer(ck, page.id)
-    const rgbAt = (x: number, y: number) => pixelAt(ck, surface, x, y).slice(0, 3)
+    const rgbAt = (x: number, y: number) => surfacePixels(ck, surface).at(x, y).slice(0, 3)
     return { graph, surface, renderer, pageId: page.id, holder, near, rgbAt }
   }
 
@@ -239,7 +237,7 @@ describe('tile page content changes', () => {
       renderUntilSettled(controller, { renderer, graph })
       const farTile = { pageId, level: 1, x: 2, y: 1 }
 
-      graph.updateNode(near.id, { fills: color(1, 0, 0) })
+      graph.updateNode(near.id, { fills: [solid(1, 0, 0)] })
       controller.invalidateNode(near.id, graph)
       const changed = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
 
@@ -365,14 +363,14 @@ describe('tile page content changes', () => {
         y: 300 + Math.floor(index / 10) * 20,
         width: 10,
         height: 10,
-        fills: color(0.5, 0.5, 0.5)
+        fills: [solid(0.5, 0.5, 0.5)]
       })
     }
     const controller = stillController()
     try {
       renderUntilSettled(controller, { renderer, graph })
 
-      graph.updateNode(near.id, { fills: color(1, 0, 0) })
+      graph.updateNode(near.id, { fills: [solid(1, 0, 0)] })
       controller.invalidateNode(near.id, graph)
       const changed = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
 

@@ -1,3 +1,4 @@
+export { FigFileTooLargeError } from './file-bytes'
 export { readFigFile, parseFigFile, type ParseFigFileOptions } from './read'
 export { madeDuplicateResourcesLocal } from './duplicate-resources'
 export {
