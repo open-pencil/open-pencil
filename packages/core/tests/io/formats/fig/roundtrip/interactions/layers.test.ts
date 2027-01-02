@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test'
 
 import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
-import { guidKey, layerNamed, recordsOf } from '#core-tests/helpers/fig/patch'
+import { guidKey, recordsOf } from '#core-tests/helpers/fig/patch'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Interaction, InteractionTransition } from '@open-pencil/scene-graph/interactions'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const push: InteractionTransition = {
   style: 'PUSH_FROM_BOTTOM',
@@ -101,7 +103,7 @@ test('every trigger and action comes back from a saved file', async () => {
     ])
   ]
   graph.updateNode(button.id, { interactions })
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
 
   const names = new Map(
     [

@@ -1,16 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '#core/editor'
-
-const opened: Editor[] = []
-
-afterEach(() => {
-  for (const editor of opened.splice(0)) editor.dispose()
-})
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 function setup() {
-  const editor = createEditor()
-  opened.push(editor)
+  const editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const card = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 100, height: 50 })
   const other = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 10, height: 10 })

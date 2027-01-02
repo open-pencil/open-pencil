@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { seedLargeDocument } from '#tests/helpers/large-document'
 import { measureHitTesting } from '#tests/helpers/performance/hit-testing'
 
@@ -24,10 +23,7 @@ test.describe.serial('large-document performance', () => {
   for (const nodeCount of SCALES) {
     test(`profiles representative ${nodeCount}-node interactions`, async ({ page }, testInfo) => {
       test.setTimeout(120_000)
-      await page.goto('/?test&no-chrome&no-rulers')
-      const canvas = new CanvasHelper(page)
-      await canvas.waitForInit()
-      await canvas.clearCanvas()
+      const canvas = await openEditor(page, '/?test&no-chrome&no-rulers', { clear: true })
       const fixture = await seedLargeDocument(page, nodeCount)
       await canvas.waitForRender()
 

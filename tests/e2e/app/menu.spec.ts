@@ -1,5 +1,6 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { openAppMenu } from '#tests/helpers/menu'
+import { getSelectedCount, getZoom } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
 
@@ -61,15 +62,6 @@ test('Object menu shows Group/Ungroup/Component', async () => {
   await editor.page.keyboard.press('Escape')
 })
 
-function getStoreStateNumber(key: 'selectedIds' | 'zoom') {
-  return editor.page.evaluate((stateKey) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    if (stateKey === 'selectedIds') return store.state.selectedIds.size
-    return store.state.zoom
-  }, key)
-}
-
 test('Move to page is disabled without a selection', async () => {
   await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -100,7 +92,7 @@ test('Move to page is disabled without a selection', async () => {
 
 test('Undo via Edit menu works', async () => {
   await editor.canvas.drawRect(200, 200, 100, 100)
-  const beforeUndo = await getStoreStateNumber('selectedIds')
+  const beforeUndo = await getSelectedCount(editor.page)
   expect(beforeUndo).toBe(1)
 
   await openAppMenu(editor.page, 'Edit')
@@ -109,7 +101,7 @@ test('Undo via Edit menu works', async () => {
   await undoItem.click()
   await editor.canvas.waitForRender()
 
-  const afterUndo = await getStoreStateNumber('selectedIds')
+  const afterUndo = await getSelectedCount(editor.page)
   expect(afterUndo).toBe(0)
 
   await openAppMenu(editor.page, 'Edit')
@@ -144,13 +136,13 @@ test('Zoom to fit via View menu works', async () => {
   await zoomInMenu.locator('[role="menuitem"]', { hasText: 'Zoom in' }).click()
   await editor.canvas.waitForRender()
 
-  const zoomBefore = await getStoreStateNumber('zoom')
+  const zoomBefore = await getZoom(editor.page)
   expect(zoomBefore).toBeGreaterThan(1)
 
   const zoomToFitMenu = await openAppMenu(editor.page, 'View')
   await zoomToFitMenu.locator('[role="menuitem"]', { hasText: 'Zoom to fit' }).click()
   await editor.canvas.waitForRender()
 
-  const zoomAfter = await getStoreStateNumber('zoom')
+  const zoomAfter = await getZoom(editor.page)
   expect(zoomAfter).not.toBe(zoomBefore)
 })

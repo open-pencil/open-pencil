@@ -76,10 +76,6 @@ export function rgbaToOkHCL(color: Color, profile: ColorProfile = 'srgb'): OkHCL
   })
 }
 
-export function serializeOkHCLPayload(payload: OkHCLPayload): string {
-  return OPEN_PENCIL_PLUGIN_DATA.okhcl.encode(payload)
-}
-
 export function parseOkHCLPayload(value: string): OkHCLPayload | null {
   return OPEN_PENCIL_PLUGIN_DATA.okhcl.decode(value) ?? null
 }

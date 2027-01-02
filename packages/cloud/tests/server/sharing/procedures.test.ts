@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
 
-import { asDouble } from '#cloud-tests/helpers/doubles'
 import { contractRoutes } from '#cloud/server/api/contract'
 import type { CloudAPIEnvironment } from '#cloud/server/api/types'
 import type { CloudActor } from '#cloud/server/auth'
 import { cloudErrorHandler, type CloudErrorContext } from '#cloud/server/errors'
 import { createPublicSharingProcedures } from '#cloud/server/sharing'
 import { Hono, type Context } from 'hono'
+
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 const shareId = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
 const actor: CloudActor = { userId: 'user-1', email: 'jane@example.com', name: 'Jane' }

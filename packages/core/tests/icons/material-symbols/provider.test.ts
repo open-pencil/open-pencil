@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { maxOf, minOf } from '@open-pencil/std/arrays'
+import { routeStub } from '@open-pencil/test-support/fetch'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { createMaterialSymbolsProvider } from '#core/icons/material-symbols/provider'
@@ -24,8 +25,7 @@ async function setup(failing: readonly string[] = []) {
     join(FIXTURES, 'fonts', 'MaterialSymbolsRounded-home-dark_mode.ttf')
   ).arrayBuffer()
   const requests: URL[] = []
-  const google = async (input: string | URL | Request) => {
-    const url = new URL(String(input))
+  const google = routeStub((url) => {
     requests.push(url)
     const names = url.searchParams.get('icon_names')?.split(',') ?? []
     if (url.pathname === '/css2' && names.some((name) => failing.includes(name)))
@@ -38,10 +38,8 @@ async function setup(failing: readonly string[] = []) {
     )
     if (url.hostname === 'cdn.jsdelivr.net' && list?.[1]) return new Response(CODEPOINTS[list[1]])
     return new Response(null, { status: 404 })
-  }
-  const provider = createMaterialSymbolsProvider(
-    Object.assign(google, { preconnect: fetch.preconnect })
-  )
+  })
+  const provider = createMaterialSymbolsProvider(google)
   return { provider, requests }
 }
 

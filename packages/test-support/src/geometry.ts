@@ -59,16 +59,45 @@ export function applyFixtureTransform(node: FixtureNode, point: Vector): Vector 
   }
 }
 
-/** A closed polygon as a `fillGeometry` commands blob: a move, a line per corner, and a close. */
-export function polygonBlob(points: readonly Vector[]): Uint8Array {
-  const blob = new Uint8Array(points.length * 9 + 1)
+/** A corner of a commands blob, as a vector or an `[x, y]` pair. */
+type BlobPoint = Vector | readonly [x: number, y: number]
+
+/** Closed straight contours as a `fillGeometry` commands blob: a move, lines, and a close for each. */
+export function contoursBlob(contours: readonly (readonly BlobPoint[])[]): Uint8Array {
+  const blob = new Uint8Array(contours.reduce((size, points) => size + points.length * 9 + 1, 0))
   const view = new DataView(blob.buffer)
-  points.forEach(({ x, y }, index) => {
-    blob[index * 9] = index === 0 ? 1 : 2
-    view.setFloat32(index * 9 + 1, x, true)
-    view.setFloat32(index * 9 + 5, y, true)
-  })
+  let offset = 0
+  for (const points of contours) {
+    for (const [index, point] of points.entries()) {
+      const [x, y] = 'x' in point ? [point.x, point.y] : point
+      blob[offset] = index === 0 ? 1 : 2
+      view.setFloat32(offset + 1, x, true)
+      view.setFloat32(offset + 5, y, true)
+      offset += 9
+    }
+    offset += 1
+  }
   return blob
+}
+
+/** One closed polygon as a `fillGeometry` commands blob. */
+export function polygonBlob(points: readonly BlobPoint[]): Uint8Array {
+  return contoursBlob([points])
+}
+
+/** A closed rectangle, clockwise from its top left, as a `fillGeometry` commands blob. */
+export function rectBlob({ x, y, width, height }: Rect): Uint8Array {
+  return polygonBlob([
+    [x, y],
+    [x + width, y],
+    [x + width, y + height],
+    [x, y + height]
+  ])
+}
+
+/** A lone move to `x`, `y`: the shortest commands blob, for tests that only follow a point. */
+export function moveBlob(x: number, y: number): Uint8Array {
+  return polygonBlob([[x, y]]).slice(0, 9)
 }
 
 /** A rectangle at `x`, `y` of the given size. */

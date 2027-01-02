@@ -72,7 +72,7 @@ export function resizeTextNodeForEdit(
 export function textSnapshotChanged(before: TextEditSnapshot, after: TextEditSnapshot): boolean {
   return (
     before.text !== after.text ||
-    !styleRunsEqual(before.styleRuns, after.styleRuns) ||
+    !isEqual(before.styleRuns, after.styleRuns) ||
     !isEqual(before.textParagraphs, after.textParagraphs) ||
     (after.size !== undefined && !sizeEqual(before.size ?? {}, after.size))
   )
@@ -80,34 +80,4 @@ export function textSnapshotChanged(before: TextEditSnapshot, after: TextEditSna
 
 function sizeEqual(a: TextEditSizeSnapshot, b: TextEditSizeSnapshot): boolean {
   return a.width === b.width && a.height === b.height
-}
-
-function styleRunsEqual(a: StyleRun[], b: StyleRun[]): boolean {
-  if (a.length !== b.length) return false
-  return a.every((run, index) => styleRunEqual(run, b[index]))
-}
-
-function styleRunEqual(a: StyleRun, b: StyleRun): boolean {
-  return a.start === b.start && a.length === b.length && styleEqual(a.style, b.style)
-}
-
-function styleEqual(a: StyleRun['style'], b: StyleRun['style']): boolean {
-  return (
-    a.fontWeight === b.fontWeight &&
-    a.italic === b.italic &&
-    a.textDecoration === b.textDecoration &&
-    a.fontSize === b.fontSize &&
-    a.fontFamily === b.fontFamily &&
-    isEqual(a.letterSpacing, b.letterSpacing) &&
-    isEqual(a.lineHeight, b.lineHeight) &&
-    fillsEqual(a.fills ?? [], b.fills ?? [])
-  )
-}
-
-function fillsEqual(
-  a: NonNullable<StyleRun['style']['fills']>,
-  b: NonNullable<StyleRun['style']['fills']>
-) {
-  if (a.length !== b.length) return false
-  return a.every((fill, index) => isEqual(fill, b[index]))
 }

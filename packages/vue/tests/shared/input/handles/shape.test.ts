@@ -1,15 +1,11 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { resolveShapeHandleHover } from '#vue/shared/input/handles/shape'
 
-let editor: Editor
-
-afterEach(() => editor.dispose())
-
 test('a pointer left on a selected shape’s corner shows its handles at any zoom', () => {
-  editor = createEditor()
+  const editor = openTestEditor()
   const page = editor.state.currentPageId
   const rect = editor.graph.createNode('RECTANGLE', page, { width: 449, height: 336 }).id
   editor.select([rect])

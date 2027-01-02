@@ -117,9 +117,7 @@ export async function openCloudShareLink(link: CloudShareLink): Promise<'opened'
   const { document, resolution } = shared
   const bytes = await downloadCloudDocument(document, (input, init) => storageFetch(input, init))
   const name = document.document.name
-  const store = await openFileInNewTab(
-    new File([Uint8Array.from(bytes)], `${name}.fig`, { type: 'application/octet-stream' })
-  )
+  const store = await openFileInNewTab({ name: `${name}.fig`, bytes })
   rememberShareLinkTab(store, link)
   // The copy may open in a reused tab still in this link's room as a guest, whose ticket would
   // hold it to the guest's permission; it joins again below with this one's.

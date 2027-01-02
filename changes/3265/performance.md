@@ -1,0 +1,1 @@
+- Large Cloud documents that stopped opening after being edited take the server less memory to open.

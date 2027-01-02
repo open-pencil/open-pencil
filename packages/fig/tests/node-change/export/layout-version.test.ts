@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 
-import { FigBlobTable, nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 const read = (fields: Partial<NodeChange>) =>
   nodeChangeToProps({ type: 'FRAME', ...fields } as NodeChange, []).shrinksPastPadding
@@ -11,14 +12,7 @@ const read = (fields: Partial<NodeChange>) =>
 function serialize(fields: Partial<SceneNode>) {
   const graph = new SceneGraph()
   const node = graph.createNode('FRAME', graph.getPages()[0].id, fields)
-  return sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )[0].stackLayoutVersion
+  return layerRecord(graph, node).stackLayoutVersion
 }
 
 test('an auto layout frame saved without a layout version can shrink past its padding', () => {
@@ -40,13 +34,6 @@ test('a legacy frame without auto layout reads back as it stays in the editor', 
     shrinksPastPadding: true
   })
   graph.updateNode(node.id, { layoutMode: 'NONE' })
-  const [saved] = sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )
+  const saved = layerRecord(graph, node)
   expect(read(saved)).toBe(node.shrinksPastPadding)
 })

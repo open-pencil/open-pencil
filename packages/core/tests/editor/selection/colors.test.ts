@@ -6,32 +6,28 @@ import {
   selectionColors,
   selectionColorsShown
 } from '@open-pencil/core'
-import type { Fill } from '@open-pencil/scene-graph'
 import { createSticky, stickySublayers } from '@open-pencil/scene-graph/generated'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { paint } from '@open-pencil/test-support/paints'
 
 const RED = { r: 1, g: 0.3, b: 0.2, a: 1 }
 const BLUE = { r: 0.2, g: 0.4, b: 1, a: 1 }
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 const GREY = { r: 0.85, g: 0.85, b: 0.85, a: 1 }
 
-function solid(color: Color, opacity = 1): Fill {
-  return { type: 'SOLID', color, opacity, visible: true }
-}
-
 // The layers Figma desktop 126 was probed with.
 function setup() {
   const editor = createEditor()
   const { graph } = editor
   const pageId = graph.getPages()[0].id
-  const frame = graph.createNode('FRAME', pageId, { fills: [solid(BLUE)] })
-  graph.createNode('RECTANGLE', frame.id, { fills: [solid(GREY)] })
+  const frame = graph.createNode('FRAME', pageId, { fills: [paint(BLUE)] })
+  graph.createNode('RECTANGLE', frame.id, { fills: [paint(GREY)] })
   const rectA = graph.createNode('RECTANGLE', pageId, {
-    fills: [solid(RED)],
-    strokes: [{ ...solid(BLACK), weight: 2, align: 'INSIDE' }]
+    fills: [paint(RED)],
+    strokes: [{ ...paint(BLACK), weight: 2, align: 'INSIDE' }]
   })
   const rectB = graph.createNode('RECTANGLE', pageId, {
-    fills: [solid(RED)],
+    fills: [paint(RED)],
     effects: [
       {
         type: 'DROP_SHADOW',
@@ -43,8 +39,8 @@ function setup() {
       }
     ]
   })
-  const ellipse = graph.createNode('ELLIPSE', pageId, { fills: [solid(BLUE)] })
-  const text = graph.createNode('TEXT', pageId, { fills: [solid(BLACK)] })
+  const ellipse = graph.createNode('ELLIPSE', pageId, { fills: [paint(BLUE)] })
+  const text = graph.createNode('TEXT', pageId, { fills: [paint(BLACK)] })
   return {
     graph,
     frame: frame.id,

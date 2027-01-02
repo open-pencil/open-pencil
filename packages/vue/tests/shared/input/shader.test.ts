@@ -1,11 +1,6 @@
-import { afterEach, beforeAll, expect, test } from 'bun:test'
+import { beforeAll, expect, test } from 'bun:test'
 
-import {
-  createEditor,
-  shaderHandleLayout,
-  type Editor,
-  type PlacedShaderHandle
-} from '@open-pencil/core'
+import { shaderHandleLayout, type Editor, type PlacedShaderHandle } from '@open-pencil/core'
 import { loadShaderCatalog } from '@open-pencil/core/shaders'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -16,6 +11,7 @@ import {
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { tryStartShaderDrag } from '#vue/shared/input/shader'
 import type { DragState } from '#vue/shared/input/types'
@@ -25,8 +21,6 @@ let editor: Editor
 beforeAll(async () => {
   await loadShaderCatalog()
 })
-afterEach(() => editor.dispose())
-
 const AURORA: ShaderPreset = { components: [{ type: 'Aurora', props: { speed: 1 } }] }
 
 test('a handle drag keeps what another edit wrote to the shader while it was dragged', () => {
@@ -38,7 +32,7 @@ test('a handle drag keeps what another edit wrote to the shader while it was dra
     fills: [paint]
   })
   graph.updateNode(node.id, { pluginData: withShaderPaints(node, [paint], [shader]) })
-  editor = createEditor({ graph })
+  editor = openTestEditor({ graph })
   editor.state.shaderEdit = { nodeId: node.id, list: 'fills', index: 0, component: 0 }
   const center = expectDefined(
     shaderHandleLayout(editor.graph, editor.state.shaderEdit, editor.state).find(
@@ -77,7 +71,7 @@ function shaderLayer(preset: ShaderPreset) {
     fills: [paint]
   })
   graph.updateNode(node.id, { pluginData: withShaderPaints(node, [paint], [shader]) })
-  editor = createEditor({ graph })
+  editor = openTestEditor({ graph })
   const edit = { nodeId: node.id, list: 'fills' as const, index: 0, component: 0 }
   editor.state.shaderEdit = edit
   const handle = (test: (handle: PlacedShaderHandle) => boolean) =>

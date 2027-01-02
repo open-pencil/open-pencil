@@ -1,0 +1,1 @@
+- On macOS, the desktop app opens files larger than 100 MiB, from disk and from storage.

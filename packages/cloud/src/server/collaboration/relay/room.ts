@@ -2,9 +2,10 @@ import { RELAY_CLOSE, relayServerMessages, type RelayServerFrame } from '#cloud/
 
 import { COLLAB_ACTIONS, decodeRoomUpdate, RELAY_SERVER_PEER } from '@open-pencil/collab'
 
+import { compactionDue } from './compaction'
 import type { RelayPeer, RelaySocket } from './connection'
 import type { RoomLog } from './log'
-import type { RoomState } from './state'
+import type { RoomState, SyncAnswer } from './state'
 
 /**
  * What an editor's next sync reply to the relay answers: what it holds that the room lacks, asked
@@ -137,6 +138,10 @@ export const DELETION_MARKS_RESERVE_BYTES = 64 * 1024
  */
 const DELETION_MARKS_RESERVE_FROM_BYTES = 16 * DELETION_MARKS_RESERVE_BYTES
 
+/** The size additions may bring a room of `limit` to. */
+const additionsBudget = (limit: number) =>
+  limit >= DELETION_MARKS_RESERVE_FROM_BYTES ? limit - DELETION_MARKS_RESERVE_BYTES : limit
+
 /**
  * Whether `update` leaves the room within `limit`. The room counts each update whole until it
  * merges them, which shares their bookkeeping, so a room past its limit by that count is merged
@@ -148,10 +153,10 @@ const DELETION_MARKS_RESERVE_FROM_BYTES = 16 * DELETION_MARKS_RESERVE_BYTES
  */
 function fits(state: RoomState, update: PeerUpdate, limit: number) {
   const size = update.data.byteLength
-  const reserve = limit >= DELETION_MARKS_RESERVE_FROM_BYTES ? DELETION_MARKS_RESERVE_BYTES : 0
-  if (state.bytes + size <= limit - reserve) return true
+  const budget = additionsBudget(limit)
+  if (state.bytes + size <= budget) return true
   state.encode()
-  if (state.bytes + size <= limit - reserve) return true
+  if (state.bytes + size <= budget) return true
   if (!state.deletesOnlyHeld(update.data)) return false
   if (!update.adds) return true
   return update.deletes && state.bytes + size <= limit && state.addsOnlyDeletionMarks(update.data)
@@ -200,19 +205,19 @@ export function answerAsServer(
   limit: number
 ): boolean {
   if (namespace === COLLAB_ACTIONS.syncStep1) {
-    let reply: Uint8Array
+    let answer: SyncAnswer
     try {
-      reply = content.state.syncReply(payload)
+      answer = content.state.syncReply(payload)
     } catch {
       peer.socket.close(RELAY_CLOSE.protocol, 'Malformed state vector')
       return false
     }
-    send(peer.socket, {
-      type: 'message',
-      namespace: COLLAB_ACTIONS.syncReply,
-      from: RELAY_SERVER_PEER,
-      payload: reply
-    })
+    const answerWith = (namespace: string, payload: Uint8Array) =>
+      send(peer.socket, { type: 'message', namespace, from: RELAY_SERVER_PEER, payload })
+    // The latest edits go first, since an editor takes the reply as having all of the room, and
+    // shares its own document into a room that then holds none.
+    if (answer.latest) answerWith(COLLAB_ACTIONS.yjsUpdate, answer.latest)
+    answerWith(COLLAB_ACTIONS.syncReply, answer.reply)
     return false
   }
   if (namespace !== COLLAB_ACTIONS.syncReply) return false
@@ -220,7 +225,9 @@ export function answerAsServer(
   const answers = asked?.shift()
   if (asked?.length === 0) content.asked.delete(peer.id)
   if (answers?.kind !== 'copy') return applyToRoom(content, peer, namespace, payload, limit)
-  const compacted = compactWithCopy(content, payload, limit)
+  // Freeing what the room deleted is worth a merge; sparing one is not.
+  const merge = compactionDue(content, limit)
+  const compacted = compactWithCopy(content, payload, limit, merge)
   // A copy that did not shrink the room counts too, so the relay asks again only once it grew
   // and deleted more.
   content.compactedBytes = content.state.bytes
@@ -235,10 +242,15 @@ export function answerAsServer(
  * a copy it cannot read, or one past the room's limit, is dropped rather than held against the
  * editor; the room stays as it was.
  */
-function compactWithCopy(content: RoomContent, payload: Uint8Array, limit: number): boolean {
+function compactWithCopy(
+  content: RoomContent,
+  payload: Uint8Array,
+  limit: number,
+  merge: boolean
+): boolean {
   try {
     const copy = decodeRoomUpdate(payload, { limit, compressed: true })
-    return copy !== null && content.log.compactWith(copy)
+    return copy !== null && content.log.compactWith(copy, { merge, budget: additionsBudget(limit) })
   } catch {
     return false
   }

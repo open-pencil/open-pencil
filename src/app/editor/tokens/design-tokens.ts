@@ -22,6 +22,12 @@ import { copyPendingText } from '@/app/editor/clipboard/text'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 
+/**
+ * What a token archive's files may unpack to, far more than any design system's tokens take; a
+ * small archive can otherwise inflate to gigabytes.
+ */
+export const MAX_UNPACKED_BYTES = 100 * 1024 * 1024
+
 /** Files a token import reads: JSON token files, archives of them, or a DESIGN.md. */
 export const DESIGN_TOKEN_FILE_ACCEPT = '.json,.tokens,.zip,.md'
 
@@ -84,6 +90,22 @@ function insidePickedFolder(file: File): string {
   return path ? path.slice(path.indexOf('/') + 1) : file.name
 }
 
+/** A token archive's token files, refused once they declare more than one may unpack to. */
+function unzipTokenFiles(archive: ArrayBuffer): Record<string, Uint8Array> {
+  let unpacked = 0
+  return unzipSync(new Uint8Array(archive), {
+    // Counted before each entry inflates: a stored one copies `size` bytes, whatever it declares.
+    filter: ({ name, size, originalSize }) => {
+      if (!isTokenFile(name)) return false
+      unpacked += Math.max(size, originalSize)
+      if (unpacked > MAX_UNPACKED_BYTES) {
+        throw new Error('This archive unpacks to more than 100 MB and cannot be imported.')
+      }
+      return true
+    }
+  })
+}
+
 /**
  * Picked files as token sources: JSON as it is, archives unpacked. A folder's files keep their
  * paths inside it, which is how a resolver's `$ref`s and per-folder collections find them.
@@ -95,10 +117,7 @@ async function readDesignTokenFiles(files: readonly File[]): Promise<DesignToken
     // A zip picked on its own is a token archive; one sitting in a picked folder is
     // incidental to it (e.g. an unrelated download) and must not abort the import.
     if (/\.zip$/i.test(file.name) && !file.webkitRelativePath) {
-      const archive = unzipSync(new Uint8Array(await file.arrayBuffer()), {
-        filter: (entry) => isTokenFile(entry.name)
-      })
-      for (const [name, bytes] of Object.entries(archive))
+      for (const [name, bytes] of Object.entries(unzipTokenFiles(await file.arrayBuffer())))
         sources.push({ path: name, text: strFromU8(bytes) })
     } else if (
       (isDesignMarkdownFileName(file.name) && isVisible(insidePickedFolder(file))) ||

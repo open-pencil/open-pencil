@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 describe('INSTANCE_SWAP component property round trip', () => {
   test('defaultValue, preferredValues, and componentId survive a save/reload cycle', async () => {
@@ -37,8 +37,7 @@ describe('INSTANCE_SWAP component property round trip', () => {
       componentPropertyAssignments: { 'prop:iconswap01': iconB.id }
     })
 
-    const exported = await exportFigFile(graph)
-    const reloaded = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reloaded = await reopenFig(graph)
 
     const reloadedButton = [...reloaded.getAllNodes()].find(
       (n) => n.type === 'COMPONENT' && n.name === 'Button'

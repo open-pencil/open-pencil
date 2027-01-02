@@ -38,7 +38,13 @@ class EditedOpeningTabError extends Error {
   }
 }
 
-function isDOMImportFile(file: File): boolean {
+/**
+ * A file the browser granted, or one whose bytes are already read. Those are never wrapped in a
+ * File to be read back: WebKit fails to read one over 100 MiB on macOS 27.3.
+ */
+export type DesignFile = File | { name: string; bytes: Uint8Array }
+
+function isDOMImportFile(file: DesignFile): boolean {
   return /\.(html?|xhtml)$/i.test(file.name)
 }
 
@@ -78,7 +84,7 @@ export interface OpenInTabOptions {
  * a web page is imported as a DOM document; any other is read as the format its name says.
  */
 export async function openFileInNewTab(
-  file: File,
+  file: DesignFile,
   options: OpenInTabOptions = {}
 ): Promise<EditorStore> {
   const { handle, path, signal, webPage } = options
@@ -107,7 +113,7 @@ export async function openFileInNewTab(
 }
 
 function decideFileOpen(
-  file: File,
+  file: DesignFile,
   identity: DocumentSourceIdentity,
   kind: 'dom-import' | 'document-open',
   { path, signal, webPage }: OpenInTabOptions
@@ -164,7 +170,7 @@ function decideFileOpen(
 type OwnedFileOpen = Extract<Awaited<ReturnType<typeof decideFileOpen>>, { kind: 'owner' }>
 
 async function finishFileOpen(
-  file: File,
+  file: DesignFile,
   kind: 'dom-import' | 'document-open',
   { handle, path, webPage, modified }: OpenInTabOptions,
   { pendingOpen, opening, load, reused, openingName }: OwnedFileOpen
@@ -182,7 +188,8 @@ async function finishFileOpen(
   try {
     load.signal.throwIfAborted()
     if (kind === 'dom-import') {
-      await store.openDOMFile(file, {
+      const page = file instanceof File ? file : new File([Uint8Array.from(file.bytes)], file.name)
+      await store.openDOMFile(page, {
         handle,
         path,
         webPage,
@@ -191,7 +198,7 @@ async function finishFileOpen(
         setName
       })
     } else {
-      const time = modified ?? (handle ? file.lastModified : null)
+      const time = modified ?? (handle && 'lastModified' in file ? file.lastModified : null)
       await showFileGraph(store, file, { handle, path, modified: time }, load, beforeReplace)
     }
     if (pendingOpen.cancelledByCallers) load.signal.throwIfAborted()
@@ -228,7 +235,7 @@ async function finishFileOpen(
 
 async function showFileGraph(
   store: EditorStore,
-  file: File,
+  file: DesignFile,
   {
     handle,
     path,
@@ -244,14 +251,17 @@ async function showFileGraph(
   let sourceFormat: string
   if (isFig) {
     load.update({ phase: 'decoding', detail: file.name })
-    imported = await readFigDocument(file, load.signal)
+    imported = await readFigDocument(file instanceof File ? file : file.bytes, load.signal)
     sourceFormat = 'fig'
   } else {
-    const data = new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
+    const data =
+      file instanceof File
+        ? new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
+        : file.bytes
     const reading = io.readDocument(
       {
         name: file.name,
-        mimeType: file.type || undefined,
+        mimeType: file instanceof File ? file.type || undefined : undefined,
         data,
         readAsset: documentAssetReader(path)
       },

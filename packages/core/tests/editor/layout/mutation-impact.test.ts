@@ -6,17 +6,14 @@ import {
   buildConnectorSublayers,
   connectorSublayers
 } from '@open-pencil/scene-graph/connectors'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { createLayoutRunner } from '#core/layout/mutations'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
 
 describe('mutation layout reconciliation', () => {
   test('reflows the previous parent after deletion', async () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = graph.createNode('FRAME', page, {
       layoutMode: 'HORIZONTAL',
       primaryAxisSizing: 'HUG',
@@ -35,7 +32,7 @@ describe('mutation layout reconciliation', () => {
 
   test('reflows old and new parents after reparenting', async () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const left = graph.createNode('FRAME', page, {
       layoutMode: 'HORIZONTAL',
       primaryAxisSizing: 'HUG',
@@ -60,7 +57,7 @@ describe('mutation layout reconciliation', () => {
 
   test('keeps a hugging parent at its size when its last child moves out', async () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const hug = {
       layoutMode: 'HORIZONTAL',
       primaryAxisSizing: 'HUG',
@@ -81,7 +78,7 @@ describe('mutation layout reconciliation', () => {
 
   test('renaming a layer a connector joins keeps the route the connector has', async () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const from = graph.createNode('RECTANGLE', page, { width: 100, height: 100 })
     const to = graph.createNode('RECTANGLE', page, { x: 400, width: 100, height: 100 })
     const connector = graph.createNode('CONNECTOR', page, {

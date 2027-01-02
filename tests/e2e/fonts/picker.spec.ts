@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { mockGoogleFonts } from '#tests/helpers/fonts/google'
 
@@ -9,9 +8,7 @@ async function openTypographyForText(page: Page) {
   // The browser's web fonts come from Fontsource: an empty catalog keeps its families, and the
   // lookups the picker and a chosen family make, out of the list without reaching the service.
   await mockFontsource(page, [])
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
 
   return page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

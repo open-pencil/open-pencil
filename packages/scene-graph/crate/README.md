@@ -21,8 +21,10 @@ for variable in variables.variables() {
 }
 
 let expansion = document.expand_page(0).expect("the document has a page");
-let properties = document.properties(&expansion)?;
-for layer in bindings::bound_values(&document, &expansion, &properties, &variables)? {
+let records = document.records();
+let blobs = document.blobs()?;
+let properties = records.properties(&expansion)?;
+for layer in bindings::bound_values(&properties, &variables, &blobs)? {
     let mut fields = (*properties.of(layer.occurrence)?).clone();
     bindings::apply(&mut fields, layer.shown());
     println!("{:?}", fields.name());
@@ -48,8 +50,10 @@ renderer can measure its result, and a rotated, skewed, or flipped one keeps the
 
 `tree::Tree` opens a document's pages one at a time, each with the components it uses, and gives
 every layer its id, its parent, its children, the component it shows, and the component properties
-it defines, binds, and assigns. `Tree::overrides` lists the fields each instance changes from its
-component, on itself and on the layers inside it; the value of each is what the layer shows.
+it defines, binds, and assigns. `LayerRecords::details` lists the fields each instance changes from its
+component, on itself and on the layers inside it; the value of each is what the layer shows. `Tree::records`
+holds the records the layers are converted from, which `LayerRecords::page` gives the other steps,
+so that each is read once.
 
 The `exports` feature adds the raw functions a WebAssembly host calls; leave it off when
 depending on the crate.

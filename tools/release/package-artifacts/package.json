@@ -17,6 +17,7 @@
     "test": "bun test tests"
   },
   "dependencies": {
+    "@open-pencil/std": "workspace:*",
     "@publint/pack": "^0.1.5",
     "binaryen": "132.0.0",
     "pkg-types": "^2.3.1",

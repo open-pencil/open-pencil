@@ -6,19 +6,14 @@ import { importClipboardNodes } from '@open-pencil/core/clipboard'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('importClipboardNodes: undo redo', () => {
   it('undo removes all imported nodes including children', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -61,13 +56,7 @@ describe('importClipboardNodes: undo redo', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -135,13 +124,7 @@ describe('importClipboardNodes: undo redo', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },

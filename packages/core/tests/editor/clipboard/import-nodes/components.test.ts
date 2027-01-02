@@ -5,19 +5,14 @@ import { createClipboardGraph } from '#core-tests/helpers/clipboard'
 import { importClipboardNodes } from '@open-pencil/core/clipboard'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('importClipboardNodes: components', () => {
   it('maps SYMBOL type to COMPONENT with auto-layout', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -73,13 +68,7 @@ describe('importClipboardNodes: components', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       // Component with a child
       {
         guid: { sessionID: 1, localID: 10 },
@@ -130,13 +119,7 @@ describe('importClipboardNodes: components', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page 1'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page 1' }),
       // Internal Only Canvas with component
       {
         guid: { sessionID: 99, localID: 2 },
@@ -198,13 +181,7 @@ describe('importClipboardNodes: components', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       // Frame containing an instance whose component is NOT in the clipboard
       {
         guid: { sessionID: 0, localID: 10 },
@@ -251,13 +228,7 @@ describe('importClipboardNodes: components', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page 1'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page 1' }),
       {
         guid: { sessionID: 99, localID: 2 },
         parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '"' },

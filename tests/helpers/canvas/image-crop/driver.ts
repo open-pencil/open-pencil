@@ -10,6 +10,7 @@ import type { CanvasHelper } from '#tests/helpers/canvas'
 import { pageScene, showView, type SceneName } from '#tests/helpers/canvas/page-scene'
 import { propertyItem } from '#tests/helpers/properties'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
+import { getSelectedIds } from '#tests/helpers/store'
 
 import type * as ImageCropScenes from './scene'
 
@@ -175,7 +176,7 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
     },
 
     selectedIds(): Promise<string[]> {
-      return page().evaluate(() => [...(window.openPencil?.getStore?.().state.selectedIds ?? [])])
+      return getSelectedIds(page())
     },
 
     async outsideClick(scene: ImageCropScenes.ImageCropScene) {

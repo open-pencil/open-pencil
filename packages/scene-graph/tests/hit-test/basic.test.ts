@@ -1,15 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { SOLID_FILL } from '@open-pencil/test-support/scene'
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
+import { SOLID_FILL, firstPageId } from '@open-pencil/test-support/scene'
 describe('hitTest — hidden nodes', () => {
   test('visible node at point is found', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const rect = graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'R',
@@ -26,7 +22,7 @@ describe('hitTest — hidden nodes', () => {
 
   test('hidden node (visible: false) is skipped', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'R',
@@ -43,7 +39,7 @@ describe('hitTest — hidden nodes', () => {
 
   test('hidden child inside visible frame is skipped', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'F',
       x: 0,
@@ -70,7 +66,7 @@ describe('hitTest — hidden nodes', () => {
 describe('hitTest — locked nodes', () => {
   test('a locked container and its layers are not hit', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     // A locked GROUP (transparent container) with a child at the same point
     const group = graph.createNode('GROUP', page, {
       name: 'G',
@@ -96,7 +92,7 @@ describe('hitTest — locked nodes', () => {
 
   test('unlocked container recurses to child', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'F',
       x: 0,
@@ -122,7 +118,7 @@ describe('hitTest — locked nodes', () => {
 describe('hitTest — opacity', () => {
   test('zero-opacity node is still hit-testable', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const rect = graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'R',
@@ -150,7 +146,7 @@ describe('hitTest — point outside all nodes', () => {
 
   test('returns null for point outside node bounds', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'R',
@@ -168,7 +164,7 @@ describe('hitTest — point outside all nodes', () => {
 describe('hitTest — deep mode', () => {
   test('hitTestDeep returns deep container for opaque containers', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const component = graph.createNode('COMPONENT', page, {
       name: 'C',
       x: 0,
@@ -199,7 +195,7 @@ describe('hitTest — deep mode', () => {
 describe('hitTest — z-order (last child wins)', () => {
   test('overlapping children: last in childIds array is hit', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const rect1 = graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'R1',

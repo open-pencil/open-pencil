@@ -6,13 +6,10 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords, childOf } from '@open-pencil/test-support/fig/page'
 
 function at(x: number, y: number) {
   return { m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y }
-}
-
-function child(parent: number, position: string) {
-  return { parentIndex: { guid: guid(parent), position } }
 }
 
 const CARD_ID = '1:3'
@@ -20,12 +17,11 @@ const PANEL_INSTANCE_ID = '1:8'
 
 function nestedBarRecords(): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', ...child(0, '!') },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'SYMBOL',
-      ...child(1, '!'),
+      ...childOf(1, '!'),
       size: { x: 86, y: 24 },
       transform: at(0, 0),
       stackChildAlignSelf: 'STRETCH',
@@ -36,7 +32,7 @@ function nestedBarRecords(): NodeChange[] {
     {
       guid: guid(3),
       type: 'SYMBOL',
-      ...child(1, '"'),
+      ...childOf(1, '"'),
       size: { x: 120, y: 96 },
       transform: at(200, 0),
       stackMode: 'VERTICAL',
@@ -46,7 +42,7 @@ function nestedBarRecords(): NodeChange[] {
     {
       guid: guid(4),
       type: 'INSTANCE',
-      ...child(3, '!'),
+      ...childOf(3, '!'),
       size: { x: 86, y: 24 },
       transform: at(17, 0),
       symbolData: { symbolID: guid(2) }
@@ -54,14 +50,14 @@ function nestedBarRecords(): NodeChange[] {
     {
       guid: guid(5),
       type: 'SYMBOL',
-      ...child(1, '#'),
+      ...childOf(1, '#'),
       size: { x: 120, y: 96 },
       transform: at(400, 0)
     },
     {
       guid: guid(7),
       type: 'INSTANCE',
-      ...child(5, '!'),
+      ...childOf(5, '!'),
       size: { x: 120, y: 96 },
       transform: at(0, 0),
       symbolData: { symbolID: guid(3) }
@@ -69,7 +65,7 @@ function nestedBarRecords(): NodeChange[] {
     {
       guid: guid(8),
       type: 'INSTANCE',
-      ...child(1, '$'),
+      ...childOf(1, '$'),
       size: { x: 120, y: 96 },
       transform: at(600, 0),
       symbolData: { symbolID: guid(5) }

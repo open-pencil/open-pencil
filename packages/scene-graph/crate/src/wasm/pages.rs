@@ -3,7 +3,7 @@
 use std::error::Error;
 
 use open_pencil_fig::index::guid_string;
-use open_pencil_fig::{Document, Expansion, Properties};
+use open_pencil_fig::{Document, Properties};
 use serde::Serialize;
 use typed_index_collections::TiVec;
 
@@ -30,8 +30,9 @@ pub(super) fn page_id(document: &Document, page: usize) -> Id {
 /// Every page with what `layers` gives for its occurrences, in tree order.
 pub(super) fn pages<L>(
     document: &Document,
-    layers: impl Fn(&Expansion<'_>, &Properties<'_>) -> open_pencil_fig::Result<Vec<L>>,
+    layers: impl Fn(&Properties<'_>) -> open_pencil_fig::Result<Vec<L>>,
 ) -> open_pencil_fig::Result<Pages<Vec<L>>> {
+    let records = document.records();
     let mut pages = Vec::new();
     for page in 0..document.index.pages.len() {
         let Some(expansion) = document.expand_page(page) else {
@@ -39,7 +40,7 @@ pub(super) fn pages<L>(
         };
         pages.push(Page {
             id: page_id(document, page),
-            layers: layers(&expansion, &document.properties(&expansion)?)?,
+            layers: layers(&records.properties(&expansion)?)?,
         });
     }
     Ok(Pages { pages })
@@ -49,8 +50,8 @@ pub(super) fn pages<L>(
 /// gives it a value; `None` for a record that makes no layer.
 pub(super) fn layers(document: &Document) -> Result<Pages<Vec<Option<Layer>>>, Box<dyn Error>> {
     let blobs = document.blobs()?;
-    let read = pages(document, |expansion, properties| {
-        let occurrences = expansion.occurrences.keys();
+    let read = pages(document, |properties| {
+        let occurrences = properties.expansion().occurrences.keys();
         occurrences
             .map(|occurrence| Ok(layer(&*properties.of(occurrence)?, &blobs)))
             .collect()
@@ -64,8 +65,9 @@ pub(super) fn bound_layers(
 ) -> Result<Pages<Vec<Option<Layer>>>, Box<dyn Error>> {
     let blobs = document.blobs()?;
     let (variables, _) = Variables::read(document)?;
-    let read = pages(document, |expansion, properties| {
-        let bound = bound_values(document, expansion, properties, &variables)?;
+    let read = pages(document, |properties| {
+        let expansion = properties.expansion();
+        let bound = bound_values(properties, &variables, &blobs)?;
         let occurrences = expansion.occurrences.keys();
         let layers = occurrences.map(|occurrence| occurrence_layer(properties, occurrence, &blobs));
         let mut layers = layers.collect::<open_pencil_fig::Result<TiVec<_, _>>>()?;

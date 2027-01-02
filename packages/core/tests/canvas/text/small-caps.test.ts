@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
+
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type TextCase } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { fontFeaturesSync } from '#core/text/font/features'
 import { fontManager } from '#core/text/font/manager'
 
@@ -16,15 +18,13 @@ const SIZE = 120
 const FONT_SIZE = 100
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE * 4, SIZE), 'surface'))
+const renderer = testRenderer(ck, SIZE * 4, SIZE)
 
 beforeAll(async () => {
   const data = await Bun.file(repoPath('tests/fixtures/fonts/SmallCapsTest.ttf')).arrayBuffer()
   await fontManager.markLoaded(FAMILY, 'Regular', data)
   await renderer.loadFonts()
 })
-afterAll(() => renderer.destroy())
-
 /** How tall the ink of `text` in `textCase` is, in pixels. */
 function inkHeight(text: string, textCase: TextCase): number {
   const graph = new SceneGraph()
@@ -41,30 +41,15 @@ function inkHeight(text: string, textCase: TextCase): number {
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const width = SIZE * 4
-    const rgba = expectDefined(
-      image.readPixels(0, 0, {
-        width,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    const inked = (y: number) => {
-      for (let x = 0; x < width; x++) if ((rgba[(y * width + x) * 4 + 3] ?? 0) > 127) return true
-      return false
-    }
-    let rows = 0
-    for (let y = 0; y < SIZE; y++) if (inked(y)) rows++
-    return rows
-  } finally {
-    image.delete()
+  const image = surfacePixels(ck, renderer.surface)
+  const width = SIZE * 4
+  const inked = (y: number) => {
+    for (let x = 0; x < width; x++) if (image.at(x, y)[3] > 127) return true
+    return false
   }
+  let rows = 0
+  for (let y = 0; y < SIZE; y++) if (inked(y)) rows++
+  return rows
 }
 
 describe('small caps', () => {

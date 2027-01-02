@@ -8,18 +8,12 @@ import {
 } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ROOT_GUID = { sessionID: 1, localID: 0 }
 
 const zero = { x: 0, y: 0 }
 const line = (start: number, end: number) => ({ start, end, tangentStart: zero, tangentEnd: zero })
-const solid = (r: number) => ({
-  type: 'SOLID' as const,
-  color: { r, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true
-})
-
 /** The style IDs in a vector network blob's region words, which keep the winding in bit 0. */
 function regionStyleIds(blob: Uint8Array): number[] {
   const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
@@ -52,7 +46,7 @@ describe('a vector whose regions have their own colors', () => {
         ],
         segments: [line(0, 1), line(1, 2), line(2, 0), line(1, 3), line(3, 2)],
         regions: [
-          { windingRule: 'NONZERO', loops: [[0, 1, 2]], fills: [solid(1)] },
+          { windingRule: 'NONZERO', loops: [[0, 1, 2]], fills: [solid(1, 0, 0)] },
           { windingRule: 'EVENODD', loops: [[3, 4, 1]] }
         ]
       },
@@ -86,7 +80,7 @@ describe('a vector whose regions have their own colors', () => {
 test('a region keeps its own paints, an empty list, or none through export and import', () => {
   const graph = new SceneGraph()
   const regions = [
-    { windingRule: 'NONZERO' as const, loops: [[0, 1, 2]], fills: [solid(1)] },
+    { windingRule: 'NONZERO' as const, loops: [[0, 1, 2]], fills: [solid(1, 0, 0)] },
     { windingRule: 'NONZERO' as const, loops: [[3, 4, 1]] },
     { windingRule: 'EVENODD' as const, loops: [[5, 6, 7]], fills: [] }
   ]

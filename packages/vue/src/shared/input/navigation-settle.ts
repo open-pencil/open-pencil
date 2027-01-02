@@ -1,3 +1,4 @@
+import { tryOnScopeDispose } from '@vueuse/core'
 import { onScopeDispose } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
@@ -58,4 +59,30 @@ export function useNavigationSettle(editor: Editor) {
   })
 
   return { navigate, scheduleSettle }
+}
+
+/**
+ * A continuous pointer drag that moves the view (`pan` or `zoom`): it renders tiles under the
+ * moving budget, drops those queued for the view it left, and settles to idle after release.
+ */
+export function useDragNavigation(editor: Editor, phase: 'pan' | 'zoom') {
+  const { navigate, scheduleSettle } = useNavigationSettle(editor)
+  let navigating = false
+  // Navigation settling disposes with this scope; a drag cancelled afterwards must not settle anew.
+  let disposed = false
+  tryOnScopeDispose(() => {
+    disposed = true
+  })
+
+  return {
+    move() {
+      navigating = true
+      navigate(phase, performance.now())
+    },
+    end() {
+      if (!navigating || disposed) return
+      navigating = false
+      scheduleSettle()
+    }
+  }
 }

@@ -1,6 +1,7 @@
 import type { Fill, SceneGraph, TextDecoration } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { linearGradient, solid } from '../paints'
+import { linearGradient } from '../paints'
 
 const INK = solid(0.08, 0.1, 0.18)
 const GREEN = solid(0.1, 0.65, 0.25)

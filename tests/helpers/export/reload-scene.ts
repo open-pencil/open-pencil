@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../canvas/paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 export function exportArtwork(graph: SceneGraph, pageId: string): string[] {
   return [

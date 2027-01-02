@@ -1,14 +1,12 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { instanceComponentNames, serveCommunityLibrary } from '#tests/helpers/libraries/community'
 
 /** Opens Manage libraries over the stubbed gallery; returns the dialog and its Community group. */
 async function openManager(page: Page) {
   const gallery = await serveCommunityLibrary(page)
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.getByTestId('left-panel-assets-tab').click()
   await page.getByRole('button', { name: 'Manage libraries' }).click()
   const manager = page.getByTestId('asset-libraries-dialog')

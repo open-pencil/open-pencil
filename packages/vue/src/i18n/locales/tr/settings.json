@@ -92,6 +92,8 @@
   "navigationDescription": "Kaydırma ve yakınlaştırma sırasında tuvalin nasıl hareket edeceğini denetleyin.",
   "zoomSpeed": "Yakınlaştırma hızı",
   "zoomSpeedDescription": "Her fare tekerleği adımının veya izleme dörtgeni kıstırmasının tuvali ne kadar yakınlaştıracağı.",
+  "scrubbyZoom": "Sürükleyerek yakınlaştırma",
+  "scrubbyZoomDescription": "Yakınlaştırma kutusu çizmek yerine işaretçinin çevresinde akıcı biçimde yakınlaştırmak veya uzaklaştırmak için Yakınlaştır aracıyla sağa veya sola sürükleyin.",
   "usage": "Kullanım",
   "privacy": "Gizlilik",
   "diagnostics": "Tanılama",

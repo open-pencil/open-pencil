@@ -1,12 +1,12 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { runCLI } from '#cli-tests/helpers/run'
 import * as v from 'valibot'
 
 import { FIXTURES } from '@open-pencil/test-support/paths'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 setDefaultTimeout(60_000)
 
 const FIXTURE = join(FIXTURES, 'gold-preview.fig')
@@ -15,7 +15,7 @@ const TITLE = '1:3474'
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47]
 describe('diff CLI', () => {
   test('show, apply, and files round-trip an attribute patch headlessly', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-diff-'))
+    const dir = await temporaryFolder('diff')
     const patchPath = join(dir, 'logo.diff')
     const outPath = join(dir, 'out.fig')
 
@@ -78,7 +78,7 @@ describe('diff CLI', () => {
   })
 
   test('visual writes a PNG and reports the changed area', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-diff-'))
+    const dir = await temporaryFolder('diff')
     const output = join(dir, 'diff.png')
 
     const result = await runCLI([

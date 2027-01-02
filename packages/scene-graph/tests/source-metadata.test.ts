@@ -1,10 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-
-function firstPageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('SceneGraph source dirty tracking', () => {
   test('records normalized edited fields once in update order', () => {

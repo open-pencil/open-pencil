@@ -324,6 +324,14 @@ export function readFigArchiveParts(buffer: ArrayBuffer): FigArchiveParts {
   }
 }
 
+/** A `.fig` file's canvas without the rest of its archive, such as images; a bare canvas as it is. */
+export function readFigCanvas(bytes: Uint8Array): Uint8Array {
+  if (figFileKind(bytes)) return bytes
+  const archive = zipArchive(bytes)
+  if (!archive) throw new Error('Not a .fig file: neither a ZIP archive nor a fig-kiwi container')
+  return archive.canvas()
+}
+
 /** What an archive's `meta.json` records about the file and its `thumbnail.png`. */
 export interface FigArchiveMeta {
   fileName: string

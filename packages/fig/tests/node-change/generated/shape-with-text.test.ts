@@ -8,20 +8,14 @@ import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { createShapeWithText, shapeWithTextLabel } from '@open-pencil/scene-graph/generated'
-import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shapeWithTextLabelBox } from '@open-pencil/scene-graph/shape-with-text'
 import { percentLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 const guid = (localID: number) => ({ sessionID: 0, localID })
 const slot = (localID: number) => ({ guids: [{ sessionID: 40_000_000, localID }] })
 const at = (x: number, y: number) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y })
-const solid = (color: Color, opacity = 1) => ({
-  type: 'SOLID' as const,
-  color,
-  opacity,
-  visible: true
-})
 const green = { r: 0.804, g: 0.957, b: 0.827, a: 1 }
 const darkGreen = { r: 0.4, g: 0.835, b: 0.459, a: 1 }
 const black = { r: 0, g: 0, b: 0, a: 1 }
@@ -43,8 +37,8 @@ const decision: NodeChange = {
     overrides: [
       {
         guidPath: slot(0),
-        fillPaints: [solid(green)],
-        strokePaints: [solid(darkGreen)],
+        fillPaints: [paint(green)],
+        strokePaints: [paint(darkGreen)],
         strokeWeight: 4,
         strokeAlign: 'CENTER',
         strokeCap: 'ROUND',
@@ -59,7 +53,7 @@ const decision: NodeChange = {
         textAlignHorizontal: 'CENTER',
         textAlignVertical: 'TOP',
         textData: { characters: 'Decision' },
-        fillPaints: [solid(black, 0.8)]
+        fillPaints: [paint(black, 0.8)]
       }
     ]
   },
@@ -134,7 +128,7 @@ describe('shapes with text', () => {
     const shape = createShapeWithText(
       graph,
       page.id,
-      { shapeWithTextType: 'ENG_DATABASE', width: 160, height: 120, fills: [solid(green)] },
+      { shapeWithTextType: 'ENG_DATABASE', width: 160, height: 120, fills: [paint(green)] },
       { text: 'Orders' }
     )
     const [record] = sceneNodeToKiwi(shape, guid(1), 0, { value: 10 }, graph, new FigBlobTable())

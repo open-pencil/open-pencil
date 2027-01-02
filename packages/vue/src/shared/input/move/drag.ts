@@ -107,18 +107,6 @@ function dropAlongFlows(d: DragMove, flows: FlowDrag[], editor: Editor) {
   })
 }
 
-export function detectAutoLayoutParent(editor: Editor): string | undefined {
-  if (editor.state.selectedIds.size !== 1) return undefined
-  const selectedId = [...editor.state.selectedIds][0]
-  const selectedNode = editor.graph.getNode(selectedId)
-  if (!selectedNode?.parentId) return undefined
-  const parent = editor.graph.getNode(selectedNode.parentId)
-  if (parent && parent.layoutMode !== 'NONE' && selectedNode.layoutPositioning !== 'ABSOLUTE') {
-    return parent.id
-  }
-  return undefined
-}
-
 /** Keys held during a move. Figma maps Control to both, Shift to an axis lock. */
 export interface MoveModifiers {
   /** Turns off snapping and drops into auto layout as an absolute-positioned layer. */

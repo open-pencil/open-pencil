@@ -267,4 +267,4 @@ openpencil export --node 1:23 -f png           # export one layer, on any page
 
 `--page` takes a page name and `--page-id` a page ID from `openpencil pages`; either exports that page without switching the app to it. Add `--document-id` to export from a document other than the active one.
 
-Live app mode supports PNG, JPG, WEBP, SVG, and PDF. PowerPoint, JSX, HTML, Storybook, and `.fig` exports require a file argument. File-mode thumbnail export is not currently supported.
+Live app mode supports PNG, JPG, WEBP, SVG, and PDF. PowerPoint, JSX, HTML, Storybook, and `.fig` exports require a file argument.

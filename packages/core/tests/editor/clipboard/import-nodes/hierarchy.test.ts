@@ -5,19 +5,14 @@ import { createClipboardGraph } from '#core-tests/helpers/clipboard'
 import { importClipboardNodes } from '@open-pencil/core/clipboard'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('importClipboardNodes: hierarchy', () => {
   it('imports nested frames with children', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -66,13 +61,7 @@ describe('importClipboardNodes: hierarchy', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
@@ -112,13 +101,7 @@ describe('importClipboardNodes: hierarchy', () => {
     const { graph, pageId } = createClipboardGraph()
 
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 0, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },

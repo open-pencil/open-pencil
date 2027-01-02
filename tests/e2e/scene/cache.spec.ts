@@ -1,7 +1,7 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { test, expect, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { test, expect, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 test.describe('SkPicture scene caching', () => {
@@ -9,9 +9,7 @@ test.describe('SkPicture scene caching', () => {
 
   test.beforeAll(async ({ browser, baseURL }) => {
     const page = await openPage(browser, { baseURL })
-    helper = new CanvasHelper(page)
-    await page.goto('/?test&no-chrome&no-rulers')
-    await helper.waitForInit()
+    helper = await openEditor(page, '/?test&no-chrome&no-rulers')
     await page.evaluate(() => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('OpenPencil store not initialized')

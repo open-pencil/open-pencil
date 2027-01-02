@@ -9,8 +9,8 @@ import {
 import { figArchiveRecordInfo, parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 import { LIBRARY_RED, libraryResourcesPastedTwice } from '@open-pencil/test-support/library'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
 
@@ -54,8 +54,7 @@ test('a document 0.17 saved with a library resource pasted twice opens, and save
   expect(libraryStyles(graph)).toHaveLength(1)
   expect(graph.variableCollections.size).toBe(2)
   expect(graph.variables.size).toBe(2)
-  const layer = (name: string) =>
-    expectDefined([...graph.getAllNodes()].find((node) => node.name === name))
+  const layer = (name: string) => layerNamed(graph, name)
   for (const index of [0, 1]) {
     expect(layer(`Pasted ${index}`).fills[0]?.color).toEqual(LIBRARY_RED)
     expect(layer(`Pasted ${index}`).fillStyleId).toBeTruthy()

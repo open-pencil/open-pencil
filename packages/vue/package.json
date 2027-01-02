@@ -3,6 +3,9 @@
   "version": "0.19.0",
   "license": "MIT",
   "type": "module",
+  "imports": {
+    "#vue-tests/*": "./tests/*.ts"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

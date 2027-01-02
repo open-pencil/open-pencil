@@ -1,0 +1,1 @@
+- Text exported to SVG keeps words that turn off the italic or underline of their layer.

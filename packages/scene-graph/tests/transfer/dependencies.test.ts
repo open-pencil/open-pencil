@@ -4,15 +4,12 @@ import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { withBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { layerDependencies } from '@open-pencil/scene-graph/transfer'
+import { paint } from '@open-pencil/test-support/paints'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 
 function imagePaint(imageHash: string): Fill {
   return { type: 'IMAGE', color: RED, imageHash, imageScaleMode: 'FILL', opacity: 1, visible: true }
-}
-
-function solid(): Fill {
-  return { type: 'SOLID', color: RED, opacity: 1, visible: true }
 }
 
 function fillStyle(graph: SceneGraph, id: string, props: Parameters<SceneGraph['createNode']>[2]) {
@@ -58,7 +55,7 @@ describe('layerDependencies', () => {
     const red = graph.createVariable('red', 'COLOR', primitives.id, RED)
     const accent = graph.createVariable('accent', 'COLOR', semantic.id, { aliasId: red.id })
     graph.createVariable('unused', 'COLOR', primitives.id, RED)
-    const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, { fills: [solid()] })
+    const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, { fills: [paint(RED)] })
     graph.bindVariable(layer.id, 'fills/0/color', accent.id)
 
     const dependencies = layerDependencies(graph, [layer])
@@ -71,7 +68,7 @@ describe('layerDependencies', () => {
     const graph = new SceneGraph()
     const tokens = graph.createCollection('Tokens')
     const brand = graph.createVariable('brand', 'COLOR', tokens.id, RED)
-    const style = fillStyle(graph, 'S:brand', { fills: [solid(), imagePaint('texture')] })
+    const style = fillStyle(graph, 'S:brand', { fills: [paint(RED), imagePaint('texture')] })
     graph.bindVariable(style.id, 'fills/0/color', brand.id)
     const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
       fillStyleId: 'S:brand'
