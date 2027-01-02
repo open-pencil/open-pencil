@@ -178,6 +178,11 @@ export const it: LandingMessages = {
             'Verso la piena compatibilità: file .fig che si aprono, si vedono e si salvano come in Figma.'
         },
         {
+          title: 'Componenti di codice',
+          detail:
+            'Importa, visualizza in anteprima e modifica componenti direttamente da progetti React e Vue.'
+        },
+        {
           title: 'Un renderer più veloce',
           detail: 'Scritto in Rust, per i file più grandi.'
         },
@@ -214,11 +219,6 @@ export const it: LandingMessages = {
       leads: [],
       entries: [
         {
-          title: 'Componenti da React e Vue',
-          detail:
-            'Importa, visualizza in anteprima e modifica componenti direttamente da progetti React e Vue.'
-        },
-        {
           title: 'Versioni del design e Git',
           detail: 'Diff strutturati delle modifiche al design, con branch e merge in Git.'
         },
@@ -232,7 +232,7 @@ export const it: LandingMessages = {
             'Organizza progetti grandi, librerie di componenti e spazi Cloud, con modelli e ricerca.'
         },
         {
-          title: 'Un’app companion per iOS',
+          title: 'App companion per iOS e Android',
           detail:
             'Apri e presenta documenti, segui una stanza, rispondi ai commenti e ricevi notifiche.'
         }
@@ -243,7 +243,7 @@ export const it: LandingMessages = {
       entries: [
         {
           title: 'L’editor su telefoni e tablet',
-          detail: 'L’editor stesso su Android e iPadOS, e l’app companion per Android.'
+          detail: 'L’editor stesso su Android e iPadOS.'
         },
         {
           title: 'Design system governati',

@@ -177,6 +177,10 @@ export const pl: LandingMessages = {
             'W stronę pełnej zgodności: pliki .fig, które otwierają się, wyglądają i zapisują jak w Figmie.'
         },
         {
+          title: 'Komponenty z kodu',
+          detail: 'Importuj, podglądaj i edytuj komponenty prosto z projektów React i Vue.'
+        },
+        {
           title: 'Szybszy renderer',
           detail: 'Napisany w Rust, z myślą o największych plikach.'
         },
@@ -211,10 +215,6 @@ export const pl: LandingMessages = {
       leads: [],
       entries: [
         {
-          title: 'Komponenty z React i Vue',
-          detail: 'Importuj, podglądaj i edytuj komponenty prosto z projektów React i Vue.'
-        },
-        {
           title: 'Wersje projektu i Git',
           detail: 'Czytelne różnice między zmianami w projekcie, z gałęziami i scalaniem w Git.'
         },
@@ -228,7 +228,7 @@ export const pl: LandingMessages = {
             'Porządkuj duże projekty, biblioteki komponentów i przestrzenie Cloud, z szablonami i wyszukiwaniem.'
         },
         {
-          title: 'Aplikacja towarzysząca na iOS',
+          title: 'Aplikacje towarzyszące na iOS i Androida',
           detail:
             'Otwieraj i prezentuj dokumenty, śledź pokój, odpowiadaj na komentarze i dostawaj powiadomienia.'
         }
@@ -239,7 +239,7 @@ export const pl: LandingMessages = {
       entries: [
         {
           title: 'Edytor na telefonach i tabletach',
-          detail: 'Sam edytor na Androidzie i iPadOS oraz aplikacja towarzysząca na Androida.'
+          detail: 'Sam edytor na Androidzie i iPadOS.'
         },
         {
           title: 'Zarządzane systemy projektowe',
