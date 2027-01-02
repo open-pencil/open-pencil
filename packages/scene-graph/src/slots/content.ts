@@ -20,7 +20,7 @@ import {
 import { assignmentOverrideField } from '../instances/overrides'
 import { syncCopyFromSource } from '../instances/sync'
 import type { SceneNode } from '../types'
-import { assignOwnSlotContent, ownsSlotContent, slotPropertyId } from './frames'
+import { assignOwnSlotContent, isOwnedSlotContent, ownsSlotContent, slotPropertyId } from './frames'
 
 /**
  * Where layers may be added, moved, or removed under a parent:
@@ -103,6 +103,16 @@ function componentContentPaths(
   return graph.flattenTree(source.id).map(({ node }) => [...prefix, ...layerSegments(graph, node)])
 }
 
+/**
+ * What a reset slot goes back to: what the layer `instance` copies assigns, which may be content
+ * of its own. A swapped copy shows another component, whose slot that content never filled, and
+ * one in a slot its instance owns follows no layer, so both show their own component's default.
+ */
+function inheritedAssignments(graph: SceneGraph, instance: SceneNode) {
+  if (isSwappedCopy(graph, instance) || isOwnedSlotContent(graph, instance)) return undefined
+  return instanceLayerSource(graph, instance)?.componentPropertyAssignments
+}
+
 /** Return the slot to its component's content: the instance stops owning it. */
 export function resetSlotContent(
   graph: SceneGraph,
@@ -142,15 +152,11 @@ export function resetSlotContent(
     graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
   for (const childId of Array.from(frame.childIds)) graph.deleteNode(childId)
-  // A copy goes back to what its component's layer assigns, which may be content of its own; a
-  // swapped one shows another component, whose slot that content never filled.
   const holder =
     isInstanceLayerId(instance.id) &&
     deleteLayerOverride(graph, instance, assignmentOverrideField(propertyId))
   if (holder) graph.updateNode(holder.id, { instanceOverrides: holder.instanceOverrides })
-  const inherited = isSwappedCopy(graph, instance)
-    ? undefined
-    : instanceLayerSource(graph, instance)?.componentPropertyAssignments
+  const inherited = inheritedAssignments(graph, instance)
   const assignments = { ...instance.componentPropertyAssignments }
   if (inherited && Object.hasOwn(inherited, propertyId))
     assignments[propertyId] = inherited[propertyId]

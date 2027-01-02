@@ -169,3 +169,66 @@ describe('a slot of an instance a component placed in a nested instance’s slot
     expect(names(graph, slotCopy)).toEqual(['One'])
   })
 })
+
+describe('a nested instance in a slot its instance came to own', () => {
+  /** A Card whose slot holds a Row with its own slot filled; the Card instance claims the slot. */
+  function claimedCard() {
+    const CARD_SLOT = 'card:content'
+    const { graph, card, nested, text } = cardWithFilledPanel()
+    const page = graph.getPages()[0]
+    graph.updateNode(card.id, {
+      componentPropertyDefinitions: [
+        { id: CARD_SLOT, name: 'Card content', type: 'SLOT', defaultValue: '' }
+      ]
+    })
+    const cardSlot = graph.createNode('FRAME', card.id, {
+      name: 'Card content',
+      componentPropertyReferences: [{ propertyId: CARD_SLOT, field: 'SLOT_CONTENT' }]
+    })
+    graph.insertChildAt(nested.id, cardSlot.id, 0)
+    const instance = expectDefined(graph.createInstance(card.id, page.id), 'card instance')
+    const frame = expectDefined(graph.getChildren(instance.id)[0], 'claimed slot')
+    const row = expectDefined(graph.getChildren(frame.id)[0], 'nested copy')
+    const rowSlot = expectDefined(graph.getChildren(row.id)[0], 'nested slot')
+    const scope = slotScope(graph, frame.id)
+    if (scope.kind !== 'slot') throw new Error('Expected a slot')
+    return { graph, scope, nested, text, row, rowSlot }
+  }
+
+  test('owns the content of its slot once the slot around it is claimed', () => {
+    const { graph, scope, rowSlot } = claimedCard()
+
+    expect(ownsSlotContent(graph, rowSlot, SLOT)).toBe(false)
+    claimSlotContent(graph, scope)
+
+    expect(ownsSlotContent(graph, rowSlot, SLOT)).toBe(true)
+  })
+
+  test('keeps that content when its component syncs and the layer it copied changes', () => {
+    const { graph, scope, text, row, rowSlot } = claimedCard()
+    claimSlotContent(graph, scope)
+
+    graph.updateNode(text.id, { name: 'Renamed in the Card' })
+    graph.syncInstances(expectDefined(row.componentId, 'component'))
+
+    expect(names(graph, rowSlot)).toEqual(['Card text'])
+  })
+
+  test('shows its component’s default once its slot is reset, and follows it', () => {
+    const { graph, scope, row, rowSlot } = claimedCard()
+    claimSlotContent(graph, scope)
+    const inner = slotScope(graph, rowSlot.id)
+    if (inner.kind !== 'slot') throw new Error('Expected a slot')
+
+    resetSlotContent(graph, inner)
+
+    expect(names(graph, rowSlot)).toEqual(['Default'])
+    expect(ownsSlotContent(graph, rowSlot, SLOT)).toBe(false)
+    const panel = expectDefined(graph.getNode(expectDefined(row.componentId, 'component')), 'panel')
+    const panelSlot = expectDefined(graph.getChildren(panel.id)[0], 'panel slot')
+    const content = expectDefined(graph.getChildren(panelSlot.id)[0], 'default')
+    graph.updateNode(content.id, { name: 'Edited' })
+    graph.syncInstances(panel.id)
+    expect(names(graph, rowSlot)).toEqual(['Edited'])
+  })
+})

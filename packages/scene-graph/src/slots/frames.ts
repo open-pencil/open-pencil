@@ -37,6 +37,8 @@ export function ownsSlotContent(
   if (!target || target.path.length === 0) return true
   // A swapped copy shows a component of its own, whose slots its assignments fill.
   if (isSwappedAt(target.owner, target.path)) return true
+  // Content of a slot its instance owns follows no component layer, so what it assigns is its own.
+  if (isOwnedSlotContent(graph, holder)) return true
   return hasInstanceOverride(
     target.owner.instanceOverrides,
     target.path,
