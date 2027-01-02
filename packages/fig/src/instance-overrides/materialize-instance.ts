@@ -9,6 +9,7 @@ import {
   copyLayerId,
   instanceLayerSource,
   instanceScope,
+  isClaimablePluginData,
   isInstanceLayerId,
   parseInstanceLayerId,
   setLayerOverride
@@ -17,6 +18,7 @@ import {
   assignmentOverrideField,
   bindingOverrideField,
   interactionOverrideField,
+  pluginDataOverrideField,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
@@ -31,6 +33,7 @@ import type { SavedGrid } from '../node-change/grid/read'
 import { isLinkChange } from '../node-change/interactions/merge'
 import { readInteractionChange, savedInteractions } from '../node-change/interactions/read'
 import { modeledEffectIndexes } from '../node-change/paint'
+import { extractPluginData } from '../node-change/plugin-data'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
 import { variableModeLayer } from '../node-change/variable/maps'
@@ -458,6 +461,12 @@ function recordInteractionClaims(graph: SceneGraph, target: SceneNode, claim: No
   }
 }
 
+/** An instance claims plugin data entry by entry: the ones it sets and the ones it removes. */
+function recordPluginDataClaims(graph: SceneGraph, target: SceneNode, claim: NodeChange): void {
+  for (const entry of extractPluginData(claim).filter(isClaimablePluginData))
+    setLayerOverride(graph, target, pluginDataOverrideField(entry))
+}
+
 /** A claimed effect carries its properties' aliases, so its bindings are part of the claim too. */
 function recordEffectBindingClaims(graph: SceneGraph, target: SceneNode, effects: unknown): void {
   if (!Array.isArray(effects)) return
@@ -507,6 +516,7 @@ function recordPropertyClaims(
       recordVariableBindingClaims(graph, target, claim.properties)
       recordVariableModeClaims(graph, target, claim.properties)
       recordInteractionClaims(graph, target, claim.properties)
+      recordPluginDataClaims(graph, target, claim.properties)
     }
   }
 }

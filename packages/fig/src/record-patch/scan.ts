@@ -11,7 +11,9 @@ import {
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts } from '../archive'
-import { guidKey, withoutRepeats, type RecordEntry } from './entry'
+import { withoutRepeats } from '../records/current'
+import { guidKey } from '../records/identity'
+import type { RecordEntry } from './entry'
 import { bindsPropertyTextAsString } from './text-binding'
 
 type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
@@ -138,7 +140,9 @@ export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
   const parts = readFigArchiveParts(bytes)
   const codec = archiveCodec(parts.schemaDeflated)
   const scanned = scanMessage(codec, parts.dataRaw, true)
-  const current = withoutRepeats(scanned.records).filter((entry) => !entry.deleted)
+  const current = withoutRepeats(scanned.records, (entry) => entry).filter(
+    (entry) => !entry.deleted
+  )
   return current.map(
     (entry) =>
       ({

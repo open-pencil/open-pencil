@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { ref } from 'vue'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { handleBendHandleMove, handleNodeEditPointerUp } from '#vue/canvas/vector-input/input'
 import type { DragState } from '#vue/shared/input/types'
@@ -10,13 +11,11 @@ import { handleNodeEditDown } from '#vue/shared/input/vector'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 const zero = { x: 0, y: 0 }
 
 /** Figma's probe path (0,0) → (10,10) → (0,20) in edit mode, at `zoom`. */
 function setup(zoom: number) {
-  editor = createEditor()
+  editor = openTestEditor()
   const path = editor.graph.createNode('VECTOR', editor.state.currentPageId, {
     width: 10,
     height: 20,
@@ -75,7 +74,7 @@ describe('bending a point', () => {
       expect(editor.getNodeEditState()?.vertices[1]).toMatchObject({ x: 10, y: 10 })
       editor.dispose()
     }
-    editor = createEditor()
+    editor = openTestEditor()
   })
 
   test('the bend starts 8 screen pixels from the press; a shorter drag leaves the handles', () => {

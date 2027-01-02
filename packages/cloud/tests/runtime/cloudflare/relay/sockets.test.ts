@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { asDouble } from '#cloud-tests/helpers/doubles'
 import {
   connectTestClient,
   memoryStateStore,
@@ -17,6 +16,7 @@ import { readRelayPeerState, type RelayPeerState } from '#cloud/server/collabora
 import * as Y from 'yjs'
 
 import { COLLAB_ACTIONS } from '@open-pencil/collab'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 const documentId = crypto.randomUUID()
 const room = { documentId, roomEpoch: 0 }
@@ -114,7 +114,7 @@ describe('Cloudflare relay sockets', () => {
     await until(async () => (await memory.store.load(room)).updates.length === 0)
     const saved = await memory.store.load(room)
     const document = new Y.Doc()
-    Y.applyUpdate(document, saved.snapshot ?? new Uint8Array())
+    Y.applyUpdate(document, saved.snapshot?.update ?? new Uint8Array())
     expect(document.getText('t').toString()).toContain('edit 0')
   })
 

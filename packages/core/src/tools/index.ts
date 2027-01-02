@@ -37,14 +37,8 @@ export {
   toolStandardJSONSchema
 } from './schema'
 export type { JSONSchemaTarget } from './schema'
-export { toolsToAI, buildDebugLog } from './ai-adapter'
-export type {
-  ToolLogEntry,
-  ToolDebugLog,
-  AIAdapterOptions,
-  ModelImage,
-  StepBudget
-} from './ai-adapter'
+export { toolsToAI } from './ai-adapter'
+export type { ToolLogEntry, AIAdapterOptions, ModelImage, StepBudget } from './ai-adapter'
 export {
   calcClusterConfidence,
   compileScript,

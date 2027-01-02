@@ -87,7 +87,8 @@ export function readerVariables(resources: NodeChange[], materialize: Materializ
       name: collection.name,
       modes: collection.modes.map(({ modeId, name }) => ({ modeId, name: name ?? '' })),
       defaultModeId: collection.defaultModeId,
-      ...(collection.deleted && { deleted: true })
+      ...(collection.deleted && { deleted: true }),
+      ...(collection.hiddenFromPublishing && { hiddenFromPublishing: true })
     })),
     variables: variables.map((variable) => ({
       id: variable.id,

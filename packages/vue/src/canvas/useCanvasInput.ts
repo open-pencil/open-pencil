@@ -2,7 +2,6 @@ import { useEventListener } from '@vueuse/core'
 import { getCurrentInstance, onDeactivated, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
-import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { createAutoLayoutValueEdit } from '#vue/canvas/auto-layout/value-edit'
 import { createGuideInput } from '#vue/canvas/guides/input'
@@ -30,11 +29,13 @@ import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
 import { followCanvas, hoverHandles } from '#vue/shared/input/handles/hover'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
+import { useDragNavigation } from '#vue/shared/input/navigation-settle'
 import { usePanDragNavigation } from '#vue/shared/input/pan/drag'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
 import { updateHoverCursor } from '#vue/shared/input/select/hover'
+import type { LabelHitTest } from '#vue/shared/input/select/press'
 import { useSpaceHeld } from '#vue/shared/input/space-key'
 import type { DragState } from '#vue/shared/input/types'
 
@@ -48,14 +49,14 @@ import type { DragState } from '#vue/shared/input/types'
 export function useCanvasInput(
   canvasRef: Ref<HTMLCanvasElement | null>,
   editor: Editor,
-  hitTestSectionTitle: (cx: number, cy: number) => SceneNode | null,
-  hitTestComponentLabel: (cx: number, cy: number) => SceneNode | null,
-  hitTestFrameTitle: (cx: number, cy: number) => SceneNode | null,
+  hitTestSectionTitle: LabelHitTest,
+  hitTestComponentLabel: LabelHitTest,
+  hitTestFrameTitle: LabelHitTest,
   onCursorMove?: (cx: number, cy: number) => void,
   onActivate?: () => void,
   isEnabled: () => boolean = () => true,
-  /** How far wheel and pinch zoom move per event; 1 is the default rate. */
-  zoomSpeed: () => number = () => 1
+  zoomSpeed: () => number = () => 1,
+  scrubbyZoom: () => boolean = () => false
 ) {
   const drag = ref<DragState | null>(null)
   const profile = () => resolveEditorProfile(editor.state)
@@ -262,7 +263,11 @@ export function useCanvasInput(
     setDrag,
     tryStartRotation,
     handleTextEditClick,
-    hoverLayers
+    hoverLayers,
+    zoomSpeed,
+    scrubbyZoom,
+    zoomNavigation: useDragNavigation(editor, 'zoom'),
+    isEnabled
   }
 
   /**
@@ -435,7 +440,7 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'mousedown', onMouseDown)
   useEventListener(canvasRef, 'mousemove', onMouseMove)
   useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
-    if (guideInput.deleteSelected(event)) return
+    if (isEnabled() && guideInput.deleteSelected(event)) return
     updateModifier(event.code, true, event.altKey)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
@@ -507,34 +512,49 @@ export function useCanvasInput(
   }
   useEventListener(activeWindow, 'mouseup', onMouseRelease, { capture: true })
 
-  // A host that refused the gesture in progress (`cancelGesture`): the drag is undone as Escape
-  // undoes it, its preview put back.
-  const stopGestureListener = editor.onEditorEvent('gesture:cancelled', cancelPointerInteraction)
-  const stopRotationListener = editor.onEditorEvent('rotation:preview-changed', (preview) => {
-    if (drag.value?.type === 'rotate' && preview?.nodeId !== drag.value.nodeId)
+  const stopListeners = [
+    // A host that refused the gesture in progress (`cancelGesture`): the drag is undone as Escape
+    // undoes it, its preview put back.
+    editor.onEditorEvent('gesture:cancelled', cancelPointerInteraction),
+    editor.onEditorEvent('rotation:preview-changed', (preview) => {
+      if (drag.value?.type === 'rotate' && preview?.nodeId !== drag.value.nodeId)
+        cancelPointerInteraction()
+    }),
+    editor.onEditorEvent('tool:changed', () => {
+      if (!isEnabled()) return
+      editor.setMeasurementMode('off')
+      // A zoom drag outlives the Z that started it, as in Figma: letting Z go finishes it on release.
+      if (drag.value?.type === 'zoom') return
       cancelPointerInteraction()
-  })
-  const stopToolListener = editor.onEditorEvent('tool:changed', () => {
-    if (!isEnabled()) return
-    editor.setMeasurementMode('off')
-    // A zoom drag outlives the Z that started it, as in Figma: letting Z go finishes it on release.
-    if (drag.value?.type === 'zoom') return
-    cancelPointerInteraction()
-  })
-  const stopViewportListener = editor.onEditorEvent('viewport:changed', () => {
-    if (!isEnabled() || !pointerInside.value || drag.value) return
-    if (followCanvas(editor, lastPointer.value, altHeld, cursorOverride.value)) refreshMeasurement()
-  })
-  // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
-  // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
-  const stopHistoryListener = editor.onEditorEvent('history:changed', (change) => {
-    const type = drag.value?.type
-    if (change !== 'undo' && change !== 'redo') return
-    if (type !== 'edit-node' && type !== 'edit-handle' && type !== 'bend-handle') return
-    drag.value = null
-    cursorOverride.value = null
-    clearTransientInteractionFeedback()
-  })
+    }),
+    editor.onEditorEvent('viewport:changed', () => {
+      if (!isEnabled() || !pointerInside.value || drag.value) return
+      if (followCanvas(editor, lastPointer.value, altHeld, cursorOverride.value))
+        refreshMeasurement()
+    }),
+    // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
+    // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
+    editor.onEditorEvent('history:changed', (change) => {
+      const type = drag.value?.type
+      if (change !== 'undo' && change !== 'redo') return
+      if (type !== 'edit-node' && type !== 'edit-handle' && type !== 'bend-handle') return
+      drag.value = null
+      cursorOverride.value = null
+      clearTransientInteractionFeedback()
+    }),
+    editor.onEditorEvent('document:read-only-changed', (readOnly) => {
+      if (readOnly) cancelLayerEdits()
+    }),
+    editor.onEditorEvent('document:restrictions-changed', () => {
+      if (!editsLayers()) cancelLayerEdits()
+    }),
+    ...(['selection:changed', 'page:changed', 'graph:replaced'] as const).map((event) =>
+      editor.onEditorEvent(event, () => {
+        const type = drag.value?.type
+        if (type && SELECTION_BOUND_DRAGS.has(type)) cancelPointerInteraction()
+      })
+    )
+  ]
   // A document that turns read-only mid-gesture drops the gesture and any open inline edit.
   /** Abandons the gestures that change layers once layers may no longer change. */
   function cancelLayerEdits() {
@@ -542,28 +562,8 @@ export function useCanvasInput(
     canvasLabelEdit.cancel()
     cancelPointerInteraction()
   }
-  const stopReadOnlyListener = editor.onEditorEvent('document:read-only-changed', (readOnly) => {
-    if (readOnly) cancelLayerEdits()
-  })
-  const stopRestrictionsListener = editor.onEditorEvent('document:restrictions-changed', () => {
-    if (!editsLayers()) cancelLayerEdits()
-  })
-  const stopPlayListeners = (['selection:changed', 'page:changed', 'graph:replaced'] as const).map(
-    (event) =>
-      editor.onEditorEvent(event, () => {
-        const type = drag.value?.type
-        if (type && SELECTION_BOUND_DRAGS.has(type)) cancelPointerInteraction()
-      })
-  )
   onScopeDispose(() => {
-    stopGestureListener()
-    stopRotationListener()
-    stopToolListener()
-    stopViewportListener()
-    stopHistoryListener()
-    stopReadOnlyListener()
-    stopRestrictionsListener()
-    for (const stop of stopPlayListeners) stop()
+    for (const stop of stopListeners) stop()
     cancelPointerInteraction()
     // A canvas unmounted mid-rename keeps the name typed, as the field's blur does in Chromium.
     canvasLabelEdit.commit()

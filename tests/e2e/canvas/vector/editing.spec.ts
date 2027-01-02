@@ -1,6 +1,7 @@
 import { fromUint8Array } from 'js-base64'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { vectorEditDriver } from '#tests/helpers/canvas/vector-edit/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -99,9 +100,7 @@ test('vector edit overlay follows nested transforms and live path fills', async 
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('vector-edit-mode-overlay.png')
+  await expectCanvas(editor.canvas, 'vector-edit-mode-overlay')
 })
 
 // Figma desktop, live: a handle on a point is drawn above it, its line over its own point too, and

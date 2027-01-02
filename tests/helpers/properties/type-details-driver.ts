@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { openEditor } from '#tests/e2e/fixtures'
 
 /**
  * Opens the editor with one Inter text selected, edits its characters, and reads back the type
@@ -15,8 +15,7 @@ export function typeDetailsDriver(page: Page) {
 
   return {
     async open() {
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
+      await openEditor(page)
       id = await page.evaluate(() => {
         const store = window.openPencil?.getStore?.()
         if (!store) throw new Error('OpenPencil store not initialized')

@@ -125,7 +125,7 @@ export async function openRemoteFile(
     }
     case 'document':
       // Opened as a picked file is: its address is no file path a save could write back to.
-      await openFileInNewTab(new File([remote.bytes], remote.name))
+      await openFileInNewTab({ name: remote.name, bytes: remote.bytes })
       return
     case 'svg':
       await openImage(
@@ -138,12 +138,4 @@ export async function openRemoteFile(
         new File([remote.bytes], remote.name || remote.title, { type: imageMimeType(remote.bytes) })
       )
   }
-}
-
-/** Reads a web address and opens what it holds; see `fetchWebAddress` and `openRemoteFile`. */
-export async function openWebAddress(
-  url: URL,
-  options: WebPageOpenOptions & { signal?: AbortSignal } = {}
-): Promise<void> {
-  await openRemoteFile(await fetchWebAddress(url, options.signal), options)
 }

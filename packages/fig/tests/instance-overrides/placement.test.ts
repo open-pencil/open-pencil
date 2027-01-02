@@ -6,20 +6,16 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords, childOf } from '@open-pencil/test-support/fig/page'
 
 const CARD_ID = '1:3'
-
-function childOf(parent: number, position: string) {
-  return { parentIndex: { guid: guid(parent), position } }
-}
 
 function cardWithBar(
   barPlacement: Partial<NodeChange>,
   instancePlacement: Partial<NodeChange>
 ): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', ...childOf(0, '!') },
+    ...pageRecords(),
     { guid: guid(2), type: 'SYMBOL', ...childOf(1, '!'), size: { x: 86, y: 24 }, ...barPlacement },
     {
       guid: guid(3),

@@ -1,0 +1,2 @@
+- Holding `⌘+Space` (macOS) or `Ctrl+Space` (Windows and Linux) picks the Zoom tool until you let go, as holding `Z` does.
+- Scrubby zoom, off by default in Settings → Editor → Navigation, makes dragging right or left with the Zoom tool zoom in or out smoothly around the pointer instead of drawing a zoom box.

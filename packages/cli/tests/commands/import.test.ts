@@ -1,6 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { figThumbnailSize } from '#cli-tests/helpers/fig'
@@ -10,13 +9,14 @@ import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { FIXTURES, uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 setDefaultTimeout(60_000)
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 describe('import CLI', () => {
   test('names the page after the file, as the app and opening the .html do', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-name-'))
+    const dir = await temporaryFolder('import-name')
     const htmlPath = join(dir, 'card.html')
     await writeFile(htmlPath, '<div style="width:40px;height:40px;background:#f00"></div>')
 
@@ -34,7 +34,7 @@ describe('import CLI', () => {
   })
 
   test('saves an imported flex column with its layout applied', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-'))
+    const dir = await temporaryFolder('import')
     const htmlPath = join(dir, 'column.html')
     const figPath = join(dir, 'column.fig')
     await writeFile(
@@ -62,7 +62,7 @@ describe('import CLI', () => {
   })
 
   test('styles the page in each mode --modes names, and refuses modes that are not JSON', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-'))
+    const dir = await temporaryFolder('import')
     const htmlPath = join(dir, 'theme.html')
     const figPath = join(dir, 'theme.fig')
     await writeFile(
@@ -85,7 +85,7 @@ describe('import CLI', () => {
   })
 
   test('saves a thumbnail of the imported layers', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-'))
+    const dir = await temporaryFolder('import')
     const htmlPath = join(dir, 'tall.html')
     const figPath = join(dir, 'tall.fig')
     await writeFile(htmlPath, '<div style="width:100px;height:400px;background:#000"></div>')
@@ -116,7 +116,7 @@ describe('import CLI from a web address', () => {
       fetch: (request) =>
         files[new URL(request.url).pathname]?.clone() ?? new Response('', { status: 404 })
     })
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-'))
+    const dir = await temporaryFolder('import')
     const figPath = join(dir, 'site.fig')
 
     const imported = await runCLI(['import', server.url.href, '-o', figPath, '--no-icon-names'])
@@ -140,7 +140,7 @@ describe('import CLI from a web address', () => {
       port: 0,
       fetch: () => new Response('<p>Hi</p>', { headers: { 'content-type': 'text/html' } })
     })
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-'))
+    const dir = await temporaryFolder('import')
     const home = new URL(server.url)
     home.hostname = 'localhost'
 
@@ -160,7 +160,7 @@ describe('import CLI from a web address', () => {
   test('imports nothing from an address that holds no page', async () => {
     using server = Bun.serve({ port: 0, fetch: () => new Response('%PDF-1.7\n') })
 
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-'))
+    const dir = await temporaryFolder('import')
     const figPath = join(dir, 'report.fig')
 
     const imported = await runCLI([
@@ -178,7 +178,7 @@ describe('import CLI from a web address', () => {
 setDefaultTimeout(30_000)
 
 async function createFixture() {
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-cli-'))
+  const dir = await temporaryFolder('import-cli')
   const htmlPath = join(dir, 'card.html')
   const cssPath = join(dir, 'card.css')
 
@@ -251,7 +251,7 @@ test.each(['card.json', 'missing/nested/card.json'])(
 )
 
 test('import CLI reads embedded HTML styles without a sidecar CSS file', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-cli-embedded-'))
+  const dir = await temporaryFolder('import-cli-embedded')
   const htmlPath = join(dir, 'embedded.html')
   const output = join(dir, 'embedded.json')
 
@@ -322,7 +322,7 @@ test.each(['card.fig', 'missing/nested/card.fig'])(
 )
 
 test('import CLI compiles Tailwind candidates before import', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-cli-tailwind-'))
+  const dir = await temporaryFolder('import-cli-tailwind')
   const htmlPath = join(dir, 'tailwind.html')
   const output = join(dir, 'tailwind.json')
   const classes = ['flex', 'flex-col', 'gap-2', 'w-60', 'p-6', 'rounded-xl', 'bg-white']

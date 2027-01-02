@@ -1,0 +1,1 @@
+- A Cloud document saved just before its live room connects keeps that save: if another version was stored meanwhile, OpenPencil asks which to keep instead of overwriting it.

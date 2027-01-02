@@ -1,6 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { figThumbnailSize } from '#cli-tests/helpers/fig'
@@ -8,13 +7,14 @@ import { runCLI } from '#cli-tests/helpers/run'
 
 import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { getTextMeasurer } from '@open-pencil/core/layout'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import { loadDocument } from '#cli/headless'
 
 setDefaultTimeout(60_000)
 describe('convert CLI', () => {
   test('saves a .pen document with its text measured in its own fonts', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-'))
+    const dir = await temporaryFolder('convert')
     const source = join(dir, 'tag.pen')
     const output = join(dir, 'tag.fig')
     await Bun.write(
@@ -55,7 +55,7 @@ describe('convert CLI', () => {
   })
 
   test('reports a font it cannot load, and with --font-policy strict writes nothing', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-fonts-'))
+    const dir = await temporaryFolder('convert-fonts')
     const source = join(dir, 'note.pen')
     await Bun.write(
       source,
@@ -84,7 +84,7 @@ describe('convert CLI', () => {
   })
 
   test('saves a .fig with a thumbnail of its layers', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-'))
+    const dir = await temporaryFolder('convert')
     const source = join(dir, 'card.pen')
     const output = join(dir, 'card.fig')
     await Bun.write(
@@ -101,7 +101,7 @@ describe('convert CLI', () => {
   })
 
   test('refuses an output named for another format, and names the one to use', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-'))
+    const dir = await temporaryFolder('convert')
     const source = join(dir, 'card.pen')
     await Bun.write(source, JSON.stringify({ version: '2.21', children: [] }))
     const refused = await runCLI(['convert', source, '-o', join(dir, 'out.pen')])
@@ -111,7 +111,7 @@ describe('convert CLI', () => {
   })
 
   test('creates the folders its output path names', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-'))
+    const dir = await temporaryFolder('convert')
     const source = join(dir, 'flow.mmd')
     const output = join(dir, 'diagrams', 'flow.drawio')
     await Bun.write(source, 'flowchart LR\n  A[Start] --> B[End]\n')

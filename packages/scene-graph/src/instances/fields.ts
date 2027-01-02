@@ -4,6 +4,7 @@ import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
 import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
 import { STYLE_LINK_FIELDS } from '../fields/styles'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
+import type { PluginDataEntryKey } from '../plugin-data/field'
 import type { SceneNode } from '../types'
 import {
   overriddenAssignmentId,
@@ -11,6 +12,7 @@ import {
   variableModeOverrideCollection
 } from './overrides'
 import { overriddenInteractionId } from './overrides/interactions'
+import { overriddenPluginDataEntry } from './overrides/plugin-data'
 
 /**
  * How a copy treats one field of the layer it copies. Lengths scale with the copy's
@@ -209,7 +211,8 @@ export function appliesRecordedValue(field: string): boolean {
  * What an override field claims: a registered field, one binding (`boundVariables/<field>`),
  * the mode one collection is set to (`variableModes/<collection>`), one component property's
  * value on a nested instance (`componentPropertyAssignments/<property>`), one interaction
- * (`interactions/<id>`), or the component a nested instance is swapped to (`componentId`).
+ * (`interactions/<id>`), one plugin-data entry (`pluginData/<plugin>/<key>`), or the component a
+ * nested instance is swapped to (`componentId`).
  */
 export type OverrideClaim =
   | { readonly kind: 'field'; readonly field: InstanceField }
@@ -217,6 +220,7 @@ export type OverrideClaim =
   | { readonly kind: 'mode'; readonly collection: string }
   | { readonly kind: 'assignment'; readonly property: string }
   | { readonly kind: 'interaction'; readonly id: string }
+  | { readonly kind: 'plugin-data'; readonly entry: PluginDataEntryKey }
   | { readonly kind: 'swap' }
 
 /** The claim an override field makes, undefined for one the registry does not know. */
@@ -230,5 +234,7 @@ export function overrideClaim(field: string): OverrideClaim | undefined {
   if (property !== undefined) return { kind: 'assignment', property }
   const interaction = overriddenInteractionId(field)
   if (interaction !== undefined) return { kind: 'interaction', id: interaction }
+  const entry = overriddenPluginDataEntry(field)
+  if (entry) return { kind: 'plugin-data', entry }
   return instanceFieldSpec(field) ? { kind: 'field', field: field as InstanceField } : undefined
 }

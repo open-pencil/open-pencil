@@ -1,17 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { hasPluginData, OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 const rootPluginData = () => editor.graph.getNode(editor.graph.rootId)?.pluginData
 
 describe('file compression in the editor', () => {
   test('changes the document compression as one undo step', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     expect(editor.figCompression()).toBe('fast')
     editor.setFigCompression('smallest')
     expect(editor.figCompression()).toBe('smallest')
@@ -22,7 +21,7 @@ describe('file compression in the editor', () => {
   })
 
   test('the default leaves no entry on the document', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.setFigCompression('smaller')
     expect(hasPluginData(rootPluginData(), OPEN_PENCIL_PLUGIN_DATA.figCompression)).toBe(true)
     editor.setFigCompression('fast')

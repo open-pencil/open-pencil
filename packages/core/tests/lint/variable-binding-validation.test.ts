@@ -2,40 +2,16 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId, addTestColorVariables } from '@open-pencil/test-support/scene'
 
 import noHardcodedColors from '#core/lint/rules/no-hardcoded-colors'
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
-
-function setupColorVars(graph: SceneGraph, ...ids: string[]): void {
-  graph.addCollection({
-    id: 'col1',
-    name: 'Colors',
-    modes: [{ modeId: 'm1', name: 'Light' }],
-    defaultModeId: 'm1',
-    variableIds: []
-  })
-  for (const id of ids) {
-    graph.addVariable({
-      id,
-      name: `Var ${id}`,
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 0.5, g: 0.5, b: 0.5, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-  }
-}
-
 // ─── bindVariable emits node:updated event ──────────────────────────────────
 
 describe('bindVariable emits node:updated event', () => {
   test('bindVariable emits node:updated event', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -214,7 +190,7 @@ describe('bindVariable validation', () => {
 
   test('bindVariable rejects nonexistent variable', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     expect(() => {
       graph.bindVariable(node.id, 'fills/0/color', 'nonexistent')
     }).toThrow()
@@ -223,7 +199,7 @@ describe('bindVariable validation', () => {
 
   test('bindVariable rejects FLOAT variable on color field', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     expect(() => {
       graph.bindVariable(node.id, 'fills/0/color', 'v-float')
     }).toThrow()
@@ -232,7 +208,7 @@ describe('bindVariable validation', () => {
 
   test('bindVariable rejects COLOR variable on scalar field', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     expect(() => {
       graph.bindVariable(node.id, 'opacity', 'v-color')
     }).toThrow()
@@ -241,7 +217,7 @@ describe('bindVariable validation', () => {
 
   test('bindVariable rejects binding to fills that do not yet exist', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     // Rect has 0 fills — binding to fills/0/color must be rejected (index >= length)
     expect(() => {
       graph.bindVariable(node.id, 'fills/0/color', 'v-color')
@@ -250,7 +226,7 @@ describe('bindVariable validation', () => {
 
   test('bindVariable auto-removes top-level fills binding when indexed binding is set', () => {
     const graph = setupGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
     })

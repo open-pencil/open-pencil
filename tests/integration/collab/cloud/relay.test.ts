@@ -94,7 +94,7 @@ describe('collaboration through the Cloud relay', () => {
     await until(() => [...rooms.values()].some((room) => room.snapshot !== null))
     const saved = new Y.Doc()
     for (const room of rooms.values()) {
-      if (room.snapshot) Y.applyUpdate(saved, room.snapshot)
+      if (room.snapshot) Y.applyUpdate(saved, room.snapshot.update)
       for (const update of room.updates) Y.applyUpdate(saved, update)
     }
     expect(saved.getText('t').toString()).toBe('kept')

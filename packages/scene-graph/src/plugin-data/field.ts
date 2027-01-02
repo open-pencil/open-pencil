@@ -70,6 +70,33 @@ export function textPluginDataField<const T extends string>(
   }
 }
 
+/** What names one entry of any plugin. */
+export type PluginDataEntryKey = Pick<PluginDataEntry, 'pluginId' | 'key'>
+
+/** The stored value under any plugin's key: its first entry's, as a plugin reads it. */
+export function pluginDataValue(
+  entries: readonly PluginDataEntry[],
+  { pluginId, key }: PluginDataEntryKey
+): string | undefined {
+  return entries.find((entry) => entry.pluginId === pluginId && entry.key === key)?.value
+}
+
+/** Entries with any plugin's `key` set to `value` where it was, or last; null removes it. */
+export function withPluginDataValue(
+  entries: readonly PluginDataEntry[],
+  { pluginId, key }: PluginDataEntryKey,
+  value: string | null
+): PluginDataEntry[] {
+  let pending = value === null ? [] : [{ pluginId, key, value }]
+  const placed = entries.flatMap((entry) => {
+    if (entry.pluginId !== pluginId || entry.key !== key) return [entry]
+    const set = pending
+    pending = []
+    return set
+  })
+  return [...placed, ...pending]
+}
+
 export function isPluginDataEntry(entry: PluginDataEntry, field: PluginDataKey): boolean {
   return entry.pluginId === OPEN_PENCIL_PLUGIN_ID && entry.key === field.key
 }

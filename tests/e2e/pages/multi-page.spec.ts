@@ -1,29 +1,15 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { currentPageId, listPages } from '#tests/helpers/pages'
+import { getPageChildCount } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
 
 function getPages() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getPages().map((p) => ({ id: p.id, name: p.name }))
-  })
+  return listPages(editor.page)
 }
 
 function getCurrentPageId() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.currentPageId
-  })
-}
-
-function getPageChildCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
+  return currentPageId(editor.page)
 }
 
 function pagesPanel() {
@@ -36,6 +22,11 @@ function pageItems() {
 
 function pageRows() {
   return editor.page.getByTestId('pages-row')
+}
+
+async function deleteFromMenu(index: number) {
+  await pageRows().nth(index).click({ button: 'right' })
+  await editor.page.getByTestId('pages-context-delete').click()
 }
 
 function addPageButton() {
@@ -70,14 +61,14 @@ test('new page is auto-selected', async () => {
 })
 
 test('new page is empty', async () => {
-  expect(await getPageChildCount()).toBe(0)
+  expect(await getPageChildCount(editor.page)).toBe(0)
 })
 
 test('drawing on new page adds nodes only to it', async () => {
   await editor.canvas.drawRect(100, 100, 80, 60)
   await editor.canvas.waitForRender()
 
-  expect(await getPageChildCount()).toBe(1)
+  expect(await getPageChildCount(editor.page)).toBe(1)
 })
 
 test('switching to first page shows its content', async () => {
@@ -90,14 +81,14 @@ test('switching to first page shows its content', async () => {
 })
 
 test('first page has no shapes (we never drew on it)', async () => {
-  expect(await getPageChildCount()).toBe(0)
+  expect(await getPageChildCount(editor.page)).toBe(0)
 })
 
 test('switching back to second page shows its shape', async () => {
   await pageItems().nth(1).click()
   await editor.canvas.waitForRender()
 
-  expect(await getPageChildCount()).toBe(1)
+  expect(await getPageChildCount(editor.page)).toBe(1)
 })
 
 test('add a third page', async () => {
@@ -107,6 +98,16 @@ test('add a third page', async () => {
   const pages = await getPages()
   expect(pages).toHaveLength(3)
   expect(await pageItems().count()).toBe(3)
+})
+
+test('undo brings back a page deleted from its menu', async () => {
+  const pages = await getPages()
+  await deleteFromMenu(1)
+  await expect(pageRows()).toHaveCount(pages.length - 1)
+
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect(pageRows()).toHaveCount(pages.length)
+  expect(await getPages()).toEqual(pages)
 })
 
 test('delete current page switches to adjacent', async () => {
@@ -249,7 +250,7 @@ test('page context menu deletes a page', async () => {
 })
 
 test('dragging a page row reorders pages', async () => {
-  const currentPageId = await editor.page.evaluate(() => {
+  const shownPageId = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     while (store.graph.getPages().length < 3) store.addPage()
@@ -272,14 +273,9 @@ test('dragging a page row reorders pages', async () => {
 
   const pages = await getPages()
   const names = pages.map((page) => page.name)
-  const currentAfterReorder = await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.currentPageId
-  })
 
   expect(names).toEqual(['Order 2', 'Order 3', 'Order 1'])
-  expect(currentAfterReorder).toBe(currentPageId)
+  expect(await getCurrentPageId()).toBe(shownPageId)
 
   editor.canvas.assertNoErrors()
 })

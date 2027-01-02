@@ -10,8 +10,12 @@ import {
 import { OVERRIDE_FIELDS, type RawOverrideField } from '#fig/instance-overrides/fields'
 import { mapValues, uniq } from 'es-toolkit'
 
-import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange, PluginData } from '@open-pencil/kiwi/fig/codec'
 import { UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
+import {
+  OPEN_PENCIL_PLUGIN_DATA,
+  OPEN_PENCIL_PLUGIN_ID
+} from '@open-pencil/scene-graph/plugin-data'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const INSTANCE = 9
@@ -130,6 +134,37 @@ describe('the scene graph crate reads what an instance overrides as the reader d
     const overrides = await overridesIn([...COMPONENT_WITH_TEXT, overriding(3, [[[4], claim]])])
     const claimed = Object.values(OVERRIDE_FIELDS).flatMap(({ scene }) => [...scene])
     expect(overrides).toEqual({ '1:4': uniq(claimed).sort() })
+  })
+
+  test('plugin data entry by entry, without what OpenPencil keeps there', async () => {
+    const entry = (pluginID: string, key: string, value: string): PluginData => ({
+      pluginID,
+      key,
+      value
+    })
+    const own = Object.values(OPEN_PENCIL_PLUGIN_DATA).map(({ key }) =>
+      entry(OPEN_PENCIL_PLUGIN_ID, key, '')
+    )
+    const layers = await layersOf([
+      record(3, 'SYMBOL'),
+      record(4, 'TEXT', { pluginData: [entry('a', 'x', '1'), entry('a', 'y', '1')] }, guid(3)),
+      overriding(3, [
+        [
+          [4],
+          {
+            pluginData: [
+              ...own,
+              entry('', 'shared-z', '2'),
+              entry('a', 'x', ''),
+              entry(OPEN_PENCIL_PLUGIN_ID, 'mine', '2')
+            ]
+          }
+        ]
+      ])
+    ])
+    expect(layers.find(({ id }) => id === `1:${INSTANCE}`)?.overrides).toEqual({
+      '1:4': ['pluginData//shared-z', 'pluginData/a/x', 'pluginData/open-pencil/mine']
+    })
   })
 
   test('text with its ranges, and a text style where one is taken or cleared, not one the file lacks', async () => {

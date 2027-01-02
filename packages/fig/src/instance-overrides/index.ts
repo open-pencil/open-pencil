@@ -6,7 +6,6 @@ export type {
   InstancePathDiagnostic
 } from './occurrence/types'
 export { materializeInstance } from './materialize-instance'
-export { materializeComponentClosure } from './component-closure'
 export { mapInstanceSourceChildren } from './source-children'
 export { slotContentAssignedBy } from './slot-records'
 export type { MaterializedInstance } from './materialize-instance'

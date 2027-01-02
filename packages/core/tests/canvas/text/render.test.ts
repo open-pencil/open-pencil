@@ -2,7 +2,8 @@
 
 import { describe, test, expect, mock, spyOn } from 'bun:test'
 
-import { asDouble, attachFontProvider, expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { asDouble, attachFontProvider } from '#core-tests/canvas/helpers'
+import { decodePNG, surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer as SkiaRendererClass } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -551,19 +552,7 @@ describe('renderText headless visual', () => {
 
     expect(encoded.length).toBeGreaterThan(200)
 
-    const decodedImage = expectDefined(ck.MakeImageFromEncoded(encoded), 'decoded PNG image')
-    const pixels = expectRgbaPixels(
-      decodedImage.readPixels(0, 0, {
-        width: 200,
-        height: 50,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'decoded CJK pixels'
-    )
-    decodedImage.delete()
-
+    const pixels = decodePNG(ck, encoded).data
     let darkPixels = 0
     for (let i = 0; i < pixels.length; i += 4) {
       if (pixels[i] < 128 && pixels[i + 1] < 128 && pixels[i + 2] < 128) {
@@ -620,20 +609,7 @@ describe('renderText headless visual', () => {
     const canvas = surface.getCanvas()
     canvas.clear(ck.WHITE)
     renderer.renderShape(canvas, expectDefined(graph.getNode(node.id), 'text node'), graph)
-    surface.flush()
-
-    const image = surface.makeImageSnapshot()
-    const pixels = expectRgbaPixels(
-      image.readPixels(0, 0, {
-        width: 220,
-        height: 80,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'gradient text pixels'
-    )
-    image.delete()
+    const pixels = surfacePixels(ck, surface).data
     surface.delete()
 
     let redTextPixels = 0
@@ -703,19 +679,7 @@ describe('renderText headless visual', () => {
 
     expect(encoded.length).toBeGreaterThan(200)
 
-    const decodedImage = expectDefined(ck.MakeImageFromEncoded(encoded), 'decoded PNG image')
-    const pixels = expectRgbaPixels(
-      decodedImage.readPixels(0, 0, {
-        width: 220,
-        height: 60,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'decoded text pixels'
-    )
-    decodedImage.delete()
-
+    const pixels = decodePNG(ck, encoded).data
     let darkPixels = 0
     for (let i = 0; i < pixels.length; i += 4) {
       if (pixels[i] < 128 && pixels[i + 1] < 128 && pixels[i + 2] < 128) {

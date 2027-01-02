@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { unzlibSync } from 'fflate'
 
 import {
@@ -14,7 +15,6 @@ import { slideRows } from '@open-pencil/scene-graph/slides'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
-import { SkiaRenderer } from '#core/canvas'
 import { getCanvasKit } from '#core/canvaskit'
 import { createDocumentGraph } from '#core/editor/document-settings'
 import { exportPDFDocument } from '#core/io/formats/pdf'
@@ -213,16 +213,13 @@ test('writes a soft light layer and a soft light fill as PDF soft light', async 
 test('writes soft light into the PDF even after the canvas recorded the layer in a picture', async () => {
   const { graph, specs } = blendedSquare('PASS_THROUGH', 'SOFT_LIGHT', [SHADOW])
   const ck = await getCanvasKit()
-  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(40, 40), 'surface'))
-  try {
-    await renderer.prepareForExport(graph, specs[0].pageId, specs[0].nodeIds)
-    renderer.renderSceneToCanvas(renderer.surface.getCanvas(), graph, specs[0].pageId)
-    expect(renderer.nodePictures.size).toBeGreaterThan(0)
-    const result = await exportPDFDocument(graph, specs, { renderer })
-    expect(pdfObjects(expectDefined(result, 'PDF').data)).toMatch(/\/BM\s*\/SoftLight/)
-  } finally {
-    renderer.destroy()
-  }
+  const renderer = testRenderer(ck, 40, 40)
+
+  await renderer.prepareForExport(graph, specs[0].pageId, specs[0].nodeIds)
+  renderer.renderSceneToCanvas(renderer.surface.getCanvas(), graph, specs[0].pageId)
+  expect(renderer.nodePictures.size).toBeGreaterThan(0)
+  const result = await exportPDFDocument(graph, specs, { renderer })
+  expect(pdfObjects(expectDefined(result, 'PDF').data)).toMatch(/\/BM\s*\/SoftLight/)
 })
 
 test('a slide’s page is the slide, without the shadows that set it apart in the grid', async () => {

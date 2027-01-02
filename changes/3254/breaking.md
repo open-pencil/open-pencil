@@ -1,0 +1,1 @@
+- `@open-pencil/fig/instance-overrides` no longer exports `materializeComponentClosure`; read records with `materializeDocument` or `materializeFigFragment` from `@open-pencil/fig` (#3254).

@@ -4,6 +4,7 @@ import type {
   Effect as KiwiEffect,
   NodeChange,
   Paint,
+  PluginData,
   StyleReference
 } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
@@ -45,6 +46,7 @@ export interface KiwiSymbolOverridePayload {
   guidPath?: { guids?: GUID[] }
   textData?: { characters?: string }
   fillPaints?: Paint[]
+  pluginData?: PluginData[]
   [key: string]: unknown
 }
 
@@ -252,19 +254,6 @@ export function getOrCreatePropertyGuid(
   const guid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   context.propertyIdToGuid.set(propertyId, guid)
   return guid
-}
-
-export function isDescendantOf(
-  context: SceneNodeToKiwiContext,
-  nodeId: string,
-  ancestorId: string
-) {
-  let current = context.graph.getNode(nodeId)
-  while (current?.parentId) {
-    if (current.parentId === ancestorId) return true
-    current = context.graph.getNode(current.parentId)
-  }
-  return false
 }
 
 export function applyColorVariableBinding(

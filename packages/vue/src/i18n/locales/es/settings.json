@@ -46,6 +46,8 @@
   "navigationDescription": "Controla cómo se mueve el lienzo al desplazarte y hacer zoom.",
   "zoomSpeed": "Velocidad de zoom",
   "zoomSpeedDescription": "Cuánto amplía el lienzo cada paso de la rueda del ratón o cada gesto de pellizco en el trackpad.",
+  "scrubbyZoom": "Zoom continuo",
+  "scrubbyZoomDescription": "Arrastra hacia la derecha o la izquierda con la herramienta Zoom para acercar o alejar suavemente alrededor del puntero en lugar de dibujar un recuadro.",
   "usage": "Uso",
   "privacy": "Privacidad",
   "diagnostics": "Diagnóstico",

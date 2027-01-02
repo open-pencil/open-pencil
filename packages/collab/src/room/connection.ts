@@ -10,6 +10,7 @@ import {
   RELAY_SERVER_PEER
 } from './protocol'
 import type { CollabAction, JoinCollabRoom } from './transport'
+import { followUpdates } from './updates'
 
 export type CollabConnectionOptions = {
   roomId: string
@@ -149,10 +150,14 @@ export function connectCollabRoom({
     for (const handler of syncedHandlers) handler(peerId)
   })
 
-  ydoc.on('updateV2', (update: Uint8Array, origin: unknown) => {
-    if (origin === 'remote') return
-    sendYjsUpdate(update)
-  })
+  // With nobody in the room there is no one to send to: a peer that joins asks for all it lacks.
+  const connected = new Set<string>()
+  followUpdates(
+    ydoc,
+    'updateV2',
+    (origin) => origin !== 'remote' && connected.size > 0,
+    (update) => sendYjsUpdate(update)
+  )
 
   awareness.on(
     'update',
@@ -168,12 +173,14 @@ export function connectCollabRoom({
   )
 
   room.onPeerJoin((peerId) => {
+    connected.add(peerId)
     sendSyncStep1(Y.encodeStateVector(ydoc), peerId)
     sendAwareness(awarenessProtocol.encodeAwarenessUpdate(awareness, [awareness.clientID]), peerId)
     for (const handler of joinHandlers) handler(peerId)
   })
 
   room.onPeerLeave((peerId) => {
+    connected.delete(peerId)
     const remoteClients = [...(awarenessClientsByPeer.get(peerId) ?? [])]
     awarenessClientsByPeer.delete(peerId)
     awarenessProtocol.removeAwarenessStates(awareness, remoteClients, 'peer-left')

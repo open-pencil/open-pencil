@@ -47,7 +47,7 @@ function dataChunk(bytes: Uint8Array): Uint8Array {
 }
 
 const open = (bytes: Uint8Array, populate: 'all' | 'first-page' = 'all') =>
-  parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate })
+  parseFigFile(bytes.slice().buffer, { populate })
 
 describe('.fig compression', () => {
   test('a new document is written at its compression and keeps it', async () => {

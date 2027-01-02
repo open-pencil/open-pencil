@@ -5,13 +5,11 @@ import {
   hasUIHelperCall,
   isBoundStringLiteral,
   isStaticVueAttribute,
-  isVueBindDirective,
   isVueSourceFile,
   vueSfcDescriptor,
   vueTemplateAst,
   walkVueTemplateAst
 } from '#lint/support/vue.ts'
-import { ElementTypes } from '@vue/compiler-core'
 
 const noVueStyleBlocks = {
   meta: {
@@ -31,43 +29,6 @@ const noVueStyleBlocks = {
           node,
           message:
             'Vue components must not use <style> blocks. Use Tailwind utilities or global app.css tokens.'
-        })
-      }
-    }
-  }
-} satisfies RuleDefinition
-
-const noNativeTitleAttributesInVue = {
-  meta: {
-    docs: {
-      description: 'Disallow native title attributes in Vue components — use Tip/Reka tooltip'
-    }
-  },
-  create(context) {
-    const file = normalizedFilename(context)
-    if (!isVueSourceFile(file)) return {}
-
-    return {
-      Program(node) {
-        const template = vueTemplateAst(context.sourceCode.getText(), file)
-        if (!template) return
-        let hasTitleAttribute = false
-        walkVueTemplateAst(template, (templateNode) => {
-          if (hasTitleAttribute) return
-          if (
-            templateNode.type === VUE_ELEMENT_NODE &&
-            templateNode.tagType === ElementTypes.ELEMENT &&
-            templateNode.props.some(
-              (prop) => isStaticVueAttribute(prop, 'title') || isVueBindDirective(prop, 'title')
-            )
-          ) {
-            hasTitleAttribute = true
-          }
-        })
-        if (!hasTitleAttribute) return
-        context.report({
-          node,
-          message: 'Use the shared tooltip UI instead of native title attributes.'
         })
       }
     }
@@ -168,7 +129,6 @@ const noUiHelperCallsInVueTemplates = {
 
 export {
   noHardcodedTipLabelsInVue,
-  noNativeTitleAttributesInVue,
   noRawSvgInAppVueTemplates,
   noUiHelperCallsInVueTemplates,
   noVueStyleBlocks

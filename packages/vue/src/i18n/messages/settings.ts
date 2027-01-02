@@ -107,6 +107,9 @@ export const settingsMessageDefaults = {
   navigationDescription: 'Control how the canvas moves when you scroll and zoom.',
   zoomSpeed: 'Zoom speed',
   zoomSpeedDescription: 'How far each mouse wheel step or trackpad pinch zooms the canvas.',
+  scrubbyZoom: 'Scrubby zoom',
+  scrubbyZoomDescription:
+    'Drag right or left with the Zoom tool to zoom smoothly around the pointer instead of drawing a zoom box.',
   usage: 'Usage',
   privacy: 'Privacy',
   diagnostics: 'Diagnostics',

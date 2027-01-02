@@ -24,11 +24,12 @@ export interface FillOutlines {
 
 /**
  * A vector's filled outlines as the canvas draws them. Regions with paints of their own fill
- * their outlines from the fill geometry when it has one per region, or else their traced loops.
+ * their outlines from the fill geometry when it has one per region, or else their traced loops, as
+ * do the regions of a vector without fill geometry.
  */
 export function fillOutlines(node: SceneNode): FillOutlines | null {
   const network = node.vectorNetwork
-  if (network && hasRegionFills(network)) {
+  if (network?.regions.length && (hasRegionFills(network) || node.fillGeometry.length === 0)) {
     const traced = !fillGeometryMatchesRegions(node.fillGeometry, network)
     const paths = traced
       ? regionSVGPaths(network)

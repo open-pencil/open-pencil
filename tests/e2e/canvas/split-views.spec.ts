@@ -1,11 +1,8 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test.describe('split canvas views', () => {
   test('splits, resizes, activates, and closes independent canvas views', async ({ page }) => {
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     await expect(page.locator('[data-slot="canvas-pane-header"]')).toHaveCount(0)
     await canvas.drawRect(140, 180, 180, 120)
 
@@ -63,9 +60,7 @@ test.describe('split canvas views', () => {
   })
 
   test('Shift+Cmd+Backslash splits the active view right', async ({ page }) => {
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     const panes = page.locator('[data-active-pane]')
 
     await page.keyboard.press('ControlOrMeta+Shift+Backslash')
@@ -77,9 +72,7 @@ test.describe('split canvas views', () => {
 
   // Split view keeps the panels, so the previewing view's header says it and leaves it.
   test('previews the active view and shows it in that view header', async ({ page }) => {
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     await page.keyboard.press('ControlOrMeta+Shift+Backslash')
     const headers = page.locator('[data-slot="canvas-pane-header"]')
     const play = page.getByTestId('editor-start-preview')
@@ -100,9 +93,7 @@ test.describe('split canvas views', () => {
   })
 
   test('keeps both views on screen while the editor UI is hidden', async ({ page }) => {
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     await page.getByRole('menuitem', { name: 'View', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Split right' }).click()
     const surfaces = page.locator('canvas[data-ready="1"]')

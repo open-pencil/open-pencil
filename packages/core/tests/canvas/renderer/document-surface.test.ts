@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { buildP3BlendCells, P3_BLENDS, P3_CELL } from '#core-tests/helpers/display-p3'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph, type ColorProfile } from '@open-pencil/scene-graph'
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
@@ -38,22 +39,7 @@ function drawOnSRGBScreen(space: ColorProfile) {
 }
 
 function screenPixel(renderer: SkiaRenderer, x: number, y: number): number[] {
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(Math.floor(x), Math.floor(y), {
-        width: 1,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Array.from(pixels.subarray(0, 3))
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).at(Math.floor(x), Math.floor(y)).slice(0, 3)
 }
 
 describe('drawing a document in another color space than the screen', () => {

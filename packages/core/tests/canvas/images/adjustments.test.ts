@@ -1,18 +1,17 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+
+import { testRenderer } from '#core-tests/canvas/helpers'
 
 import { SceneGraph, type ImageFilters } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
 import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /**
  * Pixels Figma exports for a 16×1 image with these colours under each set of adjustments, as the
  * plugin API takes them, at 1×. The last row sets all seven at once.

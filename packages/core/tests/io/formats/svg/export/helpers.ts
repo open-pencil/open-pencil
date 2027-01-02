@@ -1,5 +1,7 @@
 import { renderNodesToSVG, type SVGExportOptions } from '@open-pencil/core/io/formats/svg'
-import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type Stroke, type VectorNetwork } from '@open-pencil/scene-graph'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { mergeVectorNetworks } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { firstPageId } from '@open-pencil/test-support/scene'
 
@@ -41,16 +43,6 @@ export function paths(svg: string): string[] {
   return Array.from(svg.matchAll(/<path\b[^>]*>/g), ([element]) => element)
 }
 
-/** A move command, enough for a vector geometry to export as a path. */
-export function moveTo(x: number, y: number): Uint8Array {
-  const blob = new Uint8Array(9)
-  blob[0] = 1
-  const view = new DataView(blob.buffer)
-  view.setFloat32(1, x, true)
-  view.setFloat32(5, y, true)
-  return blob
-}
-
 export function solid(r: number, g: number, b: number, a: number, opacity: number): Fill {
   return { type: 'SOLID', color: { r, g, b, a }, opacity, visible: true }
 }
@@ -63,4 +55,30 @@ export const BLACK_STROKE: Stroke = {
   opacity: 1,
   visible: true,
   align: 'CENTER'
+}
+
+/** The corners of a square, clockwise from its top left. */
+export function square(x: number, y: number, size: number): Vector[] {
+  return [
+    { x, y },
+    { x: x + size, y },
+    { x: x + size, y: y + size },
+    { x, y: y + size }
+  ]
+}
+
+/** The vertices and straight segments of closed loops, one after another. */
+export function loopsNetwork(loops: Vector[][]): Pick<VectorNetwork, 'vertices' | 'segments'> {
+  const networks = loops.map((points) => ({
+    vertices: points,
+    segments: points.map((_, index) => ({
+      start: index,
+      end: (index + 1) % points.length,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 }
+    })),
+    regions: []
+  }))
+  const { vertices, segments } = mergeVectorNetworks(networks)
+  return { vertices, segments }
 }

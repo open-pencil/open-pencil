@@ -5,6 +5,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { editLayerAndCheck, setDesignIssuesOnCanvas } from '#tests/helpers/design-check'
 import { openAppMenu } from '#tests/helpers/menu'
+import { getSelectedIds } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 
@@ -135,10 +136,6 @@ async function hoverMarker(point: Vector) {
     .not.toBeNull()
 }
 
-function selectedIds(page: Page) {
-  return page.evaluate(() => [...(window.openPencil?.getStore?.().state.selectedIds ?? [])])
-}
-
 test.afterEach(async () => {
   await editor.page.getByRole('tab', { name: 'Design' }).click()
   // The editor page is shared, so each test starts from a fresh profile's markers-off default.
@@ -185,7 +182,7 @@ test('Lint lists issues by rule and connects rows to the canvas', async () => {
   await expect.poll(() => highlightedNode(editor.page)).toBe(scene.captionId)
 
   await captionRow.click()
-  await expect.poll(() => selectedIds(editor.page)).toEqual([scene.captionId])
+  await expect.poll(() => getSelectedIds(editor.page)).toEqual([scene.captionId])
   await expect(captionRow).toHaveAttribute('aria-current', 'true')
 
   await panel.getByRole('button', { name: 'Rules' }).first().hover()
@@ -297,7 +294,7 @@ test('Canvas markers explain themselves on hover and open Lint on click', async 
 
   await editor.canvas.click(CLOSE_MARKER.x, CLOSE_MARKER.y)
   await expect(tooltip).toHaveCount(0)
-  await expect.poll(() => selectedIds(editor.page)).toEqual([scene.closeId])
+  await expect.poll(() => getSelectedIds(editor.page)).toEqual([scene.closeId])
   await expect(editor.page.getByRole('tab', { name: /^Lint/ })).toHaveAttribute(
     'aria-selected',
     'true'
@@ -361,7 +358,7 @@ test('Issues off screen are pinned to the canvas edge and lead to the nearest mo
   ).toMatchSnapshot('design-check-edge-pin-hover.png')
 
   await editor.canvas.click(pin.x, pin.y)
-  await expect.poll(() => selectedIds(editor.page)).toEqual([scene.captionId])
+  await expect.poll(() => getSelectedIds(editor.page)).toEqual([scene.captionId])
   await expect
     .poll(() => editor.page.evaluate(() => window.openPencil?.getStore?.().state.panX ?? 0))
     .toBeGreaterThan(panX)
@@ -417,7 +414,7 @@ test('Other pages are checked for the page list and the Document scope', async (
       })
     )
     .toBe('Checkout')
-  await expect.poll(() => selectedIds(editor.page)).toEqual([cartCaptionId])
+  await expect.poll(() => getSelectedIds(editor.page)).toEqual([cartCaptionId])
 })
 
 test('Canvas markers and Layers panel marks can be turned off from the View menu', async () => {

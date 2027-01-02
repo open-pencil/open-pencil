@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('layoutAlignSelf extended values', () => {
   test('layoutAlignSelf CENTER positions child at cross-axis center', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 200,
       counterAxisAlign: 'MIN'
@@ -25,7 +26,7 @@ describe('layoutAlignSelf extended values', () => {
 
   test('layoutAlignSelf MAX positions child at cross-axis end', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 200,
       counterAxisAlign: 'MIN'
@@ -42,7 +43,7 @@ describe('layoutAlignSelf extended values', () => {
 
   test('layoutAlignSelf MIN overrides parent STRETCH', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 200,
       counterAxisAlign: 'STRETCH'
@@ -60,7 +61,7 @@ describe('layoutAlignSelf extended values', () => {
 
   test('layoutAlignSelf in vertical layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 300,
       height: 400,

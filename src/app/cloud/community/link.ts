@@ -101,11 +101,7 @@ export async function openCloudCommunityLink(link: CloudCommunityLink): Promise<
     const client = createCloudAPIClient(discovery.apiURL, { fetch: cloudFetch })
     const { document } = await client.getCommunityDocument(link.documentId, link.versionId)
     const bytes = await downloadCloudDocument(document, (input, init) => storageFetch(input, init))
-    const store = await openFileInNewTab(
-      new File([Uint8Array.from(bytes)], `${document.document.name}.fig`, {
-        type: 'application/octet-stream'
-      })
-    )
+    const store = await openFileInNewTab({ name: `${document.document.name}.fig`, bytes })
     store.setReadOnly(true)
     setCommunityTab(store, link)
   } catch (error) {

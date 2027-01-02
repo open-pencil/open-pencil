@@ -3,7 +3,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import { occurrences } from '../instance-overrides/occurrence/path'
 import type { InstanceOccurrence } from '../instance-overrides/occurrence/types'
-import { parentIdOf } from '../instance-overrides/source-index'
+import { parentIdOf } from '../records/identity'
 
 export interface ComponentConstruction {
   sourceId: string

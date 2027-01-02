@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
-import { idleRenderer, pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
+import { idleRenderer } from '#core-tests/canvas/renderer/tiles/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -63,8 +64,8 @@ test('a partly retired exact tile fills unaffected pixels while a fresh level co
     canvas.restore()
 
     expect(presentation.incompleteContent).toBe(0)
-    expect(pixelAt(ck, surface, 12, 12)).toEqual([0, 0, 255, 255])
-    expect(pixelAt(ck, surface, 300, 300)).toEqual([0, 0, 255, 255])
+    expect(surfacePixels(ck, surface).at(12, 12)).toEqual([0, 0, 255, 255])
+    expect(surfacePixels(ck, surface).at(300, 300)).toEqual([0, 0, 255, 255])
   } finally {
     cache.clear()
     renderer.destroy()
@@ -101,7 +102,7 @@ test.each([
       canvas.clear(ck.WHITE)
       drawPresentation(renderer, canvas, presentation)
       expect(holding).toBe(false)
-      expect(pixelAt(ck, surface, 150, 150)).toEqual([255, 255, 255, 255])
+      expect(surfacePixels(ck, surface).at(150, 150)).toEqual([255, 255, 255, 255])
     } finally {
       cache.clear()
       renderer.destroy()
@@ -143,9 +144,9 @@ test('the held view combines revealed pixels with both sides of an unseen edit',
     drawPresentation(renderer, canvas, presentation)
     canvas.restore()
     expect(holding).toBe(true)
-    expect(pixelAt(ck, surface, 12, 12)).toEqual([0, 0, 255, 255])
-    expect(pixelAt(ck, surface, 506, 12)).toEqual([0, 0, 255, 255])
-    expect(pixelAt(ck, surface, 520, 12)).toEqual([0, 0, 255, 255])
+    expect(surfacePixels(ck, surface).at(12, 12)).toEqual([0, 0, 255, 255])
+    expect(surfacePixels(ck, surface).at(506, 12)).toEqual([0, 0, 255, 255])
+    expect(surfacePixels(ck, surface).at(520, 12)).toEqual([0, 0, 255, 255])
   } finally {
     cache.clear()
     renderer.destroy()
@@ -210,7 +211,7 @@ test('retired coarse texels cannot leave an outline outside an unaligned old edg
   try {
     fresh.install(unalignedTile(0.25, false), 2)
     draw(fresh)
-    const expected = samples.map((x) => pixelAt(ck, surface, x, 100))
+    const expected = samples.map((x) => surfacePixels(ck, surface).at(x, 100))
     expect(expected[0]).toEqual([255, 255, 255, 255])
     expect(expected[4]).toEqual([0, 0, 255, 255])
 
@@ -219,14 +220,14 @@ test('retired coarse texels cannot leave an outline outside an unaligned old edg
     cache.releaseHeld(viewport)
     const partial = draw(cache)
     expect(partial.incompleteContent).toBe(1)
-    expect(samples.map((x) => pixelAt(ck, surface, x, 100))).toEqual(expected)
+    expect(samples.map((x) => surfacePixels(ck, surface).at(x, 100))).toEqual(expected)
 
     // A newer, finer partial level covers the whole sampling footprint; the old coarse
     // tile still fills the rest of the viewport, including unaffected content.
     cache.install(unalignedTile(2, false), 2)
     const complete = draw(cache)
     expect(complete.incompleteContent).toBe(0)
-    expect(samples.map((x) => pixelAt(ck, surface, x, 100))).toEqual(expected)
+    expect(samples.map((x) => surfacePixels(ck, surface).at(x, 100))).toEqual(expected)
   } finally {
     cache.clear()
     fresh.clear()
@@ -272,15 +273,15 @@ test('fragmented fallback holes draw the changed layer and preserve unaffected c
     }
     const partial = draw()
     expect(partial.incompleteContent).toBe(1)
-    expect(pixelAt(ck, surface, 30, 30)).toEqual([255, 255, 255, 255])
-    expect(pixelAt(ck, surface, 22, 30)).toEqual([0, 0, 255, 255])
+    expect(surfacePixels(ck, surface).at(30, 30)).toEqual([255, 255, 255, 255])
+    expect(surfacePixels(ck, surface).at(22, 30)).toEqual([0, 0, 255, 255])
     cache.install(unalignedTile(0.5, true, 120), 121)
     const complete = draw()
     expect(complete.fallback.length).toBeGreaterThan(1)
     expect(complete.incompleteContent).toBe(0)
-    expect(pixelAt(ck, surface, 30, 30)).toEqual([255, 255, 255, 255])
-    expect(pixelAt(ck, surface, 65, 65)).toEqual([255, 0, 0, 255])
-    expect(pixelAt(ck, surface, 22, 30)).toEqual([0, 0, 255, 255])
+    expect(surfacePixels(ck, surface).at(30, 30)).toEqual([255, 255, 255, 255])
+    expect(surfacePixels(ck, surface).at(65, 65)).toEqual([255, 0, 0, 255])
+    expect(surfacePixels(ck, surface).at(22, 30)).toEqual([0, 0, 255, 255])
   } finally {
     cache.clear()
     renderer.destroy()

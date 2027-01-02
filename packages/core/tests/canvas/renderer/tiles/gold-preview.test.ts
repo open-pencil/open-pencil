@@ -1,12 +1,13 @@
 import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { sharedGoldPreviewFixture } from '@open-pencil/test-support/fig/fixtures'
 import { HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
 
-import { SkiaRenderer } from '#core/canvas'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 import {
   deleteRenderedTile,
@@ -29,8 +30,7 @@ test('renders one gold-preview tile from a selective chunk query', () => {
   const page = expectDefined(graph.getPages()[0], 'gold-preview page')
   const root = expectDefined(graph.getChildren(page.id)[0], 'gold-preview root')
   const { index } = RenderChunkIndex.build(graph, page.id)
-  const surface = expectDefined(ck.MakeSurface(320, 240), 'tile benchmark surface')
-  const renderer = new SkiaRenderer(ck, surface)
+  const renderer = testRenderer(ck, 320, 240)
   const pictureCache = new RenderChunkPictureCache()
   const surfacePool = new TileSurfacePool()
   try {
@@ -60,6 +60,5 @@ test('renders one gold-preview tile from a selective chunk query', () => {
     surfacePool.clear()
     pictureCache.clear()
     index.dispose()
-    renderer.destroy()
   }
 })

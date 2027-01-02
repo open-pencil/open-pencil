@@ -1,11 +1,12 @@
 import { variableConsumptionEntries } from '#fig/node-change/variable/bindings'
 import { visitVariableReferences } from '#fig/node-change/variable/expression'
+import { idOf } from '#fig/records/identity'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
-import { idOf, type InterpreterIndex } from '../source-index'
+import { type InterpreterIndex } from '../source-index'
 import { symbolDataOf, symbolOverridesOf } from '../types'
 
 type Collections = ReadonlySet<string>

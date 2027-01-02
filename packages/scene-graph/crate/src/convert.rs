@@ -33,8 +33,8 @@ mod vector;
 pub use bound_fields::BoundFields;
 pub use bound_values::bind_page;
 pub use component::{
-    Component, OwnContent, PropertyDefinition, PropertyField, PropertyKind, PropertyReference,
-    SlotSettings, SymbolLink, VariantSpec,
+    Component, ComponentProperties, OwnContent, PropertyDefinition, PropertyField, PropertyKind,
+    PropertyReference, SlotSettings, SymbolLink, VariantSpec,
 };
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
@@ -52,6 +52,7 @@ pub use paint::{Fill, GradientStop, ImageFilters, ScaleMode, Shader};
 pub use path_text::TextPathBox;
 pub(crate) use path_text::saved_path_box;
 pub use placement::Placement;
+pub(crate) use plugin_data::claimed_entries;
 pub use plugin_data::{Direction, PluginEntry, RelaunchEntry};
 pub(crate) use relative_size::MAX_LENGTH;
 pub use relative_size::{Basis, RelativeSize};
@@ -76,7 +77,7 @@ use crate::records::{finite, id_of, kiwi_name, style_id};
 use crate::variables::Id;
 
 /// A layer's fields by the scene graph's names, each at the value the scene graph gives a record
-/// that leaves it out.
+/// that leaves it out. A page keeps one per layer, so large values few layers have are boxed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layer {
@@ -99,7 +100,7 @@ pub struct Layer {
     pub timeline: Option<Timeline>,
     pub plugin_data: Vec<PluginEntry>,
     pub plugin_relaunch_data: Vec<RelaunchEntry>,
-    pub library_source: Option<LibrarySource>,
+    pub library_source: Option<Box<LibrarySource>>,
     pub library_layer_id: Option<String>,
     #[serde(flatten)]
     pub shape_with_text: Option<ShapeWithText>,
@@ -111,7 +112,7 @@ pub struct Layer {
     pub export_settings: Vec<ExportSetting>,
     pub guides: Vec<Guide>,
     pub layout_grids: Vec<LayoutGrid>,
-    pub slide: Option<Slide>,
+    pub slide: Option<Box<Slide>>,
     #[serde(flatten)]
     pub text: Text,
     #[serde(flatten)]
@@ -207,7 +208,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
         timeline: timeline::timeline(record),
         plugin_data: plugin_data::entries(record),
         plugin_relaunch_data: plugin_data::relaunch_entries(record),
-        library_source: library::library_source(record),
+        library_source: library::library_source(record).map(Box::new),
         library_layer_id: library::library_layer_id(record),
         shape_with_text: ShapeWithText::of(record),
         component_id: record
@@ -218,7 +219,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
         export_settings: export::export_settings(record),
         guides: guides::guides(record),
         layout_grids: guides::layout_grids(record),
-        slide: slide::slide(record),
+        slide: slide::slide(record).map(Box::new),
         placement,
         shape,
         text: Text::of(record, blobs),
@@ -226,7 +227,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
         strokes,
         layout,
         component: Component::of(record, node_type),
-        fills: paint::fills(record.fill_paints()),
+        fills: paint::fills(paint::record_fill_paints(record)),
         effects: effect::effects(record.effects()),
         fill_style_id: style_id(record.style_id_for_fill()),
         stroke_style_id: style_id(record.style_id_for_stroke_fill()),

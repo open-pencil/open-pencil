@@ -1,9 +1,11 @@
+import { idOf, parentIdOf } from '#fig/records/identity'
+
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import { assignmentValue } from '../bindings/properties'
-import { idOf, parentIdOf, type SourceIndex } from '../source-index'
+import { type SourceIndex } from '../source-index'
 import { descendants } from '../tree'
 import {
   symbolOverridesOf,

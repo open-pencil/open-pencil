@@ -1,11 +1,20 @@
 import { expect, test } from 'bun:test'
 
-import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { derivedSymbolDataOf, type DerivedSymbolOverride } from '#fig/instance-overrides/types'
+import {
+  computeExportTransform,
+  EMPTY_EXPORT_RUNTIME,
+  FigBlobTable,
+  mapToFigmaType,
+  sceneNodeToKiwi,
+  sceneNodeToKiwiWithContext,
+  type SceneNodeToKiwiContext
+} from '#fig/node-change/index'
 import {
   forEachExportedOverride,
   snapshotInstanceGeometry
 } from '#fig/node-change/instance/geometry'
+import { noop } from 'es-toolkit/function'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -13,6 +22,60 @@ import { stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
+
+test('a custom text writer receives the export context for instance glyphs', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page)
+  graph.createNode('TEXT', component.id, { text: 'B' })
+  const owner = expectDefined(graph.createInstance(component.id, page))
+  const copy = graph.getChildren(owner.id)[0]
+  graph.updateNode(copy.id, {
+    derivedTextGlyphs: [{ x: 0, y: 12, fontSize: 16, commandsBlob: new Uint8Array([0]) }]
+  })
+  const blobs = new FigBlobTable()
+  const fontDigestMap = new Map<string, Uint8Array>()
+  const context: SceneNodeToKiwiContext = {
+    graph,
+    blobs,
+    fontDigestMap,
+    propertyIdToGuid: new Map(),
+    propertyCopyGuids: new Map(),
+    gridTrackIds: new Map(),
+    gridLayout: (frame) => EMPTY_EXPORT_RUNTIME.gridLayout(graph, frame),
+    componentPropertyDefinitionsById: new Map(),
+    fractionalPosition: () => '!',
+    mapToFigmaType,
+    fillToKiwiPaint: () => ({ type: 'SOLID' }),
+    safeColor: (color) => color,
+    computeExportTransform,
+    serializeCornerRadii: noop,
+    serializeLayoutProps: noop,
+    serializeGeometry: noop,
+    serializeVariableBindings: noop,
+    sceneNodeToKiwi: sceneNodeToKiwiWithContext,
+    serializeTextProps(node, record, source, digests, table) {
+      expect(node.text).toBe('B')
+      expect(source).toBe(graph)
+      expect(digests).toBe(fontDigestMap)
+      expect(table).toBe(blobs)
+      record.derivedTextData = { layoutSize: { x: 42, y: 16 } }
+    }
+  }
+  const save = () => sceneNodeToKiwiWithContext(owner, UNSET_GUID, 0, { value: 10 }, context)[0]
+  const saved = save()
+  expect(saved.derivedSymbolData).toMatchObject([
+    { derivedTextData: { layoutSize: { x: 42, y: 16 } } }
+  ])
+  owner.source.fig.derivedSymbolData = [...derivedSymbolDataOf(saved)]
+  for (const text of ['C', '']) {
+    graph.updateNode(copy.id, { text })
+    expect(derivedSymbolDataOf(save()).map((entry) => 'derivedTextData' in entry)).toEqual([false])
+  }
+})
+
 function fixture() {
   const graph = new SceneGraph()
   const component = graph.createNode('COMPONENT', graph.getPages()[0].id)
@@ -40,19 +103,11 @@ test('geometry snapshots merge retained fields without authoring claims or mutat
 
 // Figma saves layers that have no override key with the unset GUID, so many siblings share it.
 test('layers saved with the unset override key keep distinct geometry addresses', () => {
-  const at = (localID: number) => ({ sessionID: 1, localID })
   const transform = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
   const { graph } = materializeDocument([
-    { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document', phase: 'CREATED' },
+    ...pageRecords({ sessionID: 0, name: 'Page', fields: { phase: 'CREATED' } }),
     {
-      guid: { sessionID: 0, localID: 1 },
-      parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-      type: 'CANVAS',
-      name: 'Page',
-      phase: 'CREATED'
-    },
-    {
-      guid: at(1),
+      guid: guid(1),
       parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
       type: 'SYMBOL',
       name: 'Card',
@@ -61,9 +116,9 @@ test('layers saved with the unset override key keep distinct geometry addresses'
       transform
     },
     ...['Title', 'Body'].map((name, index) => ({
-      guid: at(2 + index),
+      guid: guid(2 + index),
       overrideKey: { ...UNSET_GUID },
-      parentIndex: { guid: at(1), position: index === 0 ? '!' : '"' },
+      parentIndex: { guid: guid(1), position: index === 0 ? '!' : '"' },
       type: 'ROUNDED_RECTANGLE',
       name,
       phase: 'CREATED',
@@ -71,14 +126,14 @@ test('layers saved with the unset override key keep distinct geometry addresses'
       transform: { ...transform, m12: index * 20 }
     })),
     {
-      guid: at(4),
+      guid: guid(4),
       parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '"' },
       type: 'INSTANCE',
       name: 'Card use',
       phase: 'CREATED',
       size: { x: 100, y: 40 },
       transform,
-      symbolData: { symbolID: at(1) }
+      symbolData: { symbolID: guid(1) }
     }
   ] as NodeChange[])
   const page = graph.getPages()[0]

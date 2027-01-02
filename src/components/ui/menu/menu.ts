@@ -82,10 +82,6 @@ export function useMenuUI(ui?: MenuUI) {
   }
 }
 
-export function menuContent(options?: { class?: string }) {
-  return menu().content({ class: options?.class })
-}
-
 export function menuItem(options?: {
   tone?: 'default' | 'component'
   justify?: 'between' | 'start'
@@ -98,8 +94,4 @@ export function menuItem(options?: {
 export function menuCheckItem() {
   const cls = menu({ justify: 'start' })
   return { item: cls.item({ class: 'relative ps-7' }), indicator: cls.indicator() }
-}
-
-export function menuSeparator(options?: { class?: string }) {
-  return menu().separator({ class: options?.class })
 }

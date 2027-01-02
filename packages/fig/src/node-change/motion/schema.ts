@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { guidSchema } from '../slides/schema'
+import { guidSchema } from '../schema'
 
 const colorSchema = v.object({ r: v.number(), g: v.number(), b: v.number(), a: v.number() })
 const vectorSchema = v.object({ x: v.number(), y: v.number() })

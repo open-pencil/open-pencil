@@ -68,7 +68,6 @@ import { noOverlayContentFromOpenState, noRawOverlayRootsInApp } from '#lint/rul
 import { noLargePropertySectionComponents } from '#lint/rules/vue/size.ts'
 import {
   noHardcodedTipLabelsInVue,
-  noNativeTitleAttributesInVue,
   noRawSvgInAppVueTemplates,
   noUiHelperCallsInVueTemplates,
   noVueStyleBlocks
@@ -127,7 +126,6 @@ export const domains = {
     'no-document-query-selector': noDocumentQuerySelectorInVue,
     'no-hardcoded-tip-labels': noHardcodedTipLabelsInVue,
     'no-large-property-section-components': noLargePropertySectionComponents,
-    'no-native-title-attributes': noNativeTitleAttributesInVue,
     'no-on-unmounted-in-composition-roots': noOnUnmountedInCompositionRoots,
     'no-overlay-content-from-open-state': noOverlayContentFromOpenState,
     'no-raw-overlay-roots': noRawOverlayRootsInApp,

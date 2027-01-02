@@ -94,8 +94,7 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   }
   const name = fileNameFromURL(url)
   assertSupportedDesignFile(name)
-  const file = new File([bytes], name, { type: 'application/octet-stream' })
-  return openFileInNewTab(file, { path: url.href, signal: init?.signal ?? undefined })
+  return openFileInNewTab({ name, bytes }, { path: url.href, signal: init?.signal ?? undefined })
 }
 
 function isSupportedDesignFile(fileName: string): boolean {
@@ -141,7 +140,7 @@ export async function openDesignFileBatch<T>(
 
 /** A design file read on desktop, and when it last changed, a time never newer than its bytes. */
 export interface TauriDesignFile {
-  file: File
+  file: { name: string; bytes: Uint8Array }
   modified: number | null
 }
 
@@ -150,7 +149,7 @@ export async function readTauriDesignFile(path: string): Promise<TauriDesignFile
   // Read before the bytes: a write in between leaves an older time, which a save checks against.
   const modified = await readFileModified({ path })
   const bytes = await readFile(path)
-  return { file: new File([bytes], basename(path) || 'file.fig'), modified }
+  return { file: { name: basename(path) || 'file.fig', bytes }, modified }
 }
 
 export async function chooseTauriOpenPaths(): Promise<string[]> {
@@ -267,8 +266,4 @@ export async function openFileDialog() {
   }
 
   fileDialog.open()
-}
-
-export async function importFileDialog() {
-  await openFileDialog()
 }

@@ -1,12 +1,11 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { VectorSegment } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 function closedPath() {
   const [id] = editor.state.selectedIds
@@ -23,7 +22,7 @@ function closedPath() {
 }
 
 test('closes a two-point path into two segments', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setTool('PEN')
   editor.penAddVertex(0, 0)
   editor.penAddVertex(100, 0)
@@ -40,7 +39,7 @@ test('closes a two-point path into two segments', () => {
 })
 
 test("starts the closing segment along the last point's handle", () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setTool('PEN')
   editor.penAddVertex(0, 0)
   editor.penAddVertex(100, 0)
@@ -57,7 +56,7 @@ test("starts the closing segment along the last point's handle", () => {
 // Figma desktop 126: the drag points the way the path carries on past its first point, so the
 // closing segment arrives along its mirror and the first segment keeps its own handle.
 test('closes along the mirror of a drag at the first point, keeping the last handle', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setTool('PEN')
   editor.penAddVertex(0, 0)
   editor.penSetDragTangent(0, -60)
@@ -75,7 +74,7 @@ test('closes along the mirror of a drag at the first point, keeping the last han
 })
 
 test('keeps the closing handles in line with the first point while ⌘ is held', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setTool('PEN')
   editor.penAddVertex(0, 0)
   editor.penSetDragTangent(30, -40)
@@ -92,7 +91,7 @@ test('keeps the closing handles in line with the first point while ⌘ is held',
 })
 
 test('gives the last handle back to the next segment when the path does not close', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setTool('PEN')
   editor.penAddVertex(0, 0)
   editor.penAddVertex(100, 0)
@@ -105,7 +104,7 @@ test('gives the last handle back to the next segment when the path does not clos
 })
 
 test('closes along the last handle when asked to close without a press on the first point', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setTool('PEN')
   editor.penAddVertex(0, 0)
   editor.penAddVertex(100, 0)

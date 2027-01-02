@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import { readStoryRules, storyPlan } from '#cli/commands/export/storybook/rules'
 
@@ -48,7 +49,7 @@ describe('Storybook export rules', () => {
   })
 
   test('read a rules file, and reject one that is not valid JSON or not rules', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-rules-'))
+    const dir = await temporaryFolder('rules')
     const good = join(dir, 'good.json')
     await writeFile(good, JSON.stringify({ rules: [{ match: '**', stories: 'single' }] }))
     expect(await readStoryRules(good)).toEqual({ rules: [{ match: '**', stories: 'single' }] })
