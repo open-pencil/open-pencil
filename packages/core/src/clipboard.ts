@@ -220,24 +220,28 @@ async function writeFigmaClipboardHTML(
   )
   const slotContentRecords: KiwiNodeChange[] = []
   const keyframeRecords: KiwiNodeChange[] = []
+  // Each canvas's layers add the GUIDs they are written with, which differ for a layer on both.
+  const recordOptions = {
+    fontDigestMap,
+    varIdToGuid: variableIds,
+    assignedGuidValues,
+    modeIdToGuid: modeIds,
+    slotContentRecords,
+    keyframeRecords,
+    wholeInteractionClaims: true,
+    propertyCopyGuids,
+    gridTrackIds,
+    propertyIdToGuid,
+    pluginDataOverrides,
+    runtime
+  }
   for (let i = 0; i < nodes.length; i++) {
     collectTextNodes(nodes[i])
     appendAll(
       nodeChanges,
       sceneNodeToKiwi(nodes[i], canvasGuid, i, localIdCounter, graph, blobs, {
-        nodeIdToGuid,
-        fontDigestMap,
-        varIdToGuid: variableIds,
-        assignedGuidValues,
-        modeIdToGuid: modeIds,
-        slotContentRecords,
-        keyframeRecords,
-        wholeInteractionClaims: true,
-        propertyCopyGuids,
-        gridTrackIds,
-        propertyIdToGuid,
-        pluginDataOverrides,
-        runtime
+        ...recordOptions,
+        nodeIdToGuid
       })
     )
   }
@@ -313,19 +317,8 @@ async function writeFigmaClipboardHTML(
     appendAll(
       nodeChanges,
       sceneNodeToKiwi(component, dependencyCanvas, 0, localIdCounter, graph, blobs, {
-        nodeIdToGuid: dependencyGuids,
-        fontDigestMap,
-        varIdToGuid: variableIds,
-        assignedGuidValues,
-        modeIdToGuid: modeIds,
-        slotContentRecords,
-        keyframeRecords,
-        wholeInteractionClaims: true,
-        propertyCopyGuids,
-        gridTrackIds,
-        propertyIdToGuid,
-        pluginDataOverrides,
-        runtime
+        ...recordOptions,
+        nodeIdToGuid: dependencyGuids
       })
     )
   }

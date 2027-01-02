@@ -304,7 +304,7 @@ function assembleReader(
       if (occurrence.layoutScale !== undefined) layoutScales.set(node.id, occurrence.layoutScale)
     }
   }
-  /** A record's layer keeps the record's GUID, unless a layer has it already: a repeated record. */
+  /** A record's layer keeps the record's GUID, unless a layer has it already. */
   const recordId = ({ sourceId }: InstanceOccurrence): string | undefined =>
     graph.isEntityIdTaken(sourceId) ? undefined : sourceId
   /** Slides, whose records name the layers they animate. */
