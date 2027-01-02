@@ -39,6 +39,7 @@ const OWN_KEYS: &[&str] = &[
     "modeConditions",
     "nodeType",
     "okhcl",
+    "pageFolders",
     "publishedLibraryRevision",
     "relativeSize",
     "shader",

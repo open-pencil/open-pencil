@@ -1,5 +1,10 @@
 {
   "newPage": "Yeni sayfa",
+  "newFolder": "Yeni klasör",
+  "folderNameLabel": "Klasör adı",
+  "removeFolder": "Klasörü kaldır, içeriği koru",
+  "groupPages": "Seçili sayfaları grupla",
+  "searchPages": "Sayfalarda ara",
   "rename": "Yeniden adlandır",
   "delete": "Sil",
   "pageName": "Sayfa {number}",

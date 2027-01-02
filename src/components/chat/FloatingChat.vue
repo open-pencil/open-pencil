@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import ChatPanel from '@/components/chat/ChatPanel.vue'
+import { ChatPanel } from '@/components/chat/lazy'
 import IconButton from '@/components/ui/button/IconButton.vue'
 
 /**

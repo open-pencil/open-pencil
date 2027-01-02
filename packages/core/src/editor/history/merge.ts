@@ -44,6 +44,7 @@ export function mergeDocumentChanges(
   next: DocumentChange
 ): DocumentChange | null {
   if (!rewritesOnly(previous) || !rewritesOnly(next)) return null
+  const movedPageItems = uniq([...(previous.movedPageItems ?? []), ...(next.movedPageItems ?? [])])
   return {
     pageId: previous.pageId,
     pageIds: uniq([...previous.pageIds, ...next.pageIds]),
@@ -55,7 +56,8 @@ export function mergeDocumentChanges(
     collections: mergeRecordChanges(previous.collections, next.collections),
     settings: mergeFieldChanges(previous.settings, next.settings),
     collectionOrder: mergeCollectionOrders(previous.collectionOrder, next.collectionOrder),
-    renames: [...previous.renames, ...next.renames]
+    renames: [...previous.renames, ...next.renames],
+    ...(movedPageItems.length > 0 ? { movedPageItems } : {})
   }
 }
 

@@ -1,7 +1,7 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { type DocumentChange } from './document-change'
-import { applyDocumentChange } from './restore'
+import { replayDocumentChange } from './restore'
 
 /** What replaying an atomic edit needs of the editor. */
 export interface AtomicReplayEditor {
@@ -19,7 +19,7 @@ export function replayAtomicChange(
   change: DocumentChange,
   side: 'before' | 'after'
 ): void {
-  applyDocumentChange(editor.graph, change, side)
+  replayDocumentChange(editor.graph, change, side)
   layoutAtomicChange(
     editor.graph,
     editor,

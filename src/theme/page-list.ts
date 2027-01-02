@@ -4,7 +4,8 @@ const pageListTheme = {
   slots: {
     panel: 'flex min-h-0 flex-1 flex-col',
     header: 'flex shrink-0 items-center justify-between px-3 py-1.5',
-    title: 'text-2xs font-semibold text-surface',
+    title: 'min-w-0 flex-1 truncate text-2xs font-semibold text-surface',
+    search: 'shrink-0 px-2 pb-1',
     add: [
       'cursor-pointer rounded border-none bg-transparent px-1 text-base leading-none text-muted hover:bg-hover hover:text-surface',
       focusStyles.ring
@@ -20,7 +21,7 @@ const pageListTheme = {
     divider: 'my-1 flex cursor-pointer items-center px-2',
     dividerLine: 'h-px flex-1 bg-border',
     item: [
-      'flex h-6 w-full cursor-pointer items-center gap-1.5 rounded border-none px-2 text-start text-2xs',
+      'flex h-6 w-full cursor-pointer items-center gap-1.5 rounded border-none px-2 text-start text-2xs aria-pressed:bg-accent/20 aria-pressed:text-accent',
       focusStyles.ring
     ],
     label: 'min-w-0 flex-1 truncate',
@@ -38,7 +39,8 @@ const pageListTheme = {
     },
     dropPosition: {
       before: { dropIndicator: 'top-0' },
-      after: { dropIndicator: 'bottom-0' }
+      after: { dropIndicator: 'bottom-0' },
+      inside: { item: 'bg-accent/20 text-accent' }
     }
   },
   defaultVariants: {

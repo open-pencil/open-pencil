@@ -1,5 +1,10 @@
 {
   "newPage": "新しいページ",
+  "newFolder": "新規フォルダー",
+  "folderNameLabel": "フォルダー名",
+  "removeFolder": "内容を残してフォルダーを削除",
+  "groupPages": "選択したページをグループ化",
+  "searchPages": "ページを検索",
   "rename": "名前を変更",
   "delete": "削除",
   "pageName": "ページ {number}",

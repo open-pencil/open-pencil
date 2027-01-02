@@ -43,6 +43,15 @@ A hidden layer isn't drawn, and a locked one can't be selected or moved on the c
 
 Use pages to keep different parts of a project apart, such as screens, components, and ideas.
 
+- **Create a folder** with **New folder** beside **Pages**.
+- **Group existing pages**: hold <Keys mac="⌘" other="Ctrl" /> as you click each page, then choose **Group selected pages**.
+- **Add a page or nested folder** by right-clicking a folder and choosing **New page** or **New folder**.
+- **Move a page or folder** by dragging it onto a folder. Drop it between rows to change its position.
+- **Remove a folder**: right-click it and choose **Remove folder, keep contents**. Its contents move up one level.
+- **Find a page** with **Search pages** to see matching names and their parent folders. Select a page to leave its parent folders expanded, or close search without selecting a result to restore your collapsed folders.
+
+Everyone in a room sees the same folder layout and order. Collapsing a folder changes only your view.
+
 - **Add a page** with **+** beside **Pages**.
 - **Rename a page** by double-clicking its name, or right-clicking it and choosing **Rename**.
 - **Delete a page** by right-clicking it and choosing **Delete**.

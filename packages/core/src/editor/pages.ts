@@ -21,6 +21,7 @@ import { computeAllLayouts } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { recordEdit } from './history/edit'
+import * as folders from './pages/folders'
 import { createPageLayouts } from './pages/layouts'
 import { createPageViewportStore } from './pages/viewports'
 import type { EditorContext } from './types'
@@ -183,6 +184,8 @@ export function createPageActions(
       worker?.terminate()
       populationWorkerInstance = undefined
     }
+    // Deleted while it loaded: it stays unread, so it loads again if undo brings it back.
+    if (!ctx.graph.getNode(pageId)) return null
     return (
       workerResult ??
       (isReaderPagePending(ctx.graph, pageId) && recoverReaderPage(ctx.graph, pageId))
@@ -357,11 +360,19 @@ export function createPageActions(
     pageViewportStore.clearPageViewports()
   }
 
-  function addPage(name?: string) {
+  function editPages<T>(label: string, change: () => T): T {
+    return recordEdit(ctx, { label, selection: 'keep' }, change)
+  }
+
+  function addPage(name?: string, parentId?: string) {
     const pages = ctx.graph.getPages()
     const pageName = name ?? `Page ${pages.length + 1}`
-    const page = ctx.graph.addPage(pageName)
-    setDefaultPageBackground(ctx.graph, page, ctx.state.theme)
+    const page = editPages('Add page', () => {
+      const created = ctx.graph.addPage(pageName)
+      setDefaultPageBackground(ctx.graph, created, ctx.state.theme)
+      if (parentId) folders.movePageItem(ctx.graph, created.id, parentId)
+      return created
+    })
     void switchPage(page.id)
     return page.id
   }
@@ -386,6 +397,7 @@ export function createPageActions(
       // A main component that instances on other pages use moves to the internal page.
       keepUsedMainComponents(ctx.graph, [pageId])
       ctx.graph.deleteNode(pageId)
+      folders.forgetDeletedPages(ctx.graph)
     })
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {
@@ -403,11 +415,17 @@ export function createPageActions(
     const nextIndex = Math.max(0, Math.min(index, pages.length - 1))
     if (nextIndex === currentIndex) return
 
-    ctx.graph.insertChildAt(pageId, ctx.graph.rootId, nextIndex)
+    const target = folders.getPageTree(ctx.graph).find((item) => item.id === pages[nextIndex].id)
+    if (!target) return
+    const source = folders.getPageTree(ctx.graph).find((item) => item.id === pageId)
+    const after = source?.parentId !== target.parentId && currentIndex < nextIndex
+    editPages('Move page', () =>
+      folders.movePageItem(ctx.graph, pageId, target.parentId, target.index + Number(after))
+    )
   }
 
   function renamePage(pageId: string, name: string) {
-    ctx.graph.updateNode(pageId, { name })
+    editPages('Rename page', () => ctx.graph.updateNode(pageId, { name }))
   }
 
   function setPageColor(color: Color) {
@@ -452,6 +470,23 @@ export function createPageActions(
     switchToNextPage: () => switchToAdjacentPage(1),
     switchToPreviousPage: () => switchToAdjacentPage(-1),
     addPage,
+    getPageTree: () => folders.getPageTree(ctx.graph),
+    addPageInFolder: (parentId: string) => addPage(undefined, parentId),
+    createPageFolder: (
+      name: string,
+      parentId?: string | null,
+      index?: number,
+      pageIds?: string[]
+    ) =>
+      editPages('Create page folder', () =>
+        folders.createPageFolder(ctx.graph, name, parentId, index, pageIds)
+      ),
+    renamePageFolder: (id: string, name: string) =>
+      editPages('Rename page folder', () => folders.renamePageFolder(ctx.graph, id, name)),
+    removePageFolder: (id: string) =>
+      editPages('Remove page folder', () => folders.removePageFolder(ctx.graph, id)),
+    movePageItem: (id: string, parentId: string | null, index?: number) =>
+      editPages('Move page or folder', () => folders.movePageItem(ctx.graph, id, parentId, index)),
     deletePage,
     movePage,
     renamePage,
