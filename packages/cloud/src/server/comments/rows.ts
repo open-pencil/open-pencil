@@ -3,12 +3,12 @@ import { userIdText, type CloudDatabase } from '#cloud/server/db'
 import type { CommentThreadTable } from '#cloud/server/db/tables'
 import { DocumentNotFoundError } from '#cloud/server/documents/errors'
 import { groupBy } from 'es-toolkit'
-import type { Kysely, Transaction } from 'kysely'
+import type { Kysely, Selectable, Transaction } from 'kysely'
 
 export type Source = Kysely<CloudDatabase> | Transaction<CloudDatabase>
 
 export type ThreadRow = Pick<
-  CommentThreadTable,
+  Selectable<CommentThreadTable>,
   | 'id'
   | 'pageId'
   | 'pageName'
