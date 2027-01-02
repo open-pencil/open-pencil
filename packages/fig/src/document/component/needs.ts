@@ -3,7 +3,7 @@ import { idOf, parentIdOf } from '#fig/records/identity'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
-import { isDeletedStyle } from '../dependency-closure'
+import { bringsEveryVariant, isDeletedStyle } from '../dependency-closure'
 import { recordDependencies } from '../record-dependencies'
 import type { ResourceResolver } from '../resource-reference'
 
@@ -24,8 +24,9 @@ const isDefinition = (record: NodeChange | undefined): boolean =>
 const ignoreExternalPreferred = (): void => undefined
 
 /**
- * Collects a document's `ComponentNeeds` from its records, whole, as the archive's are only while
- * it opens. Reading them again later would decode the whole document a second time.
+ * Collects a document's `ComponentNeeds` from its records, whole and prepared as page reads have
+ * them, which the archive's are only while it opens. Reading them again later would decode the
+ * whole document a second time.
  */
 export function createComponentNeeds(
   sources: ReadonlyMap<string, NodeChange>,
@@ -54,7 +55,7 @@ export function createComponentNeeds(
       if (id === undefined) {
         return
       }
-      const isSet = record.type === 'FRAME' && isComponentSetRecord(record)
+      const isSet = isComponentSetRecord(record)
       if (isSet) {
         sets.add(id)
       }
@@ -94,6 +95,7 @@ export function createComponentNeeds(
           holders.add(target)
         }
       }
+      const isSet = (record: NodeChange): boolean => sets.has(idOf(record) ?? '')
       const needs = new Map<string, Set<string>>()
       const need = (holder: string | undefined, targets: readonly string[]): void => {
         if (holder === undefined) {
@@ -115,7 +117,8 @@ export function createComponentNeeds(
         }
         const parentId = parentIdOf(record)
         need(holderOf(parentId), [id])
-        if (record.type === 'SYMBOL' && parentId !== undefined && sets.has(parentId)) {
+        const parent = record.type === 'SYMBOL' ? sources.get(parentId ?? '') : undefined
+        if (parentId !== undefined && parent && bringsEveryVariant(parent, sources, isSet)) {
           need(id, [parentId])
         }
       }

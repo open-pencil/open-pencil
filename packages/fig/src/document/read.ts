@@ -209,28 +209,22 @@ function archiveRecords(
   const normalize = createBindingNormalizer(records)
   const assets = assetIdsByKey(records)
   const bindingDiagnostics: BindingReferenceDiagnostic[] = []
-  // Every record is decoded once here, so the document's component loops are found with it.
-  const references = createReferenceGraph((id) => {
-    const header = index.sources.get(id)
-    return header && parentIdOf(header)
-  })
-  const needs = createComponentNeeds(index.sources, createResourceResolver(records))
-  for (const header of records) {
-    const record = decodeRecord(header)
-    normalize(record, (diagnostic) => bindingDiagnostics.push(diagnostic))
-    references.add(record)
-    needs.add(record)
-  }
-  const found: LoopReferences = {
-    reaching: references.reaching(),
-    slotAssigners: references.slotAssigners()
-  }
-
   const kept = new Map<NodeChange, NodeChange>()
   /** Styles resolve against style records kept whole; other records only need their header. */
   const styles = new DecodedMap(index.sources, (header) =>
     header.styleType ? shared(header) : header
   )
+  const ancestorsOf = (header: NodeChange, whole: WholeRecord): NodeChange[] => {
+    const ancestors: NodeChange[] = []
+    for (
+      let parent = index.sources.get(parentIdOf(header) ?? '');
+      parent;
+      parent = index.sources.get(parentIdOf(parent) ?? '')
+    ) {
+      ancestors.push(whole(parent))
+    }
+    return ancestors
+  }
   /** Records whose preparation is running: preparing an ancestor reaches them only in a cycle. */
   const preparing = new Set<NodeChange>()
   const prepare = (header: NodeChange, whole: WholeRecord): NodeChange => {
@@ -239,14 +233,7 @@ function archiveRecords(
     try {
       const record = decodeRecord(header)
       normalize(record)
-      const ancestors: NodeChange[] = []
-      for (
-        let parent = index.sources.get(parentIdOf(header) ?? '');
-        parent;
-        parent = index.sources.get(parentIdOf(parent) ?? '')
-      )
-        ancestors.push(whole(parent))
-      inheritFromAncestors(record, ancestors)
+      inheritFromAncestors(record, ancestorsOf(header, whole))
       resolveStyleFields(styles, record, assets)
       return record
     } finally {
@@ -261,6 +248,57 @@ function archiveRecords(
     }
     return record
   }
+  const scope = (): WholeRecord => {
+    const decoded = new Map<NodeChange, NodeChange>()
+    const whole: WholeRecord = (header) => {
+      const record = kept.get(header) ?? decoded.get(header)
+      if (record) return record
+      const prepared = prepare(header, whole)
+      decoded.set(header, prepared)
+      return prepared
+    }
+    return whole
+  }
+
+  /**
+   * Reads every record once, as the archive opens, for what the document keeps of all of them.
+   * Needs are collected from records as page reads have them: with the properties they copy from
+   * their ancestors, and the paints of their styles, deleted ones too.
+   */
+  const readEveryRecord = (): { found: LoopReferences; componentNeeds: ComponentNeeds } => {
+    const references = createReferenceGraph((id) => {
+      const header = index.sources.get(id)
+      return header && parentIdOf(header)
+    })
+    const needs = createComponentNeeds(index.sources, createResourceResolver(records))
+    const ancestor = scope()
+    /** Prepares a record; one whose ancestry is broken refuses only the pages reading it. */
+    const prepareIfReadable = (header: NodeChange, record: NodeChange): boolean => {
+      try {
+        if (linkedPropertyCopies(record).size > 0) {
+          inheritFromAncestors(record, ancestorsOf(header, ancestor))
+        }
+        resolveStyleFields(styles, record, assets)
+        return true
+      } catch {
+        return false
+      }
+    }
+    for (const header of records) {
+      const record = decodeRecord(header)
+      normalize(record, (diagnostic) => bindingDiagnostics.push(diagnostic))
+      references.add(record)
+      if (prepareIfReadable(header, record)) {
+        needs.add(record)
+      }
+    }
+    return {
+      found: { reaching: references.reaching(), slotAssigners: references.slotAssigners() },
+      componentNeeds: needs.needs()
+    }
+  }
+  const { found, componentNeeds } = readEveryRecord()
+
   const variables = createDocumentVariables(records, decodeRecord)
   const textStyle = createTextStyleLookup(styles, assets)
   const interpreterIndex = (decode: WholeRecord = shared): InterpreterIndex => {
@@ -284,19 +322,9 @@ function archiveRecords(
     records,
     index,
     bindingDiagnostics,
-    componentNeeds: needs.needs(),
+    componentNeeds,
     loopReferences: () => found,
-    scope: () => {
-      const decoded = new Map<NodeChange, NodeChange>()
-      const whole: WholeRecord = (header) => {
-        const record = kept.get(header) ?? decoded.get(header)
-        if (record) return record
-        const prepared = prepare(header, whole)
-        decoded.set(header, prepared)
-        return prepared
-      }
-      return whole
-    },
+    scope,
     shared,
     interpreterIndex,
     variables,
