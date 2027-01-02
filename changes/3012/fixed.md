@@ -1,0 +1,3 @@
+- On macOS, documents opened from files open again after the system ends the editor's page for using too much memory, so MCP agents find them again.
+- On macOS, the editor keeps working while other windows cover its window: its page is no longer ended at the hidden-window memory limit, and opening a document no longer waits for the window to be shown.
+- An MCP call cut off by the editor page reloading says the documents may have been reopened under new ids.

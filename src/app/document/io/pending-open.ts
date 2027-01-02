@@ -34,15 +34,21 @@ function displayName(file: PendingOpenFile): string {
  * Serialised, but one failing entry must not swallow the rest of the batch:
  * `openDesignFileBatch` is the per-item catch every other open path already uses, so a
  * rejection is logged *and* toasted and the drain carries on to the next file.
+ * `settled` hears each file once its open has succeeded or failed.
  */
 export async function openPendingFiles(
   files: readonly PendingOpenFile[],
   actions: DeepLinkActions,
-  io: PendingOpenIo = tauriIo
+  io: PendingOpenIo = tauriIo,
+  settled?: (file: PendingOpenFile) => void
 ): Promise<void> {
   await openDesignFileBatch(files, displayName, async (file) => {
-    // Only the deep-link resolver may turn a link's relative path into a real one.
-    if (file.deepLink) await io.openLink({ path: file.path, node: file.node }, actions)
-    else await io.openPath(file.path)
+    try {
+      // Only the deep-link resolver may turn a link's relative path into a real one.
+      if (file.deepLink) await io.openLink({ path: file.path, node: file.node }, actions)
+      else await io.openPath(file.path)
+    } finally {
+      settled?.(file)
+    }
   })
 }

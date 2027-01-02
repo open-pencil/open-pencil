@@ -45,6 +45,26 @@ describe('openPendingFiles', () => {
     )
   })
 
+  test('reports each file as settled when its own open ends, failed or not', async () => {
+    const deps = io()
+    deps.openPath.mockRejectedValueOnce(new Error('broken'))
+    const settled: string[] = []
+
+    await openPendingFiles(
+      [
+        { path: '/work/a.fig', deepLink: false },
+        { path: '/work/b.fig', deepLink: false }
+      ],
+      actions,
+      deps,
+      (file) => {
+        settled.push(`${file.path}:${deps.openPath.mock.calls.length}`)
+      }
+    )
+
+    expect(settled).toEqual(['/work/a.fig:1', '/work/b.fig:2'])
+  })
+
   test('routes a file-association entry to the plain opener', async () => {
     const deps = io()
 

@@ -10,7 +10,8 @@ export function createDocumentSourceState() {
   const fileHandle = shallowRef<FileSystemFileHandle | null>(null)
   const filePath = shallowRef<string | null>(null)
   let downloadName: string | null = null
-  let sourceIdentity: DocumentSourceIdentity = { handle: null, path: null }
+  // Reactive, so the desktop hears the file of a document imported from another format.
+  const sourceIdentity = shallowRef<DocumentSourceIdentity>({ handle: null, path: null })
   // Reactive too, so the status beside the name follows a document saved to storage.
   const storageBinding = shallowRef<StorageDocumentBinding | null>(null)
   // What the stored document's content in this tab was made from; see `StorageSaveBase`.
@@ -38,9 +39,9 @@ export function createDocumentSourceState() {
     setDownloadName: (name: string | null) => {
       downloadName = name
     },
-    getSourceIdentity: () => sourceIdentity,
+    getSourceIdentity: () => sourceIdentity.value,
     setSourceIdentity: (identity: DocumentSourceIdentity) => {
-      sourceIdentity = identity
+      sourceIdentity.value = identity
     },
     getStorageBinding: () => storageBinding.value,
     setStorageBinding: (binding: StorageDocumentBinding | null) => {

@@ -4,6 +4,7 @@
 pub mod args;
 pub mod links;
 pub mod paths;
+pub mod reopen;
 #[cfg(test)]
 mod temp_tree;
 

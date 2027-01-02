@@ -4,6 +4,8 @@ import { createServer, type Server } from 'node:http'
 
 import { WebSocket, WebSocketServer } from 'ws'
 
+import { toError } from '@open-pencil/std/errors'
+
 import { createMCPAccess } from '#mcp/auth'
 import { createBrowserRPCBridge } from '#mcp/browser-rpc'
 
@@ -122,18 +124,27 @@ async function registerBrowser(
   expect(bridge.isConnected()).toBe(true)
 }
 
+interface Tracked {
+  httpServer: Server
+  wss: WebSocketServer
+  clientWs?: WebSocket
+  serverWs?: WebSocket
+}
+
 describe('BrowserRpcBridge reconnection', () => {
-  const servers: { httpServer: Server; wss: WebSocketServer }[] = []
+  const servers: Tracked[] = []
 
   afterEach(() => {
     for (const s of servers) {
+      s.clientWs?.terminate()
+      s.serverWs?.terminate()
       s.wss.close()
       s.httpServer.close()
     }
     servers.length = 0
   })
 
-  function track(srv: { httpServer: Server; wss: WebSocketServer }) {
+  function track(srv: Tracked) {
     servers.push(srv)
   }
 
@@ -165,6 +176,27 @@ describe('BrowserRpcBridge reconnection', () => {
     await expect(rpcPromise).rejects.toThrow('Browser reconnected')
     const elapsed = Date.now() - start
     expect(elapsed).toBeLessThan(5_000)
+  })
+
+  test('tells pending callers the app went away and their documents may have new ids', async () => {
+    const pair = await setupWsPair()
+    track(pair)
+    const bridge = createBrowserRPCBridge({
+      access: createMCPAccess(AUTH_TOKEN, null),
+      onConnectionChange: () => undefined
+    })
+    await registerBrowser(pair.serverWs, pair.clientWs, bridge)
+
+    const rpcPromise = bridge.sendRPC(RPC_BODY)
+    bridge.handleClose(pair.serverWs)
+
+    const error = await rpcPromise.then(
+      () => null,
+      (rejected: unknown) => toError(rejected)
+    )
+    expect(error?.message).toStartWith('Browser disconnected')
+    expect(error?.message).toContain('list_documents')
+    expect(bridge.isConnected()).toBe(false)
   })
 
   test('keeps connection waiters pending across browser reconnects', async () => {
