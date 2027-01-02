@@ -11,6 +11,8 @@
   "stickyPlaceholder": "내용을 입력하거나 @로 멘션하세요",
   "connectorLabelPlaceholder": "텍스트 추가",
   "showUI": "UI 표시 ({shortcut})",
+  "showToolbar": "도구 모음 표시",
+  "hideToolbar": "도구 모음 숨기기",
   "openChat": "AI 채팅 열기",
   "closeChat": "AI 채팅 닫기",
   "previewing": "미리보기 중",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ToolbarRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import type { EditorToolDef, Tool } from '@open-pencil/core'
 import {
@@ -14,6 +14,7 @@ import {
 import type { ToolbarAlign, ToolbarSide } from '@open-pencil/vue/primitives/Toolbar'
 import { toolbarToolTestId } from '@open-pencil/vue/testing'
 
+import { useToolbarClearance } from '@/app/editor/toolbar/clearance'
 import type { ToolbarAction, ToolbarItem as ToolbarLayoutItem } from '@/app/editor/toolbar/layout'
 import { toolTip } from '@/app/editor/toolbar/shortcuts'
 import ShapeToolButton from '@/components/toolbar/ShapeToolButton.vue'
@@ -32,6 +33,7 @@ const {
   toolShortcuts,
   side = 'bottom',
   align = 'center',
+  below = null,
   ui
 } = defineProps<{
   items: ToolbarLayoutItem[]
@@ -44,15 +46,27 @@ const {
   side?: ToolbarSide
   /** Where along its edge the toolbar sits. */
   align?: ToolbarAlign
+  /** A bar over the same canvas that the toolbar keeps under where they would meet. */
+  below?: HTMLElement | null
   ui?: ToolbarUI
 }>()
 
 const styles = computed(() => tv(toolbarTheme)({ side, align }))
 const popupSide = computed(() => toolbarPopupSide(side))
 
+const root = useTemplateRef('root')
+const clearance = useToolbarClearance(
+  root,
+  () => below,
+  () => ({ side, align })
+)
+
 const emit = defineEmits<{
   setTool: [tool: Tool]
+  /** The toolbar moved over the canvas to keep under `below`. */
+  moved: []
 }>()
+watch(clearance, () => emit('moved'), { flush: 'post' })
 
 /** The tool a flyout's button shows: the active one if it is in the flyout, else the last used. */
 function selectedTool(tool: EditorToolDef) {
@@ -69,11 +83,13 @@ defineSlots<{
 
 <template>
   <div
+    ref="root"
     data-canvas-obstacle
     :data-side="side"
     :data-align="align"
     :data-orientation="toolbarOrientation(side)"
     :class="styles.dock({ class: ui?.dock })"
+    :style="clearance"
   >
     <ToolbarRoot
       data-test-id="toolbar"

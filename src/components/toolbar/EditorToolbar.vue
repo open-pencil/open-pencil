@@ -13,6 +13,11 @@ import ToolbarAction from '@/components/toolbar/ToolbarAction.vue'
 import ToolbarContextMenu from '@/components/toolbar/ToolbarContextMenu.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 
+const { below = null } = defineProps<{
+  /** A bar over the same canvas that the desktop toolbar keeps under where they would meet. */
+  below?: HTMLElement | null
+}>()
+
 /** A phone's toolbar sits along the bottom, wherever the desktop one is docked. */
 const PHONE_DOCK: Readonly<ToolbarDock> = { side: 'bottom', align: 'center' }
 
@@ -47,8 +52,10 @@ const toolbarUI = { flyoutContent: flyoutMenuCls.content }
         :tool-shortcuts="toolShortcuts"
         :side="appPreferences.toolbarDock.side"
         :align="appPreferences.toolbarDock.align"
+        :below="below"
         :ui="toolbarUI"
         @set-tool="toolbar.setTool"
+        @moved="store.requestRepaint('overlays')"
       >
         <template #action="{ action, side, align }">
           <ToolbarAction :action="action" :side="side" :align="align" :ui="toolbarUI" />

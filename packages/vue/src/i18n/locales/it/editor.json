@@ -11,6 +11,8 @@
   "stickyPlaceholder": "Scrivi qualsiasi cosa, @menziona qualcuno",
   "connectorLabelPlaceholder": "Aggiungi testo",
   "showUI": "Mostra interfaccia ({shortcut})",
+  "showToolbar": "Mostra barra degli strumenti",
+  "hideToolbar": "Nascondi barra degli strumenti",
   "openChat": "Apri chat IA",
   "closeChat": "Chiudi chat IA",
   "previewing": "Anteprima",

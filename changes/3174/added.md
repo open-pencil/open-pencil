@@ -1,0 +1,1 @@
+- The toolbar stays on screen when the UI is hidden, and a button on the bar that remains shows or hides it.

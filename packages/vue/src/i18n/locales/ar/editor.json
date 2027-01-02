@@ -11,6 +11,8 @@
   "stickyPlaceholder": "اكتب أي شيء، واذكر أي شخص بـ @",
   "connectorLabelPlaceholder": "إضافة نص",
   "showUI": "إظهار الواجهة ({shortcut})",
+  "showToolbar": "إظهار شريط الأدوات",
+  "hideToolbar": "إخفاء شريط الأدوات",
   "openChat": "فتح محادثة الذكاء الاصطناعي",
   "closeChat": "إغلاق محادثة الذكاء الاصطناعي",
   "previewing": "جارٍ المعاينة",

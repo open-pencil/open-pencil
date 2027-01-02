@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { resolvedAppTheme } from '@/app/shell/theme'
@@ -14,6 +16,7 @@ const {
   documentName,
   mode,
   shortcut,
+  toolbar = null,
   chatOpen = false,
   motion = null
 } = defineProps<{
@@ -21,6 +24,8 @@ const {
   mode: 'collapsed' | 'preview'
   /** The shortcut of the way back: Toggle UI, or leaving preview. */
   shortcut: string
+  /** Whether the toolbar stays over the canvas, which the pill changes; none in a view without tools. */
+  toolbar?: 'shown' | 'hidden' | null
   /** Whether the AI chat floats over the canvas, which the pill opens and closes. */
   chatOpen?: boolean
   /** Whether preview plays the page's motion or holds it paused; none without motion. */
@@ -28,21 +33,29 @@ const {
 }>()
 const emit = defineEmits<{
   showUi: []
+  toggleToolbar: []
   toggleChat: []
   reset: []
   leave: []
   toggleMotion: []
 }>()
 const editor = useMessages('editor')
+
+const bar = useTemplateRef('bar')
+/** The bar over the canvas, for the toolbar to keep under. */
+defineExpose({ bar })
 </script>
 
 <template>
   <div
-    class="absolute top-7 inset-s-7 z-10 flex items-center gap-2 rounded-lg border border-border bg-panel px-2 py-1 shadow-sm"
+    ref="bar"
+    class="absolute top-7 inset-s-7 z-10 flex max-w-[calc(100%-3.5rem)] items-center gap-2 rounded-lg border border-border bg-panel px-2 py-1 shadow-sm"
     :data-mode="mode"
   >
-    <BrandMark variant="app-icon" :appearance="resolvedAppTheme" class="size-6" />
-    <span data-test-id="editor-document-name" class="text-xs text-surface">{{ documentName }}</span>
+    <BrandMark variant="app-icon" :appearance="resolvedAppTheme" class="size-6 shrink-0" />
+    <span data-test-id="editor-document-name" class="min-w-0 truncate text-xs text-surface">{{
+      documentName
+    }}</span>
     <IconButton
       v-if="mode === 'collapsed'"
       :label="editor.showUI({ shortcut })"
@@ -51,6 +64,16 @@ const editor = useMessages('editor')
       @click="emit('showUi')"
     >
       <icon-lucide-sidebar class="size-3.5" />
+    </IconButton>
+    <IconButton
+      v-if="mode === 'collapsed' && toolbar"
+      toggle
+      :active="toolbar === 'shown'"
+      :label="toolbar === 'shown' ? editor.hideToolbar : editor.showToolbar"
+      data-test-id="editor-toggle-toolbar"
+      @click="emit('toggleToolbar')"
+    >
+      <icon-lucide-pencil-ruler class="size-3.5" />
     </IconButton>
     <IconButton
       v-if="mode === 'collapsed'"

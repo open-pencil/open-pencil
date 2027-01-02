@@ -41,6 +41,7 @@ const record = (entry: string) => {
         mode="collapsed"
         document-name="Settings screen"
         :shortcut="showUIShortcut"
+        toolbar="shown"
         @show-ui="record('show UI')"
       />
     </div>

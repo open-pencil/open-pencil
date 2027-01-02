@@ -13,6 +13,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { floatingChatOpen, propertiesTab } from '@/app/ai/chat/panel'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { appPreferences, updateNavigationPreferences } from '@/app/settings/preferences/store'
 import { interfaceScaleFactor } from '@/app/shell/interface-scale'
 import {
   defaultEditorLayout,
@@ -138,11 +139,15 @@ const previewing = computed(() => resolveEditorProfile(store.state).live !== nul
 const canvasAlone = computed(
   () => !resolveEditorProfile(store.state).panels && store.visiblePaneCount.value <= 1
 )
-// A board keeps its tools when its panels are away, as FigJam always shows them, while they
-// draw: a pan-only preview has none. A phone keeps its drawer, which holds the panels and chat.
-const toolsStay = computed(() => {
-  const profile = resolveEditorProfile(store.state)
-  return !profile.panelsOpen && profile.pointer === 'tools'
+// The tools stay when the panels are away, unless the pill hides them too, while they draw: a
+// pan-only preview has none. A phone keeps its drawer, which holds the panels and chat.
+const pill = useTemplateRef('pill')
+const showToolbar = computed(() => appPreferences.value.navigation.showToolbar)
+const hasTools = computed(() => resolveEditorProfile(store.state).pointer === 'tools')
+const toolsStay = computed(() => showToolbar.value && hasTools.value)
+const pillToolbar = computed(() => {
+  if (!hasTools.value) return null
+  return showToolbar.value ? 'shown' : 'hidden'
 })
 /**
  * Whether the side panels show. Hiding them keeps the splitter and its canvases mounted, so the
@@ -204,7 +209,7 @@ const { pending: roomPending } = useRoomActions()
           <div class="relative flex min-w-0 flex-1">
             <CanvasSplitRoot />
             <ActiveRoomOverlay />
-            <EditorToolbar v-if="showPanels || (toolsStay && !canvasAlone)" />
+            <EditorToolbar v-if="showPanels || (toolsStay && !canvasAlone)" :below="pill?.bar" />
             <template v-if="!showPanels">
               <WorkspacePill
                 v-if="canvasAlone"
@@ -218,11 +223,14 @@ const { pending: roomPending } = useRoomActions()
               />
               <WorkspacePill
                 v-else
+                ref="pill"
                 mode="collapsed"
                 :document-name="store.state.documentName"
                 :shortcut="formatShortcut(appMenuShortcut('toggle-ui')) ?? ''"
+                :toolbar="pillToolbar"
                 :chat-open="floatingChat"
                 @show-ui="store.state.showUI = true"
+                @toggle-toolbar="updateNavigationPreferences({ showToolbar: !showToolbar })"
                 @toggle-chat="floatingChat = !floatingChat"
               />
               <FloatingChat v-if="!canvasAlone && floatingChat" @close="floatingChat = false" />

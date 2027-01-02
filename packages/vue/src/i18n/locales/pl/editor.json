@@ -11,6 +11,8 @@
   "stickyPlaceholder": "Wpisz cokolwiek, @wspomnij kogoś",
   "connectorLabelPlaceholder": "Dodaj tekst",
   "showUI": "Pokaż interfejs ({shortcut})",
+  "showToolbar": "Pokaż pasek narzędzi",
+  "hideToolbar": "Ukryj pasek narzędzi",
   "openChat": "Otwórz czat AI",
   "closeChat": "Zamknij czat AI",
   "previewing": "Podgląd",

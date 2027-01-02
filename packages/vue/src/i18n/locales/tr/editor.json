@@ -11,6 +11,8 @@
   "stickyPlaceholder": "İstediğinizi yazın, @ ile birinden bahsedin",
   "connectorLabelPlaceholder": "Metin ekle",
   "showUI": "Arayüzü göster ({shortcut})",
+  "showToolbar": "Araç çubuğunu göster",
+  "hideToolbar": "Araç çubuğunu gizle",
   "openChat": "Yapay zekâ sohbetini aç",
   "closeChat": "Yapay zekâ sohbetini kapat",
   "previewing": "Önizleniyor",

@@ -5,7 +5,6 @@ import { toRaw } from 'vue'
 
 import { DEFAULT_SNAPPING_PREFERENCES, type SnappingPreferences } from '@open-pencil/core'
 import { COMMENT_SORTS, type CommentSort } from '@open-pencil/scene-graph/comments'
-import { TOOLBAR_ALIGNS, TOOLBAR_SIDES } from '@open-pencil/vue/primitives/Toolbar'
 
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import { WEB_PAGE_SIZES, type WebPageSize } from '@/app/document/io/url/viewport'
@@ -13,7 +12,7 @@ import { DEFAULT_FRAME_HEADER, type FrameHeaderLayout } from '@/app/editor/frame
 import { frameHeaderSchema } from '@/app/editor/frame-header/schema'
 import { DEFAULT_TOOLBAR_DOCK, type ToolbarDock } from '@/app/editor/toolbar/dock'
 import { DEFAULT_TOOLBAR_LAYOUT, type ToolbarLayout } from '@/app/editor/toolbar/layout'
-import { toolbarLayoutSchema } from '@/app/editor/toolbar/schema'
+import { toolbarDockSchema, toolbarLayoutSchema } from '@/app/editor/toolbar/schema'
 import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
 import { recentFilesLimitSchema } from '@/app/recent-files/schema'
 import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
@@ -211,6 +210,8 @@ export interface AppPreferences {
     scrubbyZoom: boolean
     /** An overview of the page in the canvas's corner; View → Minimap. */
     showMinimap: boolean
+    /** The toolbar over the canvas while the side panels are hidden. */
+    showToolbar: boolean
   }
   designCheck: DesignCheckPreferences
   comments: CommentPreferences
@@ -255,7 +256,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1, scrubbyZoom: false, showMinimap: true },
+  navigation: { zoomSpeed: 1, scrubbyZoom: false, showMinimap: true, showToolbar: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -347,7 +348,8 @@ const appPreferencesSchema = section({
   navigation: section({
     zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
     scrubbyZoom: v.fallback(v.boolean(), defaults.navigation.scrubbyZoom),
-    showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
+    showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap),
+    showToolbar: v.fallback(v.boolean(), defaults.navigation.showToolbar)
   }),
   designCheck: section({
     showOnCanvas: v.fallback(v.boolean(), defaults.designCheck.showOnCanvas),
@@ -368,10 +370,7 @@ const appPreferencesSchema = section({
     sort: v.fallback(v.picklist(COMMENT_SORTS), defaults.comments.sort)
   }),
   toolbar: toolbarLayoutSchema,
-  toolbarDock: section({
-    side: v.fallback(v.picklist(TOOLBAR_SIDES), defaults.toolbarDock.side),
-    align: v.fallback(v.picklist(TOOLBAR_ALIGNS), defaults.toolbarDock.align)
-  }),
+  toolbarDock: toolbarDockSchema,
   frameHeader: frameHeaderSchema,
   onboarding: section({
     aiSetup: v.fallback(v.picklist(AI_SETUP_STATES), defaults.onboarding.aiSetup)

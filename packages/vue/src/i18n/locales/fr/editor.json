@@ -11,6 +11,8 @@
   "stickyPlaceholder": "Écrivez ce que vous voulez, @mentionnez quelqu’un",
   "connectorLabelPlaceholder": "Ajouter du texte",
   "showUI": "Afficher l’interface ({shortcut})",
+  "showToolbar": "Afficher la barre d’outils",
+  "hideToolbar": "Masquer la barre d’outils",
   "openChat": "Ouvrir le chat IA",
   "closeChat": "Fermer le chat IA",
   "previewing": "Aperçu",
