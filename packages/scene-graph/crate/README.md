@@ -22,8 +22,9 @@ for variable in variables.variables() {
 
 let expansion = document.expand_page(0).expect("the document has a page");
 let records = document.records();
+let blobs = document.blobs()?;
 let properties = records.properties(&expansion)?;
-for layer in bindings::bound_values(&properties, &variables)? {
+for layer in bindings::bound_values(&properties, &variables, &blobs)? {
     let mut fields = (*properties.of(layer.occurrence)?).clone();
     bindings::apply(&mut fields, layer.shown());
     println!("{:?}", fields.name());

@@ -91,6 +91,28 @@ describe('room state', () => {
     expect(sync(state, new Y.Doc())).toBe(alice.document.getText('t').toJSON())
   })
 
+  test.each(['v1', 'v2'] as const)('opens a room saved as %s without merging its log', (format) => {
+    const alice = client()
+    const saved = alice.edit((text) => text.insert(0, 'long ago '.repeat(40)))
+    const logged = [
+      alice.edit((text) => text.insert(0, 'ab')),
+      alice.edit((text) => text.delete(1, 1))
+    ]
+    const update = format === 'v1' ? Y.convertUpdateFormatV2ToV1(saved) : saved
+    const state = roomStateFromSaved(
+      { format, update },
+      logged.map((edit) => Y.convertUpdateFormatV2ToV1(edit))
+    )
+    expect(state.merged).toBe(false)
+    expect(state.stateVector()).toEqual(Y.encodeStateVector(alice.document))
+
+    const { latest, reply } = state.syncReply(NOTHING)
+    expect(latest).toEqual(Y.mergeUpdatesV2(logged))
+    expect(inflated(reply)).toEqual(saved)
+    expect(state.merged).toBe(false)
+    expect(sync(state, new Y.Doc())).toBe(alice.document.getText('t').toJSON())
+  })
+
   test('asks for what a gap in the latest edits left out, and no longer once it is filled', () => {
     const alice = client()
     const snapshot = alice.edit((text) => text.insert(0, 'long ago '.repeat(40)))
@@ -160,5 +182,23 @@ describe('room state', () => {
     Y.applyUpdateV2(peer, zero)
     Y.applyUpdateV2(peer, three)
     expect(sync(state, peer)).toBe('431052')
+  })
+
+  test('takes a copy that grows it only within the budget, counting what the copy lacks', () => {
+    const [alice, bob] = [client(), client()]
+    const snapshot = alice.edit((text) => text.insert(0, 'a'.repeat(1_000)))
+    const state = roomStateFromSaved({ format: 'v2', update: snapshot }, [])
+    const late = bob.edit((text) => text.insert(0, 'b'.repeat(4_000)))
+    state.add(late)
+    const { bytes } = state
+    // Alice's copy holds edits still on their way, and fits the smaller budget without Bob's.
+    alice.edit((text) => text.insert(0, 'c'.repeat(6_000)))
+    const copy = Y.encodeStateAsUpdateV2(alice.document)
+    expect(copy.byteLength).toBeLessThan(8_000)
+    expect(state.compactWith(copy, { merge: false, budget: 8_000 })).toBeNull()
+    expect(state.bytes).toBe(bytes)
+    const taken = state.compactWith(copy, { merge: false, budget: 12_000 })
+    expect(taken).toEqual({ document: copy, left: [late] })
+    expect(state.bytes).toBe(copy.byteLength + late.byteLength)
   })
 })

@@ -1,8 +1,8 @@
-import type { Fill, SceneNode, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
+import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
-import { looseSegments, regionSVGPaths } from '@open-pencil/scene-graph/vector-network'
+import { looseSegments } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { dashCycle } from '#core/canvas/strokes/draw'
@@ -25,25 +25,10 @@ import {
   round,
   roundedPolygonPath
 } from '#core/io/formats/svg/paths'
-import { fillOutlines, outlineElements } from '#core/io/formats/svg/regions'
-import { savedVectorStroke } from '#core/io/formats/svg/strokes'
+import { fillOutlines, outlineElements, type FillOutlines } from '#core/io/formats/svg/regions'
+import { savedVectorStroke, sidedRegionStroke } from '#core/io/formats/svg/strokes'
 
 import { shapeWithTextElements } from './with-text'
-
-/**
- * A vector network's paths: its regions as they are traced, and its open segments as the canvas
- * strokes them, rounded and pulled back under their heads.
- */
-function networkElements(
-  node: SceneNode,
-  network: VectorNetwork,
-  common: Record<string, string | number | undefined>,
-  ctx: SVGExportContext
-): SVGNode[] {
-  const regions = regionSVGPaths(network).map((d) => svg('path', { d, ...common }))
-  if (looseSegments(network).length === 0) return regions
-  return [...regions, ...openPathElements(node, network, common, ctx, looseSegments)]
-}
 
 type SVGAttrs = Record<string, string | number | undefined>
 
@@ -83,6 +68,18 @@ export function vectorShapeElements(
   return vectorElements(node, attrs, strokeAttrs, ctx, fallbackFills)
 }
 
+/** A vector's open segments, which saved fill geometry already holds and traced regions leave out. */
+function looseElements(
+  node: SceneNode,
+  filled: FillOutlines | null,
+  common: SVGAttrs,
+  ctx: SVGExportContext
+): SVGNode[] {
+  const network = node.vectorNetwork
+  if (!network || (filled && !filled.traced) || looseSegments(network).length === 0) return []
+  return openPathElements(node, network, common, ctx, looseSegments)
+}
+
 function vectorElements(
   node: SceneNode,
   attrs: SVGAttrs,
@@ -101,19 +98,18 @@ function vectorElements(
   const network = node.vectorNetwork
   // Saved stroke geometry already holds its caps.
   const common = stroked ? attrs : withFlatEnds(node, attrs, ctx)
-  const outline = stroked ? { ...common, stroke: 'none' } : common
+  const sided = filled && sidedRegionStroke(node, filled.outlines, strokeAttrs, ctx)
+  const outline = stroked || sided ? { ...common, stroke: 'none' } : common
   appendAll(elements, outlineElements(node, filled?.outlines ?? [], outline, ctx, fallbackFills))
-  if (network && !filled) appendAll(elements, networkElements(node, network, common, ctx))
-  // Traced regions leave the open segments, which the canvas strokes, to add here.
-  else if (network && filled?.traced && looseSegments(network).length > 0)
-    appendAll(elements, openPathElements(node, network, common, ctx, looseSegments))
+  if (sided) appendAll(elements, sided)
+  appendAll(elements, looseElements(node, filled, common, ctx))
   if (stroked) {
     appendAll(elements, savedVectorStroke(node, filled?.outlines, strokeAttrs, ctx))
   }
   if (!stroked) appendAll(elements, endCapElements(node, strokeAttrs, ctx))
   if (network && !ctx.centredStrokes)
     appendAll(elements, vectorArrowHeads(node, network, strokeAttrs))
-  return elements.length > 0
+  return elements.length > 0 || network
     ? elements
     : [svg('rect', { width: round(node.width), height: round(node.height), ...common })]
 }

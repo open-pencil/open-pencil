@@ -3,8 +3,8 @@ import { uniq } from 'es-toolkit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import type { MaterializedComponentOccurrence } from '../instance-overrides/source-children'
-import { idOf, parentIdOf } from '../instance-overrides/source-index'
 import { figArchiveRecordInfo, type FigArchiveRecordInfo } from '../record-patch'
+import { idOf, parentIdOf } from '../records/identity'
 import {
   checkpointComponent,
   restoreComponentCheckpoint,

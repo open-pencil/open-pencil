@@ -1,0 +1,1 @@
+- Resized instances keep their text width and glyph outlines when you open another .fig page after an edit or session recovery.

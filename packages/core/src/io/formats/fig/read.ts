@@ -24,7 +24,7 @@ import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/s
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
 import { makeDuplicateResourcesLocal } from './duplicate-resources'
-import { FigFileTooLargeError, readFileBytes } from './file-bytes'
+import { copyFileBytes, FigFileTooLargeError, readFileBytes } from './file-bytes'
 
 export interface ParseFigFileOptions {
   populate?: 'all' | 'first-page' | 'none'
@@ -201,7 +201,8 @@ export async function parseFigFile(
   options: ParseFigFileOptions = {}
 ): Promise<SceneGraph> {
   const view = data instanceof Uint8Array ? data : new Uint8Array(data)
-  const copy = () => new Uint8Array(view).buffer
+  assertReadableArchiveSize(view.byteLength)
+  const copy = () => copyFileBytes(view)
   return parseFigSource(
     { forReader: copy, forWorker: copy, readAgain: async () => copy() },
     options

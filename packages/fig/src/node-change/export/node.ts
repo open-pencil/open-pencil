@@ -164,6 +164,15 @@ function applyDeletedFrom(
   })
 }
 
+function instanceTextWriter(context: SceneNodeToKiwiContext) {
+  if (!context.fontDigestMap) return undefined
+  return (target: SceneNode) => {
+    const record: KiwiNodeChange = {}
+    serializeText(context, nodeToSerialize(context, target), record)
+    return record.derivedTextData
+  }
+}
+
 function applyInstancePayload(
   context: SceneNodeToKiwiContext,
   node: SceneNode,
@@ -220,7 +229,8 @@ function applyInstancePayload(
       size: exportNodeSize(target),
       transform: exportNodeTransform(context, target),
       ...derivedOutlines(context.graph, target, (bytes) => context.blobs.add(bytes))
-    })
+    }),
+    instanceTextWriter(context)
   )
   if (node.source.fig.derivedSymbolDataLayoutVersion != null) {
     nc.derivedSymbolDataLayoutVersion = node.source.fig.derivedSymbolDataLayoutVersion

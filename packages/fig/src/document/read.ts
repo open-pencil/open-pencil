@@ -18,9 +18,6 @@ import type { InterpretInstanceOptions } from '../instance-overrides/occurrence/
 import {
   bySavedPosition,
   createSourceIndex,
-  currentRecords,
-  idOf,
-  parentIdOf,
   type InterpreterIndex,
   type SourceIndex
 } from '../instance-overrides/source-index'
@@ -40,6 +37,8 @@ import {
 } from '../node-change/style/lookup'
 import { applyFillStyleRef, applyStyleRefsToFields } from '../node-change/style/refs'
 import { mergeVariableConsumptionMaps } from '../node-change/variable/bindings'
+import { currentRecords } from '../records/current'
+import { idOf, parentIdOf } from '../records/identity'
 import {
   createBindingNormalizer,
   resolveDocumentBindingReferences,

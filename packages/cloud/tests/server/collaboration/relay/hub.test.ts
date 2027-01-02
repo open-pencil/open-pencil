@@ -221,6 +221,30 @@ describe('collaboration relay', () => {
     expect(alice.closed).toBeNull()
   })
 
+  test('asks for a copy as a large room’s log fills, and saves it in the log’s place', async () => {
+    const { relay: hub, store } = startTestRelay({ compactAfterUpdates: 4 })
+    const room = { documentId, roomEpoch: 0 }
+    const document = new Y.Doc()
+    document.getText('t').insert(0, 'x'.repeat(9 * 1024 * 1024))
+    await store.compact(room, 0, { format: 'v2', update: Y.encodeStateAsUpdateV2(document) })
+    const alice = await join(hub)
+    const { text, edit, answerJoin, answerCopy, copyRequests } = editing(alice, document)
+    answerJoin()
+    for (const logged of [1, 2]) {
+      edit(() => text.insert(0, 'a'))
+      await until(async () => (await store.load(room)).updates.length === logged)
+    }
+    expect(copyRequests()).toHaveLength(0)
+    edit(() => text.insert(0, 'a'))
+    expect(copyRequests()).toHaveLength(1)
+    answerCopy()
+    await until(async () => (await store.load(room)).updates.length === 0)
+    const saved = new Y.Doc()
+    Y.applyUpdate(saved, (await store.load(room)).snapshot?.update ?? new Uint8Array())
+    expect(saved.getText('t').toJSON() === text.toJSON()).toBe(true)
+    await hub.close()
+  })
+
   test('takes an editor’s deletions on rejoining as new only when it brings new work', async () => {
     const { relay: hub } = startTestRelay({ maximumRoomBytes: 64_000 })
     const alice = await join(hub)

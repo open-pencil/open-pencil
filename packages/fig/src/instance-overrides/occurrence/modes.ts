@@ -1,11 +1,12 @@
 import { variableModeLayer } from '#fig/node-change/variable/maps'
+import { parentIdOf } from '#fig/records/identity'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import type { PropertyLayer } from '../layers'
-import { parentIdOf, recordMatches, sameGuid, type InterpreterIndex } from '../source-index'
+import { recordMatches, sameGuid, type InterpreterIndex } from '../source-index'
 import { createBoundCollections } from './bound-collections'
 import { modesWhereExpanded, rootClaimsWhereExpanded } from './swapped'
 import type { InstanceOccurrence } from './types'

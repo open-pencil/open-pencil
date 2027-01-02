@@ -1,5 +1,5 @@
 import { symbolOverridesOf, type SymbolOverride } from '#fig/instance-overrides/types'
-import { motionVariableAliases } from '#fig/node-change/slides/motion'
+import { motionVariableAliases } from '#fig/node-change/interactions/variables'
 import { variableConsumptionEntries } from '#fig/node-change/variable/bindings'
 import { effectVariableAliases } from '#fig/node-change/variable/effects'
 import { visitVariableReferences } from '#fig/node-change/variable/expression'

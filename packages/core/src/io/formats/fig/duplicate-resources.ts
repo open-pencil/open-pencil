@@ -6,7 +6,6 @@ const repaired = new WeakSet<SceneGraph>()
 /**
  * Whether opening the document made extra library copies its own, which its file still holds
  * until it is saved: the app counts that as a change, so the document saves without them.
- * Remove in 0.19.
  */
 export function madeDuplicateResourcesLocal(graph: SceneGraph): boolean {
   return repaired.has(graph)
@@ -17,7 +16,8 @@ export function madeDuplicateResourcesLocal(graph: SceneGraph): boolean {
  * collection, as `duplicateResourceIds` in `@open-pencil/fig` names them: OpenPencil 0.17 saved
  * one each time a paste brought in a library resource the document already had. References by
  * key read the first copy, so the others lose only their library key and version, and the next
- * save writes them without, which leaves the file as Figma would write it. Remove in 0.19.
+ * save writes them without, which leaves the file as Figma would write it. With its key, a copy
+ * would be saved by that key wherever a layer uses it, and reopen as the first copy.
  */
 export function makeDuplicateResourcesLocal(graph: SceneGraph, ids: readonly string[]): void {
   if (ids.length === 0) return

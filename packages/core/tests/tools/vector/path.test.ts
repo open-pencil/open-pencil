@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 const pathSet = ALL_TOOLS.find((tool) => tool.name === 'set_path')
 if (!pathSet) throw new Error('set_path tool missing')
@@ -12,6 +14,43 @@ function setup() {
   const figma = new FigmaAPI(graph)
   const node = graph.createNode('VECTOR', graph.getPages()[0].id, { name: 'Path' })
   return { graph, figma, id: node.id }
+}
+
+const ZERO = { x: 0, y: 0 }
+
+/** Outer 40×40 square with a same-direction 20×20 inner hole under EVENODD winding. */
+function nestedEvenOddNetwork() {
+  return {
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 },
+      { x: 10, y: 10 },
+      { x: 30, y: 10 },
+      { x: 30, y: 30 },
+      { x: 10, y: 30 }
+    ],
+    segments: [
+      { start: 0, end: 1, tangentStart: ZERO, tangentEnd: ZERO },
+      { start: 1, end: 2, tangentStart: ZERO, tangentEnd: ZERO },
+      { start: 2, end: 3, tangentStart: ZERO, tangentEnd: ZERO },
+      { start: 3, end: 0, tangentStart: ZERO, tangentEnd: ZERO },
+      { start: 4, end: 5, tangentStart: ZERO, tangentEnd: ZERO },
+      { start: 5, end: 6, tangentStart: ZERO, tangentEnd: ZERO },
+      { start: 6, end: 7, tangentStart: ZERO, tangentEnd: ZERO },
+      { start: 7, end: 4, tangentStart: ZERO, tangentEnd: ZERO }
+    ],
+    regions: [
+      {
+        windingRule: 'EVENODD' as const,
+        loops: [
+          [0, 1, 2, 3],
+          [4, 5, 6, 7]
+        ]
+      }
+    ]
+  }
 }
 
 describe('set_path', () => {
@@ -33,6 +72,76 @@ describe('set_path', () => {
       segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
       regions: []
     })
+  })
+
+  test('clears stale baked fillGeometry and strokeGeometry so exports reflect the new path', () => {
+    const { graph, figma, id } = setup()
+    const staleBlob = polygonBlob([
+      [0, 0],
+      [50, 0],
+      [50, 50],
+      [0, 50]
+    ])
+    graph.updateNode(id, {
+      width: 50,
+      height: 50,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 2,
+          opacity: 1,
+          visible: true,
+          align: 'CENTER'
+        }
+      ],
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }]
+    })
+    const path = JSON.stringify({
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 30 }
+      ],
+      segments: [
+        { start: 0, end: 1 },
+        { start: 1, end: 2 },
+        { start: 2, end: 0 }
+      ],
+      regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+    })
+    expect(pathSet.execute(figma, { id, path })).toEqual({ id })
+    expect(graph.getNode(id)?.fillGeometry).toEqual([])
+    expect(graph.getNode(id)?.strokeGeometry).toEqual([])
+    const svg = renderNodesToSVG(graph, graph.getPages()[0].id, [id])
+    expect(svg).toContain('20 30')
+    expect(svg).not.toContain('50 50')
+  })
+
+  test('preserves EVENODD winding rule in SVG export for nested-loop regions', () => {
+    const { graph, figma, id } = setup()
+    const staleBlob = polygonBlob([
+      [0, 0],
+      [40, 0],
+      [40, 40],
+      [0, 40]
+    ])
+    graph.updateNode(id, {
+      width: 40,
+      height: 40,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+      fillGeometry: [{ windingRule: 'EVENODD', commandsBlob: staleBlob }]
+    })
+    expect(pathSet.execute(figma, { id, path: JSON.stringify(nestedEvenOddNetwork()) })).toEqual({
+      id
+    })
+    expect(graph.getNode(id)?.fillGeometry).toEqual([])
+    const svg = renderNodesToSVG(graph, graph.getPages()[0].id, [id])
+    expect(svg).toContain('fill-rule="evenodd"')
+    expect(svg).toContain('40 40')
+    expect(svg).toContain('30 30')
   })
 
   test.each([
@@ -103,5 +212,84 @@ describe('transform_path', () => {
     const before = graph.getNode(id)?.vectorNetwork
     expect(pathTransform.execute(figma, { id })).toEqual({ error: 'Pass scale, flip, or move' })
     expect(graph.getNode(id)?.vectorNetwork).toEqual(before)
+  })
+
+  test('clears stale baked fillGeometry and strokeGeometry so exports reflect the transformed path', () => {
+    const { graph, figma, id } = setup()
+    const staleBlob = polygonBlob([
+      [0, 0],
+      [50, 0],
+      [50, 50],
+      [0, 50]
+    ])
+    graph.updateNode(id, {
+      width: 50,
+      height: 50,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 2,
+          opacity: 1,
+          visible: true,
+          align: 'CENTER'
+        }
+      ],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 4, y: 0 },
+          { x: 4, y: 2 }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 2, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+        ],
+        regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+      },
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }]
+    })
+    expect(pathTransform.execute(figma, { id, move: { dx: 10, dy: 20 } })).toEqual({
+      id,
+      scale: undefined,
+      flip: undefined,
+      move: { dx: 10, dy: 20 }
+    })
+    expect(graph.getNode(id)?.fillGeometry).toEqual([])
+    expect(graph.getNode(id)?.strokeGeometry).toEqual([])
+    const svg = renderNodesToSVG(graph, graph.getPages()[0].id, [id])
+    expect(svg).toContain('14 22')
+    expect(svg).not.toContain('50 50')
+  })
+
+  test('preserves EVENODD winding rule in SVG export for nested-loop regions', () => {
+    const { graph, figma, id } = setup()
+    const staleBlob = polygonBlob([
+      [0, 0],
+      [40, 0],
+      [40, 40],
+      [0, 40]
+    ])
+    graph.updateNode(id, {
+      width: 40,
+      height: 40,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      vectorNetwork: nestedEvenOddNetwork(),
+      fillGeometry: [{ windingRule: 'EVENODD', commandsBlob: staleBlob }]
+    })
+    expect(pathTransform.execute(figma, { id, move: { dx: 5, dy: 5 } })).toEqual({
+      id,
+      scale: undefined,
+      flip: undefined,
+      move: { dx: 5, dy: 5 }
+    })
+    expect(graph.getNode(id)?.fillGeometry).toEqual([])
+    const svg = renderNodesToSVG(graph, graph.getPages()[0].id, [id])
+    expect(svg).toContain('fill-rule="evenodd"')
+    expect(svg).toContain('45 45')
+    expect(svg).toContain('35 35')
   })
 })

@@ -10,6 +10,7 @@ import {
   recordInstanceOverride,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
+import { pluginDataOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { layerRecord } from '@open-pencil/test-support/fig/export'
@@ -18,6 +19,25 @@ import { layerRecord } from '@open-pencil/test-support/fig/export'
 const pathOf = (copy: SceneNode) => overridePathKey(parseInstanceLayerId(copy.id)?.path ?? [])
 
 describe('exporting an instance’s claims on its layers', () => {
+  test.each(['new', null])('writes only the plugin data it claims: %p', (value) => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id)
+    const entry = { pluginId: 'demo', key: 'state', value: 'old' }
+    graph.createNode('FRAME', component.id, {
+      overrideKey: '2:20',
+      pluginData: [entry, { ...entry, key: 'other' }]
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id))
+    const copy = expectDefined(graph.getChildren(instance.id)[0])
+    setLayerOverride(graph, copy, pluginDataOverrideField(entry), value)
+
+    const change = layerRecord(graph, instance)
+
+    const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claim?.pluginData).toEqual([{ pluginID: 'demo', key: 'state', value: value ?? '' }])
+  })
+
   test('merges edited text into an existing override path', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

@@ -17,8 +17,10 @@ import {
   type SceneNodeToKiwiContext
 } from '../export/context'
 import { withFields } from '../fields'
-import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
-import { guidSchema, variableDataSchema } from './schema'
+import { easingActionFields, easingFromAction } from '../interactions/easing'
+import { variableDataSchema } from '../interactions/schema'
+import { variableOf, variableRecord } from '../interactions/variables'
+import { guidSchema } from '../schema'
 
 const transitionSchema = v.looseObject({
   id: v.optional(guidSchema),

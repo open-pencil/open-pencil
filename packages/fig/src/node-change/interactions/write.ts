@@ -32,9 +32,9 @@ import {
   type SceneNodeToKiwiContext
 } from '../export/context'
 import { withFields } from '../fields'
-import { easingActionFields, variableRecord } from '../slides/motion'
 import { variableAlias } from '../variable/bindings'
 import { variableValueToKiwi } from '../variable/value'
+import { easingActionFields } from './easing'
 import {
   DRAG_TRIGGER,
   NAVIGATION_TYPES,
@@ -44,6 +44,7 @@ import {
   savedInteractions,
   type SavedInteraction
 } from './read'
+import { variableRecord } from './variables'
 
 type RawRecord = Record<string, unknown>
 

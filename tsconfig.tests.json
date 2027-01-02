@@ -20,6 +20,7 @@
       "#vite-config/*": ["./vite/*"],
       "@/*": ["./src/*"],
       "#vue/*": ["./packages/vue/src/*", "./packages/vue/src/*.vue"],
+      "#vue-tests/*": ["./packages/vue/tests/*"],
       "#core/*": ["./packages/core/src/*"],
       "#fig/*": ["./packages/fig/src/*"],
       "#cli/*": ["./packages/cli/src/*"],

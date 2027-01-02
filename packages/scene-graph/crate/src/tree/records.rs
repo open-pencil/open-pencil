@@ -38,7 +38,9 @@ impl<'t> LayerRecords<'t> {
         })
     }
 
-    pub(super) fn parts(&self) -> &[Properties<'t>] {
+    /// The field values of every expansion the tree's layers come from: its loaded pages, and the
+    /// components they use from elsewhere.
+    pub fn parts(&self) -> &[Properties<'t>] {
         &self.parts
     }
 }

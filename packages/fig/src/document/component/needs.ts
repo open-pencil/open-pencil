@@ -1,5 +1,5 @@
-import { idOf, parentIdOf } from '#fig/instance-overrides/source-index'
 import { isComponentSetRecord } from '#fig/node-change/convert'
+import { idOf, parentIdOf } from '#fig/records/identity'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 

@@ -1,8 +1,11 @@
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
+import { isEqual } from 'es-toolkit/predicate'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { TEXT_SHAPING_FIELDS } from '@open-pencil/scene-graph/fields'
 import {
+  getLayerOverride,
   instanceLayerId,
   instanceLayerSource,
   instanceScope,
@@ -126,13 +129,50 @@ export function forEachExportedOverride(
   })
 }
 
+// Equal glyph positions can still belong to a different layout box or shaping override.
+const GLYPH_SOURCE_FIELDS = [
+  ...TEXT_SHAPING_FIELDS,
+  'width',
+  'height',
+  'fontStyle',
+  'textStyleId',
+  'textAutoResize'
+] as const
+
+/**
+ * Whether the file gives a copy the characters it shows: its source's, or ones an override, a
+ * text property, or a variable sets. Glyphs for any others would draw over the component's text
+ * once the file is reopened.
+ */
+function savesShownText(graph: SceneGraph, copy: SceneNode, source: SceneNode): boolean {
+  return (
+    copy.text === source.text ||
+    getLayerOverride(graph, copy, 'text') === copy.text ||
+    Object.hasOwn(copy.boundVariables, 'text') ||
+    copy.componentPropertyReferences.some(({ field }) => field === 'TEXT')
+  )
+}
+
+/** Whether a copy's glyphs differ from the ones a reader gives it from its component's layer. */
+function drawsOwnGlyphs(graph: SceneGraph, copy: SceneNode): boolean {
+  if (!copy.derivedTextGlyphs?.length) return false
+  const source = instanceLayerSource(graph, copy)
+  if (!source) return true
+  if (!savesShownText(graph, copy, source)) return false
+  return (
+    GLYPH_SOURCE_FIELDS.some((field) => !isEqual(copy[field], source[field])) ||
+    !isEqual(copy.derivedTextGlyphs, source.derivedTextGlyphs)
+  )
+}
+
 /** Derived geometry is a snapshot, not an authored size or position claim. */
 export function snapshotInstanceGeometry(
   graph: SceneGraph,
   owner: SceneNode,
   resolveGuid: ResolveGuid,
   retained: DerivedSymbolOverride[],
-  geometry: (node: SceneNode) => DerivedGeometry
+  geometry: (node: SceneNode) => DerivedGeometry,
+  savedText?: (node: SceneNode) => DerivedSymbolOverride['derivedTextData']
 ): DerivedSymbolOverride[] {
   const key = (path: GUID[]) => path.map((guid) => `${guid.sessionID}:${guid.localID}`).join('/')
   const entries = new Map<string, DerivedSymbolOverride>()
@@ -157,6 +197,13 @@ export function snapshotInstanceGeometry(
       const entry = { ...entries.get(id), guidPath: { guids: path }, ...geometry(child) }
       if (entry.fillGeometry === undefined) delete entry.fillGeometry
       if (entry.strokeGeometry === undefined) delete entry.strokeGeometry
+      if (child.type === 'TEXT') {
+        // An edit clears the glyphs. Even identical characters can wrap differently
+        // in the instance, so only inherit a matching layout from the component.
+        if (child.derivedTextGlyphs === null) delete entry.derivedTextData
+        else if (savedText && !entry.derivedTextData && drawsOwnGlyphs(graph, child))
+          entry.derivedTextData = savedText(child)
+      }
       entries.set(id, entry)
       visit(child)
     }

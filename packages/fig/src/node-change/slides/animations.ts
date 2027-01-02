@@ -11,8 +11,10 @@ import {
 
 import { float32Decimal } from '../basics'
 import { claimNewGuid, getOrCreateNodeGuid, type SceneNodeToKiwiContext } from '../export/context'
-import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
-import { guidSchema, motionEntries } from './schema'
+import { easingActionFields, easingFromAction } from '../interactions/easing'
+import { motionEntries } from '../interactions/schema'
+import { variableOf, variableRecord } from '../interactions/variables'
+import { guidSchema } from '../schema'
 
 const actionSchema = v.looseObject({
   transitionNodeID: guidSchema,

@@ -20,6 +20,13 @@ function allocateFileBytes(size: number): Uint8Array<ArrayBuffer> {
   }
 }
 
+/** A copy of `view` in a buffer of its own. */
+export function copyFileBytes(view: Uint8Array): ArrayBuffer {
+  const bytes = allocateFileBytes(view.byteLength)
+  bytes.set(view)
+  return bytes.buffer
+}
+
 export async function readFileBytes(
   file: File,
   signal?: AbortSignal,

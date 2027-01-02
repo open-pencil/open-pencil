@@ -1,3 +1,4 @@
+import { partition } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { PluginDataEntry } from '@open-pencil/scene-graph'
@@ -84,7 +85,12 @@ function privateKey(stored: string, reserved: readonly string[]): string {
 /** Where an object keeps its plugin data. `method` names the call for a refusal. */
 export interface PluginDataStore<T> {
   read(target: T, method: keyof PluginDataMethods): readonly PluginDataEntry[]
-  write(target: T, entries: PluginDataEntry[], method: keyof PluginDataMethods): void
+  write(
+    target: T,
+    entries: PluginDataEntry[],
+    method: keyof PluginDataMethods,
+    changed: boolean
+  ): void
   /** Private keys the document writes itself on such an object and drops from what a script set. */
   reserved?: readonly string[]
 }
@@ -96,14 +102,16 @@ function assertNamespace(namespace: string, method: keyof PluginDataMethods): vo
     throw new Error(`in ${method}: The namespace must be at least 3 characters`)
 }
 
-/** `entries` without those `replaced` picks, and with `added` unless its value is empty. */
+/** Reordering or encoding a legacy key alone does not change the value a copy inherits. */
 function withEntry(
   entries: readonly PluginDataEntry[],
   replaced: (entry: PluginDataEntry) => boolean,
   added: PluginDataEntry
-): PluginDataEntry[] {
-  const kept = entries.filter((entry) => !replaced(entry))
-  return added.value === '' ? kept : [...kept, added]
+) {
+  const [matches, kept] = partition(entries, replaced)
+  if (added.value === '') return { entries: kept, changed: matches.length > 0 }
+  const changed = matches.length === 0 || matches.some((entry) => entry.value !== added.value)
+  return { entries: [...kept, added], changed }
 }
 
 export function installPluginDataMethods<T extends object>(
@@ -126,12 +134,12 @@ export function installPluginDataMethods<T extends object>(
       const method = 'setPluginData'
       const value = parseFigma(v.string(), text, method, 'value')
       const stored = storedPrivateKey(key, reserved)
-      const entries = withEntry(
+      const { entries, changed } = withEntry(
         store.read(this, method),
         (entry) => isOpenPencilPluginData(entry) && entry.key === stored,
         { pluginId: OPEN_PENCIL_PLUGIN_DATA_NAMESPACE, key: stored, value }
       )
-      store.write(this, entries, method)
+      store.write(this, entries, method, changed)
     },
     getPluginDataKeys() {
       return store
@@ -155,12 +163,12 @@ export function installPluginDataMethods<T extends object>(
         throw new Error(
           `in ${method}: The namespace can only consist of alphanumeric characters, _ or .`
         )
-      const entries = withEntry(
+      const { entries, changed } = withEntry(
         store.read(this, method),
         (entry) => matchesSharedPluginData(entry, namespace, key),
         { pluginId: namespace, key: `${namespace}/${key}`, value }
       )
-      store.write(this, entries, method)
+      store.write(this, entries, method, changed)
     },
     getSharedPluginDataKeys(namespace) {
       const method = 'getSharedPluginDataKeys'

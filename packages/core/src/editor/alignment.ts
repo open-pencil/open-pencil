@@ -9,7 +9,13 @@ import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { createArrangeActions } from '#core/editor/alignment/arrange'
 import { createFlipRotateActions } from '#core/editor/alignment/flip-rotate'
-import { packPositions, tidyPositions, type PlacedBox } from '#core/editor/alignment/tidy'
+import {
+  distributePositions,
+  packPositions,
+  tidyPositions,
+  type DistributionAnchor,
+  type PlacedBox
+} from '#core/editor/alignment/tidy'
 
 import { collectNodePositions, commitPositionChange } from './history/position'
 import type { EditorContext } from './types'
@@ -262,11 +268,20 @@ export function createAlignmentActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
-  function distributeNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
+  /** Spaces layers evenly: the gaps between them, or the same edge or middle of each. */
+  function distributeNodes(
+    nodeIds: string[],
+    axis: 'horizontal' | 'vertical',
+    mode: 'spacing' | DistributionAnchor = 'spacing'
+  ) {
     const nodes = nodeIds
       .map((id) => ctx.graph.getNode(id))
       .filter((node): node is SceneNode => node != null)
     if (!canDistributeNodes(nodeIds)) return
+    if (mode !== 'spacing') {
+      placeBoxes(nodeIds, 'Distribute', (boxes) => distributePositions(boxes, axis, mode))
+      return
+    }
 
     const originals = collectNodePositions(
       ctx,

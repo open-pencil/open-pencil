@@ -349,7 +349,7 @@ export function createDocumentSourceActions({
   /**
    * Marks a document just opened as saved, unless opening repaired it, as a file OpenPencil 0.17
    * saved with a library resource pasted twice: that repair is a change the file does not have
-   * yet, which an autosave or the next save writes. Remove the repair check in 0.19.
+   * yet, which an autosave or the next save writes.
    */
   function markDocumentOpened() {
     markDocumentSaved()

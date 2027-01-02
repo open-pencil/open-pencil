@@ -52,6 +52,7 @@ impl AppliedSize {
 /// Every layer of every page with the values its bindings give it.
 pub(super) fn read(document: &Document) -> Result<Pages<Vec<BoundLayer>>, Box<dyn Error>> {
     let (variables, _) = Variables::read(document)?;
+    let blobs = document.blobs()?;
     let read = pages(document, |properties| {
         let expansion = properties.expansion();
         let mut layers = TiVec::with_capacity(expansion.occurrences.len());
@@ -61,7 +62,7 @@ pub(super) fn read(document: &Document) -> Result<Pages<Vec<BoundLayer>>, Box<dy
                 ..BoundLayer::default()
             });
         }
-        for bound in bound_values(properties, &variables)? {
+        for bound in bound_values(properties, &variables, &blobs)? {
             let layer = &mut layers[bound.occurrence];
             layer.applied = AppliedSize::of(&*properties.of(bound.occurrence)?, &bound);
             layer.values = bound

@@ -46,6 +46,8 @@
   "navigationDescription": "Controlla come si muove la tela quando scorri e fai zoom.",
   "zoomSpeed": "Velocità dello zoom",
   "zoomSpeedDescription": "Quanto ingrandisce la tela ogni scatto della rotellina o pizzico sul trackpad.",
+  "scrubbyZoom": "Zoom continuo",
+  "scrubbyZoomDescription": "Trascina verso destra o sinistra con lo strumento Zoom per ingrandire o ridurre in modo fluido attorno al puntatore invece di tracciare un riquadro.",
   "usage": "Utilizzo",
   "privacy": "Privacy",
   "diagnostics": "Diagnostica",

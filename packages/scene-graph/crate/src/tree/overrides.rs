@@ -20,7 +20,7 @@ use typed_index_collections::TiSlice;
 use super::naming::SEPARATOR;
 use super::{LayerId, LayerRecords, Links, Place, Source, Tree};
 use crate::bindings::{Target, claimed_targets};
-use crate::convert::PropertyField;
+use crate::convert::{PropertyField, claimed_entries};
 use crate::records::id_of;
 use crate::variables::Id;
 
@@ -35,6 +35,8 @@ pub enum OverriddenField {
     Assignment(Id),
     /// The mode of a variable collection.
     Mode(Id),
+    /// One plugin-data entry, or its absence, by its plugin and key.
+    PluginData(String, String),
 }
 
 impl fmt::Display for OverriddenField {
@@ -46,6 +48,7 @@ impl fmt::Display for OverriddenField {
                 write!(formatter, "componentPropertyAssignments/{property}")
             }
             Self::Mode(collection) => write!(formatter, "variableModes/{collection}"),
+            Self::PluginData(plugin, key) => write!(formatter, "pluginData/{plugin}/{key}"),
         }
     }
 }
@@ -358,5 +361,9 @@ fn claimed(claim: &Claim, layer: &NodeChange) -> Vec<OverriddenField> {
         let collection = entry.variable_set_id.as_ref()?.guid.as_ref()?;
         Some(OverriddenField::Mode(id_of(collection)))
     }));
+    found.extend(
+        claimed_entries(&claim.fields)
+            .map(|(plugin, key)| OverriddenField::PluginData(plugin.to_owned(), key.to_owned())),
+    );
     found
 }

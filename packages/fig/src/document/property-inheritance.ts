@@ -2,7 +2,7 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
-import { idOf, parentIdOf } from '../instance-overrides/source-index'
+import { idOf, parentIdOf } from '../records/identity'
 
 interface LinkedPropertyDefinition {
   id?: GUID

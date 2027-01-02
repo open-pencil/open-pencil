@@ -2,7 +2,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { componentDependencies, slotContentDependencies } from '../document/component/dependencies'
-import { guidKey } from './entry'
+import { idOf, indexRecords, parentIdOf } from '../records/identity'
 import { scannedRecords } from './scan'
 
 /** A record's id and record, then its parents', nearest first; a missing parent or a cycle ends it. */
@@ -12,11 +12,11 @@ function* selfAndAncestors(
 ): Generator<[string, NodeChange]> {
   const seen = new Set<string>()
   for (let current = byId.get(id); current;) {
-    const currentId = guidKey(current.guid)
+    const currentId = idOf(current)
     if (!currentId || seen.has(currentId)) return
     seen.add(currentId)
     yield [currentId, current]
-    const parent = guidKey(current.parentIndex?.guid)
+    const parent = parentIdOf(current)
     current = parent ? byId.get(parent) : undefined
   }
 }
@@ -33,21 +33,12 @@ function nearestOfType(
   return undefined
 }
 
-function recordsById(records: readonly NodeChange[]): Map<string, NodeChange> {
-  const byId = new Map<string, NodeChange>()
-  for (const record of records) {
-    const id = guidKey(record.guid)
-    if (id) byId.set(id, record)
-  }
-  return byId
-}
-
 /** The page each record is on, by its GUID, through its parents; undefined off every page. */
 export function figRecordPages(
   records: readonly NodeChange[],
   ids: readonly string[]
 ): (string | undefined)[] {
-  const byId = recordsById(records)
+  const byId = indexRecords(records)
   return ids.map((id) => nearestOfType(byId, id, 'CANVAS'))
 }
 
@@ -66,8 +57,8 @@ interface ComponentUseIndex {
 function variantsOf(records: readonly NodeChange[]): Map<string, string[]> {
   const variants = new Map<string, string[]>()
   for (const record of records) {
-    const id = guidKey(record.guid)
-    const parent = guidKey(record.parentIndex?.guid)
+    const id = idOf(record)
+    const parent = parentIdOf(record)
     if (!id || !parent || record.type !== 'SYMBOL') continue
     const siblings = variants.get(parent)
     if (siblings) siblings.push(id)
@@ -83,7 +74,7 @@ function componentUseIndex(records: readonly NodeChange[]): ComponentUseIndex {
   // A preferred value is a choice offered, which no layer shows until an instance assigns it.
   const offeredOnly = () => undefined
   for (const record of records) {
-    const id = guidKey(record.guid)
+    const id = idOf(record)
     const instance = record.type === 'INSTANCE'
     if (!id || (!instance && !record.componentPropDefs)) continue
     // The reader's own dependencies, so the pages found are the ones whose layers would change.
@@ -100,7 +91,7 @@ function componentUseIndex(records: readonly NodeChange[]): ComponentUseIndex {
       slotUsers.set(contentId, contentUsers)
     }
   }
-  return { byId: recordsById(records), usersOf, slotUsers }
+  return { byId: indexRecords(records), usersOf, slotUsers }
 }
 
 function usePages(

@@ -85,6 +85,8 @@
   "navigationDescription": "Controle como a tela se move ao rolar e dar zoom.",
   "zoomSpeed": "Velocidade do zoom",
   "zoomSpeedDescription": "Quanto cada passo da roda do mouse ou gesto de pinça no trackpad dá de zoom na tela.",
+  "scrubbyZoom": "Zoom contínuo",
+  "scrubbyZoomDescription": "Arraste para a direita ou para a esquerda com a ferramenta Zoom para ampliar ou reduzir suavemente ao redor do ponteiro em vez de desenhar uma caixa.",
   "usage": "Uso",
   "privacy": "Privacidade",
   "diagnostics": "Diagnóstico",

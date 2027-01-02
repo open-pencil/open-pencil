@@ -5,14 +5,18 @@ import {
   memoryStateStore,
   relaySecret,
   startTestRelay,
-  textOfSyncReply,
   textUpdate,
   until
 } from '#cloud-tests/helpers/relay'
 import { createCollaborationRelay, type CollaborationRelay } from '#cloud/server'
 import * as Y from 'yjs'
 
-import { COLLAB_ACTIONS, RELAY_SERVER_PEER } from '@open-pencil/collab'
+import {
+  COLLAB_ACTIONS,
+  decodeRoomUpdate,
+  MAX_COLLAB_MESSAGE_BYTES,
+  RELAY_SERVER_PEER
+} from '@open-pencil/collab'
 
 const documentId = crypto.randomUUID()
 const room = { documentId, roomEpoch: 0 }
@@ -38,7 +42,16 @@ async function textIn(hub: CollaborationRelay) {
     payload: Y.encodeStateVector(new Y.Doc())
   })
   await until(() => viewer.messages(COLLAB_ACTIONS.syncReply).length > 0)
-  return textOfSyncReply(viewer.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
+  // The room's latest edits come first, apart from the rest of it.
+  const document = new Y.Doc()
+  for (const { payload } of viewer.messages(COLLAB_ACTIONS.yjsUpdate)) {
+    Y.applyUpdateV2(document, payload)
+  }
+  for (const { payload } of viewer.messages(COLLAB_ACTIONS.syncReply)) {
+    const update = decodeRoomUpdate(payload, { limit: MAX_COLLAB_MESSAGE_BYTES, compressed: true })
+    if (update) Y.applyUpdateV2(document, update)
+  }
+  return document.getText('t').toJSON()
 }
 
 describe('collaboration room saves', () => {

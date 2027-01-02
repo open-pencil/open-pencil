@@ -20,6 +20,7 @@ export {
   figArchiveMetaJSON,
   parseFigBuffer,
   readFigArchiveMeta,
+  readFigCanvas,
   renameFigArchive,
   streamFigArchive,
   writeFigArchive,

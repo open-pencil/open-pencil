@@ -67,7 +67,7 @@ pub(super) fn bound_layers(
     let (variables, _) = Variables::read(document)?;
     let read = pages(document, |properties| {
         let expansion = properties.expansion();
-        let bound = bound_values(properties, &variables)?;
+        let bound = bound_values(properties, &variables, &blobs)?;
         let occurrences = expansion.occurrences.keys();
         let layers = occurrences.map(|occurrence| occurrence_layer(properties, occurrence, &blobs));
         let mut layers = layers.collect::<open_pencil_fig::Result<TiVec<_, _>>>()?;

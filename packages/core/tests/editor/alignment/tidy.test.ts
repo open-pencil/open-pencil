@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { packPositions, tidyPositions, type PlacedBox } from '#core/editor/alignment/tidy'
+import {
+  distributePositions,
+  packPositions,
+  tidyPositions,
+  type PlacedBox
+} from '#core/editor/alignment/tidy'
 
 /** 100×70 boxes at the given lefts and tops, as the Figma probes used. */
 function boxes(...at: [number, number, number?, number?][]): PlacedBox[] {
@@ -148,6 +153,44 @@ describe('packPositions', () => {
       [10, 70],
       [-5, 140],
       [8, 260]
+    ])
+  })
+})
+
+// Expected values are what Figma's Distribute Left, Horizontal Centers, and the rest did to the same
+// rectangles (measured 2027-01-01 in Figma desktop).
+describe('distributePositions', () => {
+  /** The widest box starts first and ends last, so each edge orders the boxes its own way. */
+  const overlapping = boxes(
+    [0, 0, 500, 500],
+    [100, 120, 30, 30],
+    [180, 150, 50, 70],
+    [410, 380, 20, 20]
+  )
+
+  test.each([
+    ['start', [0, 137, 273, 410], [0, 127, 253, 380]],
+    ['center', [68, 100, 192, 410], [55, 120, 185, 380]],
+    ['end', [0, 100, 203, 357], [0, 120, 197, 363]]
+  ] as const)('spaces the %s of each box evenly in its own order', (anchor, lefts, tops) => {
+    const across = positions(distributePositions(overlapping, 'horizontal', anchor))
+    expect(across).toEqual(overlapping.map((box, index) => [lefts[index], box.y]))
+    const down = positions(distributePositions(overlapping, 'vertical', anchor))
+    expect(down).toEqual(overlapping.map((box, index) => [box.x, tops[index]]))
+  })
+
+  test('starts every box on a whole pixel, the first and last too, rounding halves up', () => {
+    const fractional = boxes([0.3, 0, 10, 10], [33, 0, 20, 13], [200.6, 0, 10, 10])
+    expect(positions(distributePositions(fractional, 'horizontal', 'start'))).toEqual([
+      [0, 0],
+      [100, 0],
+      [201, 0]
+    ])
+    const negative = boxes([-101, 0, 10, 10], [-60, 0, 13, 13], [0, 0, 10, 10])
+    expect(positions(distributePositions(negative, 'horizontal', 'start'))).toEqual([
+      [-101, 0],
+      [-50, 0],
+      [0, 0]
     ])
   })
 })

@@ -204,7 +204,8 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
   }
 
   /**
-   * Asks an editor for its whole copy of the document once a compaction is due. The editor longest
+   * Asks an editor for its whole copy of the document once a compaction is due, or a large room's
+   * log is filling up, which the copy spares the relay merging (`log.ts`). The editor longest
    * in the room is asked among those with nothing left to answer, so an editor that stopped
    * answering is passed over once its request lapses. Checked as the room changes, never by a
    * timer.
@@ -212,7 +213,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
   function askForCompaction(room: Room, content: RoomContent) {
     const asked = content.compactionAsked
     if (asked !== null && Date.now() - asked.at < COMPACTION_ANSWER_MS) return
-    if (!compactionDue(content, maximumRoomBytes)) return
+    if (!compactionDue(content, maximumRoomBytes) && !content.log.wantsCopy()) return
     const editor = [...room.peers.values()].find(
       (peer) =>
         peer.authorization.permission === 'edit' && !content.asked.has(peer.id) && current(peer)

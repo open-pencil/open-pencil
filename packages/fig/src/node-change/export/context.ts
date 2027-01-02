@@ -4,6 +4,7 @@ import type {
   Effect as KiwiEffect,
   NodeChange,
   Paint,
+  PluginData,
   StyleReference
 } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
@@ -45,6 +46,7 @@ export interface KiwiSymbolOverridePayload {
   guidPath?: { guids?: GUID[] }
   textData?: { characters?: string }
   fillPaints?: Paint[]
+  pluginData?: PluginData[]
   [key: string]: unknown
 }
 

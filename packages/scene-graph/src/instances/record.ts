@@ -16,6 +16,7 @@ import {
   getInstanceOverride as getOverrideAt,
   hasInstanceOverride as hasOverrideAt,
   overriddenBindingField,
+  overriddenPluginDataEntry,
   setInstanceOverride
 } from './overrides'
 import { layerOverrideValue } from './overrides/values'
@@ -102,7 +103,8 @@ function writeOverrideValues(
       : { changed: [], dropped: [] }
   for (const field of written) {
     if (field === 'interactions') continue
-    if (!isOverridableField(field) && overriddenBindingField(field) === null) continue
+    const isEntry = overriddenBindingField(field) !== null || overriddenPluginDataEntry(field)
+    if (!isOverridableField(field) && !isEntry) continue
     const recorded = hasOverrideAt(owner.instanceOverrides, path, field)
     if (!recorded && !claim) continue
     const value = layerOverrideValue(node, field)
