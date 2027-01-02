@@ -91,6 +91,28 @@ describe('room state', () => {
     expect(sync(state, new Y.Doc())).toBe(alice.document.getText('t').toJSON())
   })
 
+  test.each(['v1', 'v2'] as const)('opens a room saved as %s without merging its log', (format) => {
+    const alice = client()
+    const saved = alice.edit((text) => text.insert(0, 'long ago '.repeat(40)))
+    const logged = [
+      alice.edit((text) => text.insert(0, 'ab')),
+      alice.edit((text) => text.delete(1, 1))
+    ]
+    const update = format === 'v1' ? Y.convertUpdateFormatV2ToV1(saved) : saved
+    const state = roomStateFromSaved(
+      { format, update },
+      logged.map((edit) => Y.convertUpdateFormatV2ToV1(edit))
+    )
+    expect(state.merged).toBe(false)
+    expect(state.stateVector()).toEqual(Y.encodeStateVector(alice.document))
+
+    const { latest, reply } = state.syncReply(NOTHING)
+    expect(latest).toEqual(Y.mergeUpdatesV2(logged))
+    expect(inflated(reply)).toEqual(saved)
+    expect(state.merged).toBe(false)
+    expect(sync(state, new Y.Doc())).toBe(alice.document.getText('t').toJSON())
+  })
+
   test('asks for what a gap in the latest edits left out, and no longer once it is filled', () => {
     const alice = client()
     const snapshot = alice.edit((text) => text.insert(0, 'long ago '.repeat(40)))

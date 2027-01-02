@@ -83,31 +83,30 @@ export type SyncAnswer = {
   reply: Uint8Array
 }
 
-/** The room's state from its saved snapshot and the V1 updates logged after it. */
+/**
+ * The room's state from its saved snapshot and the V1 updates logged after it. The snapshot is not
+ * merged with its log, which takes several times the room's size in memory: the log joins the room
+ * as its latest edits do, and is merged in only when something needs it to be.
+ */
 export function roomStateFromSaved(
   snapshot: RoomSnapshot | null,
   updates: Uint8Array[]
 ): RoomState {
-  if (snapshot?.format === 'v2') {
-    // The snapshot is held as it was saved. Converting a room, or merging its log in before
-    // something reads it, takes several times the room's size in memory.
-    const state = createRoomState(snapshot.update)
-    if (updates.length > 0) state.add(Y.convertUpdateFormatV1ToV2(Y.mergeUpdates(updates)))
-    return state
-  }
-  const [first, ...rest] = snapshot ? [snapshot.update, ...updates] : updates
+  const log = updates.length > 0 ? Y.convertUpdateFormatV1ToV2(Y.mergeUpdates(updates)) : null
   // A document with nothing in it, made here: a Worker may not make one while its module loads.
-  if (!first) return createRoomState(Y.encodeStateAsUpdateV2(new Y.Doc()))
-  // One merge first, so the conversion holds one copy of the room beside its result.
-  const merged = rest.length === 0 ? first : Y.mergeUpdates([first, ...rest])
-  return createRoomState(Y.convertUpdateFormatV1ToV2(merged))
+  if (!snapshot) return createRoomState(log ?? Y.encodeStateAsUpdateV2(new Y.Doc()))
+  const { format, update } = snapshot
+  const state = createRoomState(format === 'v2' ? update : Y.convertUpdateFormatV1ToV2(update))
+  if (log) state.add(log)
+  return state
 }
 
 /**
- * The share of the room its latest edits may reach before a peer that joins has them merged in: a
- * log of the same share is folded into the snapshot (`log.ts`), which merges them anyway.
+ * The share of the room its latest edits may reach before a peer that joins has them merged in. It
+ * is past the share at which a large room's log is folded (`log.ts`), so that a room opened with a
+ * long log is not merged, which may take more memory than the runtime has, for the first to join.
  */
-const LATEST_SHARE = 0.25
+const LATEST_SHARE = 0.75
 
 /** How many of each client's structures a room holds, counted from its first without a gap. */
 type Clocks = Map<number, number>
