@@ -40,6 +40,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/bound-size/scene.ts',
   '/tests/helpers/canvas/cached-cover/scene.ts',
   '/tests/helpers/canvas/click-depth/scene.ts',
+  '/tests/helpers/canvas/coincident-edges/scene.ts',
   '/tests/helpers/canvas/color-space/scene.ts',
   '/tests/helpers/canvas/component-sets/scene.ts',
   '/tests/helpers/canvas/constraint-indicators/scene.ts',

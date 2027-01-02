@@ -1,0 +1,1 @@
+- PNG exports avoid a dark seam where overlapping fills meet the same fractional frame edge.
