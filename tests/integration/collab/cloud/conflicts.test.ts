@@ -413,7 +413,7 @@ describe('a room saver’s save made before its tab shared the document into the
     await forgetRoomCopy(binding.documentId)
     const inRoom = await openWindow()
     const relay = await startRelay()
-    // The tab reads the server before it shares, and that answer is slow.
+    // The saver reads the server to catch up with it, and that answer is slow.
     const listing = holdNextListing(storage.provider)
     const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
     stopWithTab(inRoom, room)
@@ -423,22 +423,22 @@ describe('a room saver’s save made before its tab shared the document into the
     setOnline(false)
     const early = await editAndSave(inRoom, 'Early')
     const revision = inRoom.getStorageSaveBase()?.localRevision ?? -1
-    /** The room takes the document, and the tab saves for it. */
+    /** The room takes the document, and the tab saves for it, not caught up yet. */
     const share = async () => {
-      listing.release()
       await until(() => room.session.followsRoomDocument() && inRoom.state.autosaveEnabled)
     }
-    return { inRoom, relay, early, revision, share }
+    return { inRoom, relay, early, revision, share, catchUp: listing.release }
   }
 
   test('waits for the person when the tab saves for the room, and when it stops', async () => {
-    const { inRoom, relay, early, revision, share } = await savedBeforeSharing()
+    const { inRoom, relay, early, revision, share, catchUp } = await savedBeforeSharing()
     const waiting = async () => {
       const kept = await storage.store.readKeptSave(binding.documentId, revision)
       return kept && [...kept.fig]
     }
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     const replaces = spyOn(sync, 'replaceStoredVersion')
+    catchUp()
     await share()
     setOnline(true)
     await editAndSave(inRoom, 'Room')
@@ -465,6 +465,8 @@ describe('a room saver’s save made before its tab shared the document into the
   })
 
   test('uploads before the room’s, which builds on it without a conflict', async () => {
+    // The saver is left waiting for the server: once caught up, it saves what is unsaved, and that
+    // upload would land before or after the checks as it happens.
     const { inRoom, early, share } = await savedBeforeSharing()
     const uploads = watchUploads(storage.provider)
     await share()
