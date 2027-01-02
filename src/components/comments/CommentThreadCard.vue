@@ -86,6 +86,9 @@ defineExpose({ focus: () => composer.value?.focus() })
     <PanelHeader>
       <template #icon><icon-lucide-message-circle class="size-3.5" /></template>
       {{ messages.comment }}
+      <span v-if="thread.region" :class="ui.regionBadge()" data-slot="comment-region-badge">
+        {{ messages.region }}
+      </span>
       <template #actions>
         <AppDropdownMenuRoot v-if="$slots.menu" :modal="false">
           <DropdownMenuTrigger as-child>

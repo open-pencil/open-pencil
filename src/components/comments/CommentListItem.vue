@@ -67,6 +67,9 @@ const people = computed<PresencePersonRow[]>(() =>
           :label="people.map((person) => person.name).join(', ')"
         />
         <span :class="ui.itemPlace()">#{{ number }} · {{ pageName }}</span>
+        <span v-if="thread.region" :class="ui.regionBadge()" data-slot="comment-region-badge">
+          {{ messages.region }}
+        </span>
       </span>
       <span :class="ui.itemMeta()">
         <span v-if="unread" :class="ui.unreadDot({ inline: true })">

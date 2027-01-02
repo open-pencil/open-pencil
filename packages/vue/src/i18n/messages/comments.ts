@@ -3,6 +3,7 @@ import { params } from '@nanostores/i18n'
 export const commentMessageDefaults = {
   comment: 'Comment',
   comments: 'Comments',
+  region: 'Region',
   addComment: 'Add a comment',
   reply: 'Reply',
   send: 'Send',

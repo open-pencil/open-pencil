@@ -1,6 +1,7 @@
 {
   "comment": "Yorum",
   "comments": "Yorumlar",
+  "region": "Alan",
   "addComment": "Yorum ekle",
   "reply": "Yanıtla",
   "send": "Gönder",

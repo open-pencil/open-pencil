@@ -1,8 +1,15 @@
 import { ref } from 'vue'
 
+import type { CommentRegion } from '@open-pencil/scene-graph'
+
 import type { PickedMention } from '@/app/comments/mentions/links'
 import type { EditorStore } from '@/app/editor/active-store'
 import type { PagePoint } from '@/app/editor/pages/point'
+
+/** Where an unsent comment sits: its pin, and an optional highlighted region. */
+export interface CommentDraftPoint extends PagePoint {
+  region?: CommentRegion
+}
 
 /** An unsent comment: its text and the people it names. */
 export interface CommentDraft {
@@ -18,7 +25,7 @@ export const EMPTY_COMMENT_DRAFT: CommentDraft = Object.freeze({ text: '', picke
  */
 export function createOpenComments() {
   const activeThreadId = ref<string | null>(null)
-  const draft = ref<PagePoint | null>(null)
+  const draft = ref<CommentDraftPoint | null>(null)
   const draftText = ref('')
   /** The people the new comment's text names, picked from the list; plain text names nobody. */
   const draftPicked = ref<PickedMention[]>([])
@@ -27,7 +34,7 @@ export function createOpenComments() {
     EditorStore,
     {
       activeThreadId: string | null
-      draft: PagePoint | null
+      draft: CommentDraftPoint | null
       draftText: string
       draftPicked: PickedMention[]
       replyDrafts: Map<string, CommentDraft>

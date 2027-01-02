@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { addComment, getComments, replyToComment, resolveComment } from '#core/tools/comments'
 
@@ -10,7 +11,7 @@ interface Listed {
     id: string
     resolved: boolean
     replies: { author: string }[]
-    region?: { x: number; y: number; width: number; height: number }
+    region?: Rect
   }[]
 }
 

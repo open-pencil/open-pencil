@@ -124,30 +124,29 @@ export function createCommentThread(
 ): CommentThread {
   const { pageId, at, node, region, author, text, now } = options
   const anchor = commentAnchor(graph, pageId, at, node)
-  return {
+  const thread: CommentThread = {
     id: newCommentId(),
     pageId,
     pageName: graph.getNode(pageId)?.name,
     ...anchor,
-    ...(region
-      ? {
-          region: {
-            x: anchor.nodeId ? (anchor.offsetX ?? 0) : at.x,
-            y: anchor.nodeId ? (anchor.offsetY ?? 0) : at.y,
-            width: region.width,
-            height: region.height
-          }
-        }
-      : {}),
     author: author.name,
     authorColor: author.color,
-    ...(author.agent ? { agent: author.agent } : {}),
     text,
     createdAt: now,
     updatedAt: now,
     resolved: false,
     replies: []
   }
+  if (region) {
+    thread.region = {
+      x: anchor.nodeId ? anchor.offsetX : at.x,
+      y: anchor.nodeId ? anchor.offsetY : at.y,
+      width: region.width,
+      height: region.height
+    }
+  }
+  if (author.agent) thread.agent = author.agent
+  return thread
 }
 
 export function createCommentReply(author: CommentAuthor, text: string, now: string): CommentReply {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 import { ContextMenuContent, ContextMenuPortal, PopoverContent, PopoverPortal } from 'reka-ui'
-import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
 import type { ViewportTransform } from '@open-pencil/core/geometry'
-import type { CommentThread } from '@open-pencil/scene-graph'
+import type { CommentRegion, CommentThread } from '@open-pencil/scene-graph'
+import { commentRegion } from '@open-pencil/scene-graph/comments'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -40,6 +41,9 @@ const { canvasEl, drawn = null } = defineProps<{
 
 /** Room between a card and its pin's bubble. */
 const CARD_GAP = 8
+
+/** Screen pixels a press covers in both axes before it draws a comment region. */
+const REGION_DRAG_MIN = 8
 
 const store = useEditorStore()
 const comments = useComments()
@@ -110,7 +114,8 @@ const pins = computed(() => {
       const dragging = dragged !== null
       const standalone =
         pinDrag.pressed(thread.id) || dragging || thread.id === activeThreadId.value
-      return { thread, at, dragging, standalone, ...toLayer(at) }
+      const region = thread.region ? (commentRegion(store.graph, thread) ?? null) : null
+      return { thread, at, dragging, standalone, region, ...toLayer(at) }
     })
 })
 
@@ -206,19 +211,83 @@ const cardReference = computed(() => {
   }
 })
 
+function regionStyle(region: CommentRegion) {
+  const zoom = placement.value.zoom
+  return {
+    left: `${region.x * zoom}px`,
+    top: `${region.y * zoom}px`,
+    width: `${region.width * zoom}px`,
+    height: `${region.height * zoom}px`
+  }
+}
+
+interface RegionDrag {
+  pointerId: number
+  startScreen: Vector
+  startCanvas: Vector
+  region: CommentRegion | null
+}
+
+/** A press in progress on the canvas: a click places a pin, a drag draws a region. */
+const regionDrag = ref<RegionDrag | null>(null)
+
 function placeDraft(event: PointerEvent) {
   if (!commenting.value || event.button !== 0 || !canvasEl) return
   event.preventDefault()
   // With a card open, a click on the canvas only closes it, as in Figma.
   if (comments.closeCard()) return
   const rect = canvasEl.getBoundingClientRect()
+  const startScreen = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  regionDrag.value = {
+    pointerId: event.pointerId,
+    startScreen,
+    startCanvas: store.screenToCanvas(startScreen.x, startScreen.y),
+    region: null
+  }
+}
+
+function dragRegion(event: PointerEvent) {
+  const drag = regionDrag.value
+  if (!drag || !commenting.value || event.pointerId !== drag.pointerId || !canvasEl) return
+  const rect = canvasEl.getBoundingClientRect()
+  const dx = event.clientX - rect.left - drag.startScreen.x
+  const dy = event.clientY - rect.top - drag.startScreen.y
+  if (Math.abs(dx) < REGION_DRAG_MIN || Math.abs(dy) < REGION_DRAG_MIN) {
+    drag.region = null
+    return
+  }
   const at = store.screenToCanvas(event.clientX - rect.left, event.clientY - rect.top)
-  comments.startDraft({ pageId: store.state.currentPageId, ...at })
+  drag.region = {
+    x: Math.min(drag.startCanvas.x, at.x),
+    y: Math.min(drag.startCanvas.y, at.y),
+    width: Math.abs(at.x - drag.startCanvas.x),
+    height: Math.abs(at.y - drag.startCanvas.y)
+  }
+}
+
+function finishRegion(event: PointerEvent) {
+  const drag = regionDrag.value
+  regionDrag.value = null
+  if (!drag || !commenting.value || event.pointerId !== drag.pointerId || !canvasEl) return
+  const region = drag.region
+  const rect = canvasEl.getBoundingClientRect()
+  const at = store.screenToCanvas(event.clientX - rect.left, event.clientY - rect.top)
+  const place = region
+    ? { pageId: store.state.currentPageId, x: region.x, y: region.y, region }
+    : { pageId: store.state.currentPageId, ...at }
+  comments.startDraft(place)
   draftText.value = ''
+}
+
+function cancelRegion(event: PointerEvent) {
+  if (regionDrag.value?.pointerId === event.pointerId) regionDrag.value = null
 }
 
 // The canvas places drafts itself, so its other buttons keep panning and opening the layer menu.
 useEventListener(() => canvasEl, 'pointerdown', placeDraft)
+useEventListener(window, 'pointermove', dragRegion)
+useEventListener(window, 'pointerup', finishRegion)
+useEventListener(window, 'pointercancel', cancelRegion)
 
 // Scrolling and zooming keep working over pins and while placing comments, as in Figma.
 function forwardWheel(event: WheelEvent) {
@@ -272,6 +341,33 @@ function closeCard() {
       :class="ui.pins()"
       :style="{ transform: `translate(${placement.panX}px, ${placement.panY}px)` }"
     >
+      <!-- Regions sit behind pins and clusters, in the same canvas coordinates. -->
+      <template v-for="pin in shownPins" :key="`region-${pin.thread.id}`">
+        <div
+          v-if="pin.region"
+          :class="ui.region()"
+          :style="regionStyle(pin.region)"
+          :data-thread-id="pin.thread.id"
+          data-slot="comment-region"
+          aria-hidden="true"
+        />
+      </template>
+      <div
+        v-if="draftAt?.region"
+        :class="ui.region()"
+        :style="regionStyle(draftAt.region)"
+        data-slot="comment-region"
+        data-draft="true"
+        aria-hidden="true"
+      />
+      <div
+        v-if="regionDrag?.region"
+        :class="ui.region()"
+        :style="regionStyle(regionDrag.region)"
+        data-slot="comment-region-drag"
+        aria-hidden="true"
+      />
+
       <!-- Before the pins, so an open or dragged pin a cluster sits over stays on top. -->
       <button
         v-for="cluster in clusters"
