@@ -4,7 +4,7 @@ import { computed, type Ref } from 'vue'
 import type { Editor } from '@open-pencil/core'
 
 import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
-import { createRafScheduler } from '#vue/shared/input/raf-scheduler'
+import { useNavigationFrame } from '#vue/shared/input/raf-scheduler'
 import { PINCH_SCALE_EXPONENT } from '#vue/shared/input/wheel'
 
 /**
@@ -32,10 +32,7 @@ export function setupGestureZoom(
     if (!pending) return
     // The touch pinch took over after this step began navigating; it settles here, as the touch
     // pinch may end without a move of its own.
-    if (touchPinching()) {
-      scheduleSettle()
-      return
-    }
+    if (touchPinching()) return
     editor.setHoveredNode(null)
     const { scale, sx, sy } = pending
     editor.setZoomAroundPoint(
@@ -43,10 +40,9 @@ export function setupGestureZoom(
       sx,
       sy
     )
-    scheduleSettle()
   }
 
-  const gestureScheduler = createRafScheduler(flushGesture)
+  const scheduleGesture = useNavigationFrame(editor, flushGesture, scheduleSettle)
 
   useEventListener(
     surface,
@@ -73,7 +69,7 @@ export function setupGestureZoom(
         sx: ge.clientX - rect.left,
         sy: ge.clientY - rect.top
       }
-      gestureScheduler.schedule()
+      scheduleGesture()
     },
     { passive: false }
   )

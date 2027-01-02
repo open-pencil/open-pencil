@@ -6,6 +6,7 @@ import { createDefaultEditorState, createEditor, type Editor } from '@open-penci
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
+import { createCanvasRenderLoop } from '#vue/canvas/surface/render-loop'
 import { setupGestureZoom } from '#vue/shared/input/gesture'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import type { DragState } from '#vue/shared/input/types'
@@ -51,8 +52,7 @@ function gesture(target: EventTarget, type: string, scale: number) {
   )
 }
 
-function setupTouch(editor: Editor) {
-  const { canvas } = makeCanvas()
+function setupTouch(editor: Editor, { canvas } = makeCanvas()) {
   const drag = ref<DragState | null>(null)
   inScope(() =>
     setupPanZoom(canvas, editor, drag, {
@@ -170,4 +170,71 @@ describe('pinch navigation', () => {
     jest.advanceTimersByTime(PAST_SETTLE_MS)
     expect(editor.state.navigation.phase).toBe('idle')
   })
+})
+
+test.each(['pan', 'zoom', 'pinch'])('draws %s in the first frame after input', (kind) => {
+  const editor = makeEditor()
+  const view = makeCanvas()
+  const target = setupTouch(editor, view)
+  const drawn: number[] = []
+  const loop = createCanvasRenderLoop(editor, () => {
+    expect(editor.state.navigation.phase).toBe(kind === 'pan' ? 'pan' : 'zoom')
+    drawn.push(kind === 'pan' ? editor.state.panX : editor.state.zoom)
+    loop.markRendered()
+  })
+  cleanups.push(loop.pause)
+  const before = kind === 'pan' ? editor.state.panX : editor.state.zoom
+  if (kind === 'pinch') {
+    const { surface } = view
+    gesture(surface, 'gesturestart', 1)
+    gesture(surface, 'gesturechange', 1.5)
+    gesture(surface, 'gesturechange', 2)
+  } else {
+    for (const deltaY of [-1, -2]) {
+      target.dispatchEvent(
+        Object.assign(new Event('wheel', { cancelable: true }), {
+          deltaX: kind === 'pan' ? 4 : 0,
+          deltaY,
+          ctrlKey: kind === 'zoom',
+          clientX: 400,
+          clientY: 300
+        })
+      )
+    }
+  }
+  expect(drawn).toHaveLength(0)
+  flushFrames()
+  expect(drawn).toEqual([kind === 'pan' ? editor.state.panX : editor.state.zoom])
+  expect(drawn[0]).not.toBe(before)
+  expect(frames).toHaveLength(0)
+})
+
+test('applies a pinch before a repaint already queued for the same frame', () => {
+  const editor = makeEditor()
+  const { surface, canvas } = makeCanvas()
+  inScope(() => setupGestureZoom(canvas, editor))
+  const drawn: number[] = []
+  const loop = createCanvasRenderLoop(editor, () => drawn.push(editor.state.zoom))
+  cleanups.push(loop.pause)
+  editor.requestRepaint()
+  gesture(surface, 'gesturestart', 1)
+  gesture(surface, 'gesturechange', 1.5)
+  flushFrames()
+  expect(editor.state.zoom).toBeGreaterThan(1)
+  expect(drawn).toEqual([editor.state.zoom])
+  expect(frames).toHaveLength(0)
+})
+
+test('discards a pinch queued by a disposed canvas', () => {
+  const editor = makeEditor()
+  const { surface, canvas } = makeCanvas()
+  const scope = effectScope()
+  scope.run(() => setupGestureZoom(canvas, editor))
+  const before = editor.state.zoom
+  gesture(surface, 'gesturestart', 1)
+  gesture(surface, 'gesturechange', 1.5)
+  scope.stop()
+  flushFrames()
+  expect(editor.state.zoom).toBe(before)
+  expect(editor.state.navigation.phase).toBe('idle')
 })

@@ -1,5 +1,7 @@
 import type { Editor, EditorState } from '@open-pencil/core'
 
+import { getFrameScheduler } from '#vue/shared/input/raf-scheduler'
+
 import type { CanvasRenderLayer } from './types'
 
 type RenderLoopOptions = {
@@ -7,46 +9,6 @@ type RenderLoopOptions = {
   getRenderState?: () => EditorState
   isProfilerVisible?: () => boolean
   shouldSuspendRender?: () => boolean
-}
-
-type EditorRenderScheduler = {
-  schedule: (callback: () => void) => void
-  cancel: (callback: () => void) => void
-}
-
-const renderSchedulers = new WeakMap<Editor, EditorRenderScheduler>()
-
-function getRenderScheduler(editor: Editor): EditorRenderScheduler {
-  const existing = renderSchedulers.get(editor)
-  if (existing) return existing
-
-  let frameId: number | null = null
-  const callbacks = new Set<() => void>()
-
-  function flush() {
-    frameId = null
-    const pending = [...callbacks]
-    callbacks.clear()
-    for (const callback of pending) callback()
-  }
-
-  const scheduler = {
-    schedule(callback: () => void) {
-      callbacks.add(callback)
-      if (frameId !== null) return
-      frameId = requestAnimationFrame(flush)
-    },
-    cancel(callback: () => void) {
-      callbacks.delete(callback)
-      if (callbacks.size === 0 && frameId !== null) {
-        cancelAnimationFrame(frameId)
-        frameId = null
-      }
-    }
-  }
-
-  renderSchedulers.set(editor, scheduler)
-  return scheduler
 }
 
 function shouldScheduleForSelection(layer: CanvasRenderLayer | undefined) {
@@ -59,7 +21,7 @@ export function createCanvasRenderLoop(
   options: RenderLoopOptions = {}
 ) {
   const getRenderState = options.getRenderState ?? (() => editor.state)
-  const scheduler = getRenderScheduler(editor)
+  const scheduler = getFrameScheduler(editor)
   let dirty = true
   let frameScheduled = false
   let lastRenderVersion = -1
