@@ -35,14 +35,24 @@ export const cloudTermsAcceptanceSchema = v.object({ version: v.pipe(v.string(),
  * The providers a person can sign in with besides a password, which this editor has buttons for,
  * in the order it shows them. Every list of providers in Cloud derives from this one.
  */
-export const CLOUD_SOCIAL_PROVIDERS = ['google', 'apple', 'github'] as const
+export const CLOUD_SOCIAL_PROVIDERS = ['google', 'apple', 'github', 'oidc'] as const
 export const cloudSocialProviderSchema = v.picklist(CLOUD_SOCIAL_PROVIDERS)
 export type CloudSocialProvider = v.InferOutput<typeof cloudSocialProviderSchema>
-/** Each provider's name, as its owner writes it in every language. */
+/**
+ * Each provider's name, as its owner writes it in every language. `oidc` is the server's own OpenID
+ * Connect provider, which goes by the name its operator gave it where one is known
+ * (`cloudSocialProviderName`).
+ */
 export const CLOUD_SOCIAL_PROVIDER_NAMES: Record<CloudSocialProvider, string> = {
   google: 'Google',
   apple: 'Apple',
-  github: 'GitHub'
+  github: 'GitHub',
+  oidc: 'SSO'
+}
+
+/** What to call `provider` on a server that names its own OpenID Connect provider `oidcName`. */
+export function cloudSocialProviderName(provider: CloudSocialProvider, oidcName?: string): string {
+  return (provider === 'oidc' && oidcName) || CLOUD_SOCIAL_PROVIDER_NAMES[provider]
 }
 export const cloudAuthenticationProviderSchema = v.picklist([
   'credential',

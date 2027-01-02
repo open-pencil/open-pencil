@@ -41,6 +41,8 @@ export const cloudAuthenticationSchema = v.object({
     })
   ),
   socialProviders: socialProvidersSchema,
+  /** What the operator calls the server's own OpenID Connect provider, `oidc`, on its button. */
+  oidcName: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
   enterpriseSSO: v.boolean(),
   enrollmentMode: v.optional(v.picklist(['open', 'approval', 'closed']), 'open'),
   mfa: v.optional(

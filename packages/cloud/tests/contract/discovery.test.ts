@@ -54,6 +54,19 @@ describe('Cloud discovery contract', () => {
     expect(parseCloudDiscovery(discovery)).toEqual(discovery)
   })
 
+  test('reads the server’s own provider and what its operator calls it', () => {
+    const { authentication } = parseCloudDiscovery({
+      ...discovery,
+      authentication: {
+        ...discovery.authentication,
+        socialProviders: ['google', 'oidc'],
+        oidcName: ' Acme '
+      }
+    })
+    expect(authentication.socialProviders).toEqual(['google', 'oidc'])
+    expect(authentication.oidcName).toBe('Acme')
+  })
+
   test('rejects an unsupported protocol version', () => {
     expect(() => parseCloudDiscovery({ ...discovery, protocolVersion: '2' })).toThrow()
   })

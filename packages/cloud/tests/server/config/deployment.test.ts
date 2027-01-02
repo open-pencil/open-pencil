@@ -142,6 +142,23 @@ describe('Cloud TOML deployment configuration', () => {
     expect(() => parseCloudDeploymentTOML(source, environment)).toThrow()
   })
 
+  test('reads the OpenID Connect provider, with its secret from OIDC_CLIENT_SECRET', () => {
+    const source = minimalSource.replace(
+      '[authentication.providers.google]',
+      '[authentication.providers.google]\n\n[authentication.providers.oidc]\nissuer = "https://id.example.com"\nname = "Acme"\nclient_id = "openpencil"\ntoken_endpoint_auth_method = "client_secret_post"'
+    )
+    expect(
+      parseCloudDeploymentTOML(source, { ...environment, OIDC_CLIENT_SECRET: 'oidc-secret' })
+    ).toMatchObject({
+      oidcIssuer: 'https://id.example.com',
+      oidcName: 'Acme',
+      oidcClientId: 'openpencil',
+      oidcClientSecret: 'oidc-secret',
+      oidcTokenEndpointAuthMethod: 'client_secret_post'
+    })
+    expect(() => parseCloudDeploymentTOML(source, environment)).toThrow()
+  })
+
   test('uses conventional secret references without TOML boilerplate', () => {
     expect(parseCloudDeploymentTOML(minimalSource, environment)).toMatchObject({
       deployment: 'self-hosted',

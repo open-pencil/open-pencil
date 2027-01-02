@@ -1,18 +1,20 @@
 import {
-  CLOUD_SOCIAL_PROVIDER_NAMES,
   isKnownSocialProvider,
   type CloudSignInMethod,
   type CloudSocialProvider
 } from '@open-pencil/cloud/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { usePortalProviderName } from './providers'
+
 /** Words for where a session or sign-in came from, and for how it signed in. */
 export function usePortalDeviceLabels() {
   const messages = useMessages('cloud/portal')
+  const providerName = usePortalProviderName()
   function method(value: CloudSignInMethod): string {
     const words = messages.value
     if (isKnownSocialProvider(value)) {
-      return words.methodProvider({ provider: CLOUD_SOCIAL_PROVIDER_NAMES[value] })
+      return words.methodProvider({ provider: providerName(value) })
     }
     const labels: Record<Exclude<CloudSignInMethod, CloudSocialProvider>, string> = {
       password: words.methodPassword,

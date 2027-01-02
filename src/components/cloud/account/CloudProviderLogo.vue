@@ -3,6 +3,7 @@ import type { Component } from 'vue'
 import IconApple from '~icons/ai/apple'
 import IconGithub from '~icons/ai/github'
 import IconGoogle from '~icons/ai/google'
+import IconBuilding from '~icons/lucide/building-2'
 
 import type { CloudSocialProvider } from '@open-pencil/cloud/contract'
 
@@ -12,7 +13,9 @@ const { provider } = defineProps<{ provider: CloudSocialProvider }>()
 const LOGOS: Record<CloudSocialProvider, Component> = {
   google: IconGoogle,
   apple: IconApple,
-  github: IconGithub
+  github: IconGithub,
+  // The server's own provider has no mark of its own.
+  oidc: IconBuilding
 }
 </script>
 

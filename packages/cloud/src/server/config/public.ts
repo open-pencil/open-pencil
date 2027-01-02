@@ -28,6 +28,7 @@ function freePlan(config: CloudServerConfig): BillingFreePlan {
 export function cloudDiscoveryFromConfig(config: CloudServerConfig): CloudDiscovery {
   const authentication: CloudDiscovery['authentication'] = {
     socialProviders: configuredSocialProviders(config),
+    oidcName: config.oidcName,
     enterpriseSSO: false,
     enrollmentMode: config.enrollmentMode
   }

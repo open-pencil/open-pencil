@@ -21,6 +21,8 @@ export type CloudConnectServer = {
   host: string
   /** Ways that leave the app: providers, and email where the form cannot be used here. */
   methods: CloudSignInMethod[]
+  /** What the server calls its own OpenID Connect provider. */
+  oidcName?: string
   /** Email and password in the dialog, when this app can sign in with them directly. */
   emailPassword: { signUp: boolean; minimumPasswordLength: number } | null
   approvalRequired: boolean

@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   cloudAuthenticationMethodsResponseSchema,
   cloudPasskeysResponseSchema,
-  cloudSignInsResponseSchema
+  cloudSignInsResponseSchema,
+  cloudSocialProviderName
 } from '#cloud/contract'
 import * as v from 'valibot'
 
@@ -36,6 +37,12 @@ describe('account contract', () => {
         availableSocialProviders: []
       })
     ).toThrow()
+  })
+
+  test('calls the deployment’s own provider what its operator does', () => {
+    expect(cloudSocialProviderName('oidc', 'Acme')).toBe('Acme')
+    expect(cloudSocialProviderName('oidc')).toBe('SSO')
+    expect(cloudSocialProviderName('github', 'Acme')).toBe('GitHub')
   })
 
   test('reads a sign-in method this editor does not know as other', () => {

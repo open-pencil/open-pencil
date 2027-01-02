@@ -3,7 +3,7 @@ import { RadioGroupItem, RadioGroupRoot, type AcceptableValue } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { CLOUD_SOCIAL_PROVIDER_NAMES } from '@open-pencil/cloud/contract'
+import { cloudSocialProviderName } from '@open-pencil/cloud/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import {
@@ -132,7 +132,7 @@ const errors = computed<Record<CloudConnectError, { heading: string; description
 const methodLabel = (method: CloudSignInMethod) =>
   method === 'email'
     ? t.value.continueWithEmail
-    : t.value.continueWith({ provider: CLOUD_SOCIAL_PROVIDER_NAMES[method] })
+    : t.value.continueWith({ provider: cloudSocialProviderName(method, server?.oidcName) })
 const heading = computed(() => {
   switch (step) {
     case 'device':

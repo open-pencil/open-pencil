@@ -69,6 +69,7 @@ export const cloudConnectServer = computed(() => {
   return {
     host: new URL(server.url).host,
     methods,
+    oidcName: authentication.oidcName,
     route,
     emailPassword: inline
       ? { signUp: inline.signUp, minimumPasswordLength: inline.minimumPasswordLength }
