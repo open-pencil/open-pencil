@@ -145,6 +145,10 @@ export interface CommentThreadTable {
   offsetY: number | null
   x: number
   y: number
+  regionX: number | null
+  regionY: number | null
+  regionWidth: number | null
+  regionHeight: number | null
   createdBy: string
   createdAt: TimestampColumn
   updatedAt: TimestampColumn

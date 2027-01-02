@@ -851,6 +851,14 @@ export interface CommentReply {
   deleted?: boolean
 }
 
+/** A rectangular region a canvas comment highlights, in canvas units. */
+export interface CommentRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 /** A canvas comment thread, kept in the document's root plugin data. */
 export interface CommentThread {
   id: string
@@ -866,6 +874,8 @@ export interface CommentThread {
   /** Canvas position when the pin was last saved; used when the layer is gone. */
   x: number
   y: number
+  /** Highlighted region relative to the anchor layer, or canvas coordinates without one. */
+  region?: CommentRegion
   author: string
   /** The author's collaboration color when they wrote it, for their avatar. */
   authorColor?: Color

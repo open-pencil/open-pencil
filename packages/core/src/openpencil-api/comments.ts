@@ -1,7 +1,8 @@
-import type { CommentThread, SceneGraph } from '@open-pencil/scene-graph'
+import type { CommentRegion, CommentThread, SceneGraph } from '@open-pencil/scene-graph'
 import {
   byCreatedAt,
   commentPosition,
+  commentRegion,
   commentTimestamp as now,
   createCommentReply,
   createCommentThread,
@@ -40,6 +41,8 @@ export interface NewComment {
   /** Canvas position on the page, or offset from the layer's top-left corner. */
   x?: number
   y?: number
+  /** Highlighted rectangle in the same coordinates as `x` and `y`; its top-left is the pin. */
+  region?: CommentRegion
   author?: string
 }
 
@@ -113,6 +116,11 @@ export class CommentHandle {
     return commentPosition(this.graph, this.thread)
   }
 
+  /** The highlighted region on the page's canvas, when the comment has one. */
+  get region(): CommentRegion | undefined {
+    return commentRegion(this.graph, this.thread)
+  }
+
   get replies(): { id: string; author: string; text: string; createdAt: string }[] {
     return liveReplies(this.thread).map(({ id, author, text, createdAt }) => ({
       id,
@@ -153,6 +161,7 @@ export class CommentHandle {
       page: this.page,
       node: this.node,
       position: this.position,
+      ...(this.region ? { region: this.region } : {}),
       replies: this.replies
     }
   }
@@ -177,7 +186,7 @@ export function getComment(graph: SceneGraph, id: string): CommentHandle | null 
   return findLiveCommentThread(readComments(graph), id) ? new CommentHandle(graph, id) : null
 }
 
-/** Leave a comment on a layer, or at a point of a page. */
+/** Leave a comment on a layer, at a point, or over a rectangular region of a page. */
 export function addComment(
   graph: SceneGraph,
   currentPageId: string,
@@ -186,8 +195,17 @@ export function addComment(
 ): CommentHandle {
   const body = text.trim()
   if (!body) throw new Error('A comment needs text')
-  const dx = options.x ?? 0
-  const dy = options.y ?? 0
+  const region = options.region
+  if (
+    region &&
+    (![region.x, region.y, region.width, region.height].every((value) => Number.isFinite(value)) ||
+      region.width <= 0 ||
+      region.height <= 0)
+  ) {
+    throw new Error('A comment region needs finite coordinates and positive width and height')
+  }
+  const dx = region?.x ?? options.x ?? 0
+  const dy = region?.y ?? options.y ?? 0
   let pageId: string
   let at: Vector
   const node = options.node === undefined ? undefined : nodeOf(graph, options.node)
@@ -204,6 +222,7 @@ export function addComment(
     pageId,
     at,
     node,
+    ...(region ? { region } : {}),
     author: author(options.author),
     text: body,
     now: now()

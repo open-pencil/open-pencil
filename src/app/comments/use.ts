@@ -3,6 +3,7 @@ import { computed, ref, watch, type WritableComputedRef } from 'vue'
 
 import {
   commentAnchor,
+  commentPosition,
   commentTimestamp as now,
   createCommentReply,
   createCommentThread,
@@ -15,8 +16,8 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { useCollabIdentity } from '@/app/collab/identity'
 import { roomForStore } from '@/app/collab/rooms'
+import type { CommentDraftPoint } from '@/app/comments/open'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
-import type { PagePoint } from '@/app/editor/pages/point'
 import { setCommentsOnCanvas } from '@/app/settings/preferences/apply'
 import {
   appPreferences,
@@ -107,7 +108,7 @@ export const useComments = createGlobalState(() => {
     }
   )
 
-  function startDraft(at: PagePoint) {
+  function startDraft(at: CommentDraftPoint) {
     if (!canComment.value) return
     activeThreadId.value = null
     draft.value = at
@@ -134,6 +135,7 @@ export const useComments = createGlobalState(() => {
     const thread = createCommentThread(store.graph, {
       pageId: place.pageId,
       at: place,
+      ...(place.region ? { region: place.region } : {}),
       author: me.value,
       text: body,
       now: now()
@@ -143,11 +145,25 @@ export const useComments = createGlobalState(() => {
     mutate((current) => [...current, thread])
   }
 
-  /** A dragged pin lands on whatever is under it now, as in Figma. */
+  /** A dragged pin lands on whatever is under it now, as in Figma; its region moves with it. */
   function movePin(threadId: string, at: Vector) {
     const store = documentComments.store()
     if (!store || !canComment.value) return
-    update(threadId, (thread) => ({ ...thread, ...commentAnchor(store.graph, thread.pageId, at) }))
+    update(threadId, (thread) => {
+      const from = commentPosition(store.graph, thread)
+      const region = thread.region
+        ? {
+            ...thread.region,
+            x: thread.region.x + at.x - from.x,
+            y: thread.region.y + at.y - from.y
+          }
+        : undefined
+      return {
+        ...thread,
+        ...commentAnchor(store.graph, thread.pageId, at),
+        ...(region ? { region } : {})
+      }
+    })
   }
 
   function reply(threadId: string, text: string) {

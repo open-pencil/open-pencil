@@ -370,3 +370,78 @@ test('a pin dragged among others drops on release', async () => {
   expect(after.x).toBe(dropped.x)
   await expect(editor.page.locator('[data-slot="comment-pin"][data-dragging]')).toHaveCount(0)
 })
+
+test('dragging a region in the Comment tool highlights it, follows its layer, and hides when resolved', async () => {
+  const rectId = await addRect(12000, 12000)
+  const view = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.centerOn(12040, 12030, 1)
+    return { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
+  })
+  await editor.canvas.waitForRender()
+  await commentTool().click()
+  const pinsBefore = await pins().count()
+
+  const canvas = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
+  const toScreen = (x: number, y: number) => ({
+    x: canvas.x + view.panX + x * view.zoom,
+    y: canvas.y + view.panY + y * view.zoom
+  })
+  const start = toScreen(12010, 12010)
+  const end = toScreen(12070, 12050)
+  await editor.page.mouse.move(start.x, start.y)
+  await editor.page.mouse.down()
+  await editor.page.mouse.move(end.x, end.y, { steps: 6 })
+  await expect(editor.page.locator('[data-slot="comment-region-drag"]')).toBeVisible()
+  await editor.page.mouse.up()
+
+  const composer = editor.page.getByRole('textbox', { name: 'Add a comment' })
+  await expect(composer).toBeFocused()
+  await expect(editor.page.locator('[data-slot="comment-region"][data-draft]')).toBeVisible()
+  await composer.fill('Keep this button')
+  await composer.press('Enter')
+
+  const region = editor.page.locator('[data-slot="comment-region"]:not([data-draft])')
+  await expect(region).toHaveCount(1)
+  const regionThreadId = await region.getAttribute('data-thread-id')
+  expect(regionThreadId).toBeTruthy()
+  await expect(pins()).toHaveCount(pinsBefore + 1)
+  await expect(thread().locator('[data-slot="comment-region-badge"]')).toHaveText('Region')
+  await expect(items().first().locator('[data-slot="comment-region-badge"]')).toHaveText('Region')
+  const before = expectDefined(await region.boundingBox(), 'region bounds')
+  expect(Math.round(before.width)).toBe(Math.round(60 * view.zoom))
+  expect(Math.round(before.height)).toBe(Math.round(40 * view.zoom))
+
+  await editor.page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.graph.updateNode(id, { x: 12040 })
+    store.requestRender()
+  }, rectId)
+  await expect
+    .poll(async () => {
+      const after = await region.boundingBox()
+      return after ? Math.round(after.x - before.x) : 0
+    })
+    .toBe(Math.round(40 * view.zoom))
+
+  await editor.page.keyboard.press('Escape')
+  await items().first().hover()
+  await items().first().locator('[data-command="comment-resolve"]').click()
+  await expect(region).toHaveCount(0)
+  await list().getByRole('button', { name: 'Filter and sort' }).click()
+  await editor.page.getByRole('menuitemcheckbox', { name: 'Show resolved comments' }).click()
+  await items().first().hover()
+  await items().first().locator('[data-command="comment-resolve"]').click()
+  await expect(region).toHaveCount(1)
+  await list().getByRole('button', { name: 'Filter and sort' }).click()
+  await editor.page.getByRole('menuitemcheckbox', { name: 'Show resolved comments' }).click()
+  await editor.page.locator(`[data-slot="comment-pin"][data-thread-id="${regionThreadId}"]`).click({
+    button: 'right'
+  })
+  await editor.page.getByRole('menu').locator('[data-command="comment-delete"]').click()
+  await editor.page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(region).toHaveCount(0)
+  await expect(pins()).toHaveCount(pinsBefore)
+})

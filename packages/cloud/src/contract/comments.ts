@@ -36,6 +36,15 @@ export const cloudCommentSchema = v.object({
 })
 export type CloudComment = v.InferOutput<typeof cloudCommentSchema>
 
+/** A highlighted region on the canvas, relative to the anchor layer when there is one. */
+const commentRegionSchema = v.object({
+  x: v.pipe(v.number(), v.finite()),
+  y: v.pipe(v.number(), v.finite()),
+  width: v.pipe(v.number(), v.finite(), v.minValue(1)),
+  height: v.pipe(v.number(), v.finite(), v.minValue(1))
+})
+export type CommentRegion = v.InferOutput<typeof commentRegionSchema>
+
 /** Where a pin sits, as the editor places it. */
 const commentAnchorEntries = {
   pageId: v.pipe(v.string(), v.minLength(1), v.maxLength(ID_MAX_LENGTH)),
@@ -48,7 +57,9 @@ const commentAnchorEntries = {
   offsetY: v.nullable(v.pipe(v.number(), v.finite())),
   /** The pin's canvas position, used once the layer is gone. */
   x: v.pipe(v.number(), v.finite()),
-  y: v.pipe(v.number(), v.finite())
+  y: v.pipe(v.number(), v.finite()),
+  /** The highlighted region when the comment marks an area rather than a point. */
+  region: v.optional(v.nullable(commentRegionSchema))
 }
 export const commentAnchorSchema = v.object(commentAnchorEntries)
 export type CommentAnchor = v.InferOutput<typeof commentAnchorSchema>

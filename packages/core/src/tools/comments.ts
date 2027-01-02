@@ -12,13 +12,22 @@ const authorSchema = v.optional(
   )
 )
 
+const commentRegionSchema = v.strictObject({
+  x: v.pipe(v.number(), v.description('Region left edge in canvas units, or from the layer')),
+  y: v.pipe(v.number(), v.description('Region top edge in canvas units, or from the layer')),
+  width: v.pipe(v.number(), v.minValue(1), v.description('Region width, greater than 0')),
+  height: v.pipe(v.number(), v.minValue(1), v.description('Region height, greater than 0'))
+})
+
 export const getComments = defineTool({
   name: 'list_comments',
   description:
     'Read the comments people left on the canvas, oldest first: each thread with its text, ' +
-    'author, page, the layer it is pinned to, its position, replies, and whether it is ' +
-    'resolved. Open threads only unless includeResolved is set. Use it to find review ' +
-    'feedback to act on, then reply_to_comment and resolve_comment.',
+    'author, page, the layer it is pinned to, its position, optional region rectangle, replies, ' +
+    'and whether it is resolved. A region is { x, y, width, height } in canvas units, included ' +
+    'when the comment marks an area rather than one point. Open threads only unless ' +
+    'includeResolved is set. Use it to find review feedback to act on, then reply_to_comment ' +
+    'and resolve_comment.',
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     includeResolved: v.optional(v.pipe(v.boolean(), v.description('Also list resolved threads'))),
@@ -45,7 +54,10 @@ export const addComment = defineTool({
   name: 'add_comment',
   description:
     'Leave a comment on the canvas, as a person does with the Comment tool: pinned on a layer ' +
-    'by ID, which it then follows, or at x, y on a page. Text may use Markdown: **bold**, ' +
+    'by ID, which it then follows, at x, y on a page, or over a rectangular region. Give region ' +
+    'as { x, y, width, height } to highlight an area; its top-left is the pin, and its numbers ' +
+    'are canvas units or offsets from the layer when node is set, which moves the region with ' +
+    'the layer. Leave region out for a point comment. Text may use Markdown: **bold**, ' +
     '*italic*, ~~strikethrough~~, [links](https://…), and - or 1. lists.',
   execution: { kind: 'sync', mutation: 'document' },
   input: v.strictObject({
@@ -59,6 +71,14 @@ export const addComment = defineTool({
     ),
     y: v.optional(
       v.pipe(v.number(), v.description('Canvas Y, or offset from the layer’s top edge'))
+    ),
+    region: v.optional(
+      v.pipe(
+        commentRegionSchema,
+        v.description(
+          'Optional highlighted rectangle { x, y, width, height }; top-left is the pin, following node when set'
+        )
+      )
     ),
     author: authorSchema
   }),

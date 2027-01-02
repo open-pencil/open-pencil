@@ -31,6 +31,25 @@ async function testApp() {
 }
 
 describe('comment routes', () => {
+  test('keeps a region on a thread through create, list, and update', async () => {
+    const { api, documentId } = await testApp()
+    const region = { x: 10, y: 20, width: 180, height: 90 }
+    const { thread } = await api.comments.createThread({
+      params: { documentId },
+      body: { ...pin, body: 'Change this section', region }
+    })
+    expect(thread.region).toEqual(region)
+    const listed = await api.comments.list({ params: { documentId } })
+    expect(listed.threads[0]?.region).toEqual(region)
+
+    const resized = { x: 10, y: 20, width: 240, height: 120 }
+    const updated = await api.comments.updateThread({
+      params: { documentId, threadId: thread.id },
+      body: { anchor: { ...pin, region: resized } }
+    })
+    expect(updated.thread.region).toEqual(resized)
+  })
+
   test('start, answer, resolve, and delete a thread', async () => {
     const { api, announced, documentId } = await testApp()
     const document = { documentId }

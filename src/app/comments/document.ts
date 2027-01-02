@@ -4,6 +4,7 @@ import type { CommentThread } from '@open-pencil/scene-graph'
 import {
   commentAnchor,
   commentPosition,
+  commentRegion,
   commentTimestamp as now,
   editCommentThread,
   hasNewerComments,
@@ -134,10 +135,18 @@ export function followDocumentComments(
         if (thread.nodeId !== nodeId) return thread
         const at = lastSeen.get(thread.id) ?? { x: thread.x, y: thread.y }
         const spec = graph.getNode(lastSpec.get(thread.id) ?? '')
+        const absoluteRegion = thread.region ? commentRegion(graph, thread) : undefined
         const anchor = spec
           ? commentAnchor(graph, thread.pageId, at, spec)
           : { nodeId: null, x: at.x, y: at.y }
-        return { ...thread, ...anchor, updatedAt: now() }
+        const region = absoluteRegion
+          ? {
+              ...absoluteRegion,
+              x: 'offsetX' in anchor ? anchor.offsetX : at.x,
+              y: 'offsetY' in anchor ? anchor.offsetY : at.y
+            }
+          : undefined
+        return { ...thread, ...anchor, ...(region ? { region } : {}), updatedAt: now() }
       })
     )
   }

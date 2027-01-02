@@ -2,11 +2,17 @@ import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { addComment, getComments, replyToComment, resolveComment } from '#core/tools/comments'
 
 interface Listed {
-  comments: { id: string; resolved: boolean; replies: { author: string }[] }[]
+  comments: {
+    id: string
+    resolved: boolean
+    replies: { author: string }[]
+    region?: Rect
+  }[]
 }
 
 function isListed(value: unknown): value is Listed {
@@ -43,6 +49,33 @@ describe('comment tools', () => {
     expect(await resolveComment.execute(figma, { id: 'c_missing' })).toEqual({
       error: 'No comment c_missing'
     })
+    expect(await list(figma, true)).toEqual([])
+  })
+
+  test('add_comment accepts a region and list_comments returns it', async () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    const point = await addComment.execute(figma, { text: 'Point note', x: 10, y: 20 })
+    const region = await addComment.execute(figma, {
+      text: 'Change this section',
+      region: { x: 40, y: 60, width: 180, height: 90 }
+    })
+    expect(point).not.toHaveProperty('region')
+    expect(region).toMatchObject({
+      text: 'Change this section',
+      position: { x: 40, y: 60 },
+      region: { x: 40, y: 60, width: 180, height: 90 }
+    })
+    expect(await list(figma)).toMatchObject([
+      { text: 'Point note' },
+      { text: 'Change this section', region: { x: 40, y: 60, width: 180, height: 90 } }
+    ])
+  })
+
+  test('a region needs a positive width and height', async () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    expect(() =>
+      addComment.execute(figma, { text: 'Bad', region: { x: 0, y: 0, width: 0, height: 10 } })
+    ).toThrow('region.width')
     expect(await list(figma, true)).toEqual([])
   })
 })

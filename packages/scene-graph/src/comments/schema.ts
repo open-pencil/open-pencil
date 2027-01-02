@@ -21,6 +21,14 @@ const commentEntry = {
 
 const commentReplySchema = v.object({ id: v.string(), ...commentEntry })
 
+// A partial region still reads with zero at the missing edges; bad region data never hides a thread.
+const commentRegionSchema = v.object({
+  x: v.fallback(v.number(), 0),
+  y: v.fallback(v.number(), 0),
+  width: v.fallback(v.number(), 0),
+  height: v.fallback(v.number(), 0)
+})
+
 const commentThreadSchema = v.object({
   id: v.string(),
   pageId: v.string(),
@@ -31,6 +39,7 @@ const commentThreadSchema = v.object({
   offsetY: v.optional(v.number()),
   x: v.fallback(v.number(), 0),
   y: v.fallback(v.number(), 0),
+  region: v.fallback(v.optional(commentRegionSchema), undefined),
   ...commentEntry,
   updatedAt: v.fallback(v.string(), ''),
   resolved: v.fallback(v.boolean(), false),

@@ -16,6 +16,10 @@ export default {
     layer: 'pointer-events-none absolute inset-0 z-0',
     // Pins sit at their zoomed canvas positions in here; panning only moves this layer.
     pins: 'absolute top-0 inset-s-0',
+    // A highlighted comment region, drawn behind its pin and following the same anchor layer.
+    region:
+      'pointer-events-none absolute border border-accent/90 bg-accent/10 data-[draft]:border-accent/70 data-[draft]:bg-accent/15',
+    regionBadge: 'shrink-0 rounded border border-border px-1 text-2xs font-medium text-muted',
     // A 32px speech bubble whose square corner points at the commented spot, as Figma draws it;
     // hovering opens it in place into a preview of the comment.
     // The active pin is ringed in the accent, so focus keeps the same ring rather than focusStyles.
