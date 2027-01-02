@@ -102,6 +102,8 @@ const cloudNotice = computed(() => {
   if (cloudState.value === 'catalog-failed') return ai.value.cloudAICatalogFailed
   return null
 })
+/** An agent's models are shown whole; the picker's own cap would hide models past its start. */
+const modelResultLimit = computed(() => (isACP.value ? modelOptions.value.length : undefined))
 const agentModelHint = computed(() => {
   if (agentModelState.value === 'loading') return ai.value.agentModelsLoading
   return agentModelState.value === 'failed' ? ai.value.agentModelsFailed : undefined
@@ -262,6 +264,7 @@ async function remove() {
                 v-bind="control"
                 :model-value="selectedModelValue"
                 :options="modelOptions"
+                :result-limit="modelResultLimit"
                 :label="ai.modelID"
                 :placeholder="ai.selectModel"
                 :search-placeholder="ai.searchModels"

@@ -143,6 +143,25 @@ describe('the model of a coding agent’s profile in the editor', () => {
     expect(agent.selection.supportsCustomModel.value).toBe(true)
   })
 
+  test('lists the models an agent offers under the names it gives them, provider included', async () => {
+    const agent = editor()
+    await agent.choose('acp:opencode')
+    await agent.answer({
+      imageInput: true,
+      models: [
+        { id: 'nvidia/qwen3-35b-a3b', name: 'Nvidia / Qwen3 35B' },
+        { id: 'kilo/anthropic/claude-fable-5', name: 'Kilo Gateway / Claude Fable 5' }
+      ],
+      choices: {}
+    })
+    expect(agent.selection.modelOptions.value).toMatchObject([
+      { label: 'Agent default' },
+      { label: 'Custom model…' },
+      { value: 'nvidia/qwen3-35b-a3b', label: 'Nvidia / Qwen3 35B', group: 'All models' },
+      { value: 'kilo/anthropic/claude-fable-5', label: 'Kilo Gateway / Claude Fable 5' }
+    ])
+  })
+
   test('is the one the profile names, even while the agent’s list is still coming', async () => {
     const agent = editor({ providerID: 'acp:claude-code', modelID: 'sonnet' })
     await nextTick()

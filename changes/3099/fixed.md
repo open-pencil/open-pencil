@@ -1,0 +1,2 @@
+- A coding agent's model list in the model settings refreshes from the agent each time it opens, so models from a provider added or removed in the agent's own config appear and disappear without waiting a day, and the picker shows the agent's whole list instead of its first hundred models.
+- The chosen model's efforts and modes refresh along with the model list, so a mode the agent gained in its own config, such as a new primary agent, becomes selectable instead of the modes an older offer remembered.

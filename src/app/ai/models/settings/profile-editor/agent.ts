@@ -6,6 +6,7 @@ import { acpAgentFor, type ACPAgentDef, type ModelOption } from '@open-pencil/co
 import {
   rememberAgentOffer,
   rememberedAgentOffer,
+  withKeptChoices,
   type RememberedAgentOffer
 } from '@/app/ai/agents/acp/offers'
 import { readAgentChoices, readAgentOffer, type AgentOffer } from '@/app/ai/agents/acp/oneoff'
@@ -38,10 +39,13 @@ export const HOST_AGENT_MODELS: AgentModelSource = {
 
 /**
  * The models an ACP agent offers while a draft uses it, whether it takes images, and the efforts
- * and modes of the draft's model. What the agent offered last time shows at once; the agent is
- * started to ask only when nothing recent is remembered, on a retry, or for a model never read.
- * Reading fails quietly: the draft keeps the model, effort, and modes it names, and the person can
- * retry or type a model ID. A typed model's choices are not read, so it keeps the agent's own.
+ * and modes of the draft's model. What the agent offered last time shows at once, then the agent
+ * is started to ask again and its answer replaces it, so a provider the person added or removed
+ * in the agent's own config shows without waiting out a cache; the draft's model is asked about
+ * its efforts and modes again too, since choices kept from an older offer may list a mode or
+ * effort the agent has since gained or dropped. Reading fails quietly: the draft
+ * keeps the model, effort, and modes it names, and the person can retry or type a model ID. A
+ * typed model's choices are not read, so it keeps the agent's own.
  */
 export function useAgentModelSelection(
   draft: AIModelProfileDraft,
@@ -64,16 +68,26 @@ export function useAgentModelSelection(
   // An answer belongs to the read that asked for it, so a later change or close drops it.
   let reading = 0
   let readingChoices = 0
+  /**
+   * The models whose choices the latest fresh read (or a chosen model's read) gave, and whether
+   * that read has landed. Choices kept from a remembered offer are shown but are not fresh: an
+   * agent that gained a mode since is only asked about the draft's model once a fresh read
+   * lands, so the kept list is replaced instead of standing in for a reading.
+   */
+  let freshChoices = new Set<string>()
+  let refreshed = false
 
   function show(next: AgentOffer): void {
     offer.value = next
     state.value = 'ready'
   }
 
-  /** `again` asks the agent even when its last offer is recent. */
+  /** `again` asks the agent without showing what it offered last time first. */
   async function read(again = false): Promise<void> {
     const current = agent.value
     const request = ++reading
+    freshChoices = new Set()
+    refreshed = false
     offer.value = null
     if (!current || !source.available()) {
       state.value = 'idle'
@@ -86,28 +100,40 @@ export function useAgentModelSelection(
     }
     if (remembered) {
       show(remembered.offer)
-      if (remembered.fresh) return
     } else {
       state.value = 'loading'
     }
     try {
       const offer = await source.read(current)
       if (request !== reading) return
-      show(offer)
-      void source.remember?.(current, offer)
+      // Choices another profile read for its model stay until the agent drops the model,
+      // even though this reading asked about its own model only.
+      const next = withKeptChoices(offer, remembered?.offer ?? null)
+      freshChoices = new Set(Object.keys(offer.choices))
+      refreshed = true
+      show(next)
+      void source.remember?.(current, next)
     } catch {
       // An older offer stays on screen; only a read with nothing to show reports the failure.
       if (request === reading && !remembered) state.value = 'failed'
     }
   }
 
-  /** Reads the choices of the draft's model once the agent's offer shows it has not read them. */
+  /**
+   * Reads the choices of the draft's model once a fresh offer no longer covers it. Kept choices
+   * from a remembered offer do not cover it: they are what the agent offered when they were
+   * read, so a mode or effort it gained since would never be asked about.
+   */
   async function readChoices(): Promise<void> {
     const current = agent.value
     const model = choicesModel.value
     const shown = offer.value
     const request = ++readingChoices
-    if (!current || !shown || model === null || model in shown.choices || !source.readChoices) {
+    const covered =
+      shown !== null &&
+      model !== null &&
+      (freshChoices.has(model) || (model in shown.choices && !refreshed))
+    if (!current || !shown || model === null || covered || !source.readChoices || !refreshed) {
       choicesState.value = shown && model !== null && model in shown.choices ? 'ready' : 'idle'
       return
     }
@@ -115,6 +141,7 @@ export function useAgentModelSelection(
     try {
       const read = await source.readChoices(current, model)
       if (request !== readingChoices || offer.value !== shown) return
+      freshChoices.add(model)
       const next = { ...shown, choices: { ...shown.choices, [model]: read } }
       offer.value = next
       choicesState.value = 'ready'
