@@ -34,6 +34,7 @@ export {
   cssLayerNodes,
   dimension,
   parseCSSColor,
+  parseCSSFraction,
   parseCSSNumber,
   parseCSSURLReferences,
   parseCSSURLs,

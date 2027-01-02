@@ -3,7 +3,7 @@ import valueParser from 'postcss-value-parser'
 
 import Matrix, { type Mat3 } from '../matrix'
 import type { Vector } from '../primitives'
-import { dimension, splitCSSValue } from './values'
+import { dimension, parseCSSFraction, splitCSSValue } from './values'
 
 /** The size percentages in a transform resolve against: the element's border box. */
 export interface CSSTransformBox {
@@ -43,14 +43,6 @@ function length(value: string, extent: number): number | null {
   return parsed.unit === 'px' || (parsed.unit === '' && parsed.number === 0) ? parsed.number : null
 }
 
-/** A plain number, or a percentage as a fraction, as `scale` takes them. */
-function factor(value: string): number | null {
-  const parsed = dimension(value.trim())
-  if (!parsed) return null
-  if (parsed.unit === '%') return parsed.number / 100
-  return parsed.unit === '' ? parsed.number : null
-}
-
 function skewed(x: number, y: number): Mat3 {
   return [1, Math.tan(x), 0, Math.tan(y), 1, 0, 0, 0, 1]
 }
@@ -80,8 +72,8 @@ function translation(x: string, y: string | undefined, box: CSSTransformBox): Ma
 }
 
 function scaling(x: string, y: string | undefined): Mat3 | null {
-  const sx = factor(x)
-  const sy = y === undefined ? sx : factor(y)
+  const sx = parseCSSFraction(x)
+  const sy = y === undefined ? sx : parseCSSFraction(y)
   return sx === null || sy === null ? null : Matrix.scaled(sx, sy)
 }
 
@@ -135,7 +127,7 @@ const TRANSFORM_FUNCTIONS: Partial<Record<string, TransformFunction>> = {
   scale: { arity: [1, 2], build: (args) => scaling(args[0], args.at(1)) },
   scale3d: {
     arity: [3, 3],
-    build: (args) => (factor(args[2]) === null ? null : scaling(args[0], args[1]))
+    build: (args) => (parseCSSFraction(args[2]) === null ? null : scaling(args[0], args[1]))
   },
   scalex: { arity: [1, 1], build: (args) => scaling(args[0], '1') },
   scaley: { arity: [1, 1], build: (args) => scaling('1', args[0]) },
@@ -235,7 +227,11 @@ export function parseCSSTransforms(style: CSSTransformStyle, box: CSSTransformBo
     property(style.rotate, rotateProperty),
     property(style.scale, (parts) => {
       const [x, y, z] = [parts.at(0), parts.at(1), parts.at(2)]
-      if (x === undefined || parts.length > 3 || (z !== undefined && factor(z) === null)) {
+      if (
+        x === undefined ||
+        parts.length > 3 ||
+        (z !== undefined && parseCSSFraction(z) === null)
+      ) {
         return null
       }
       return scaling(x, y)

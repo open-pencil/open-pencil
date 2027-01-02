@@ -11,14 +11,19 @@ import { parseColor } from '@open-pencil/scene-graph/color'
  * normalize into each node's bounding box and build the transform in Figma's convention
  * (see geometry/gradient).
  */
-import { parseCSSURLReferences, parseFragmentReference } from '@open-pencil/scene-graph/css'
+import {
+  dimension,
+  parseCSSFraction,
+  parseCSSURLReferences,
+  parseFragmentReference
+} from '@open-pencil/scene-graph/css'
 import {
   ellipticalGradientTransform,
   linearGradientTransformFromAxes
 } from '@open-pencil/scene-graph/gradient'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
-import { inlineStyles, opacityValue } from '#core/icons/svg/presentation'
+import { opacityValue, ownProperty } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 import { mapSVGPointToViewport, transformSVGPoint, type SVGViewportMapping } from './transform'
@@ -54,11 +59,7 @@ interface SVGElementLike extends SVGQueryable {
 
 /** Coordinate value: bare number (userSpaceOnUse) or percent/fraction (objectBoundingBox). */
 function coord(value: string | null, fallback: number): number {
-  if (value == null) return fallback
-  const trimmed = value.trim()
-  const n = Number.parseFloat(trimmed)
-  if (!Number.isFinite(n)) return fallback
-  return trimmed.endsWith('%') ? n / 100 : n
+  return parseCSSFraction(value) ?? dimension(value?.trim() ?? '')?.number ?? fallback
 }
 
 function readStops(gradient: SVGElementLike): RawStop[] {
@@ -69,12 +70,9 @@ function readStops(gradient: SVGElementLike): RawStop[] {
     // SVG raises decreasing offsets to the previous one, preserving color order at hard edges.
     offset = Math.min(1, Math.max(offset, coord(stop.getAttribute('offset'), 0)))
     // A stop's inline style wins over its attributes, as for any presentation attribute.
-    const styles = inlineStyles(stop)
-    const color = parseColor(
-      styles.get('stop-color') ?? stop.getAttribute('stop-color') ?? '#000000'
-    )
+    const color = parseColor(ownProperty(stop, 'stop-color') ?? '#000000')
     // A number or a percentage, which scales the alpha the color has, as SVG draws it.
-    color.a *= opacityValue(styles.get('stop-opacity') ?? stop.getAttribute('stop-opacity'))
+    color.a *= opacityValue(ownProperty(stop, 'stop-opacity'))
     stops.push({ offset, color })
   }
   return stops

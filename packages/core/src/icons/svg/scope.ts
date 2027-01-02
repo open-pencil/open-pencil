@@ -10,8 +10,8 @@ import type {
 } from '#core/icons/types'
 
 import {
-  inlineStyles,
   opacityValue,
+  ownProperty,
   presentationVisible,
   type PresentationAttributes
 } from './presentation'
@@ -67,7 +67,7 @@ export function elementLayer(
     key: traversal.nextKey++,
     kind,
     name: scope.referenced ? null : element.getAttribute('id') || null,
-    opacity: opacityValue(inlineStyles(element).get('opacity') ?? element.getAttribute('opacity')),
+    opacity: opacityValue(ownProperty(element, 'opacity')),
     visible: !hidden && presentationVisible(scope.presentation),
     clip,
     mask

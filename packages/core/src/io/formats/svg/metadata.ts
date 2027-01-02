@@ -26,16 +26,19 @@ const PIXELS_PER_UNIT: Readonly<Record<string, number>> = {
   pc: 16
 }
 
+/** A length as CSS pixels, or null for a percentage or a unit relative to a font or a page. */
+export function absolutePixels({ number, unit }: { number: number; unit: string }): number | null {
+  return Object.hasOwn(PIXELS_PER_UNIT, unit) ? number * PIXELS_PER_UNIT[unit] : null
+}
+
 /**
  * A root `width` or `height` as CSS pixels: absolute lengths convert, and a percentage or a length
  * relative to a font, which only a page can resolve, gives the SVG no size of its own on that side.
  */
 function parseSVGDimension(root: Element | null, attribute: string): number | null {
   const length = dimension(root?.getAttribute(attribute)?.trim() ?? '')
-  const perUnit = length ? PIXELS_PER_UNIT[length.unit.toLowerCase()] : undefined
-  if (!length || perUnit === undefined) return null
-  const pixels = length.number * perUnit
-  return Number.isFinite(pixels) && pixels > 0 ? pixels : null
+  const pixels = length && absolutePixels(length)
+  return pixels !== null && Number.isFinite(pixels) && pixels > 0 ? pixels : null
 }
 
 /**

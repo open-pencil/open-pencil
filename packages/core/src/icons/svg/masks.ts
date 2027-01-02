@@ -1,6 +1,6 @@
 import type { Element } from '@xmldom/xmldom'
 
-import { dimension, parseCSSURLReferences } from '@open-pencil/scene-graph/css'
+import { parseCSSFraction, parseCSSURLReferences } from '@open-pencil/scene-graph/css'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import type { SVGClipPathRegion, SVGMaskInfo } from '#core/icons/types'
@@ -8,23 +8,20 @@ import type { SVGClipPathRegion, SVGMaskInfo } from '#core/icons/types'
 import { lengthAttribute } from './lengths'
 import {
   DEFAULT_PRESENTATION,
-  inlineStyles,
+  elementName,
   isElement,
+  ownProperty,
   presentationFor,
   type PresentationAttributes
 } from './presentation'
 import type { Traversal } from './scope'
-
-/** An SVG property an element sets in its `style` or as an attribute. */
-function ownProperty(element: Element, name: string): string | undefined {
-  return inlineStyles(element).get(name) ?? element.getAttribute(name) ?? undefined
-}
+import { rectPath } from './shapes'
 
 /** The `<mask>` an element's `mask` names, or null when it names nothing that masks. */
 export function maskReference(element: Element, traversal: Traversal): Element | null {
   const [id] = parseCSSURLReferences(ownProperty(element, 'mask'))
   const target = id ? traversal.elementsById.get(id) : null
-  return target && (target.localName || target.tagName) === 'mask' ? target : null
+  return target && elementName(target) === 'mask' ? target : null
 }
 
 export function maskType(mask: Element): SVGMaskInfo['type'] {
@@ -70,9 +67,7 @@ export function maskRegion(
     if (units === 'userSpaceOnUse') {
       return lengthAttribute(mask, name, size) ?? (size === undefined ? null : initial * size)
     }
-    const value = dimension(mask.getAttribute(name)?.trim() ?? '')
-    if (!value) return initial
-    return value.unit === '%' ? value.number / 100 : value.number
+    return parseCSSFraction(mask.getAttribute(name)) ?? initial
   }
   const x = read('x', viewport.width, DEFAULT_MARGIN)
   const y = read('y', viewport.height, DEFAULT_MARGIN)
@@ -84,7 +79,7 @@ export function maskRegion(
     id: 'region',
     paths: [
       {
-        d: `M${x} ${y}h${width}v${height}h${-width}z`,
+        d: rectPath({ x, y, width, height }),
         fillRule: 'NONZERO',
         transform: units === 'objectBoundingBox' ? null : transform,
         visible: true

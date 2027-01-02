@@ -188,15 +188,8 @@ export function applySVGTransformToPath(d: string, transform: string | null): st
   }
 }
 
-/** The matrix taking an element's own coordinates, under `transform`, into the target space. */
-export function svgPlacementMatrix(transform: string | null, viewport: SVGViewportMapping): Mat3 {
-  const points: Vector[] = []
-  svgpath(mapSVGPathToViewport(applySVGTransformToPath('M0 0M1 0M0 1', transform), viewport))
-    .abs()
-    .iterate((segment) => {
-      if (segment[0] === 'M') points.push({ x: segment[1], y: segment[2] })
-    })
-  const [origin = { x: 0, y: 0 }, unitX = { x: 1, y: 0 }, unitY = { x: 0, y: 1 }] = points
+/** The matrix taking the unit square's origin and the ends of its two axes to these points. */
+export function axesMatrix(origin: Vector, unitX: Vector, unitY: Vector): Mat3 {
   return [
     unitX.x - origin.x,
     unitY.x - origin.x,
@@ -208,4 +201,16 @@ export function svgPlacementMatrix(transform: string | null, viewport: SVGViewpo
     0,
     1
   ]
+}
+
+/** The matrix taking an element's own coordinates, under `transform`, into the target space. */
+export function svgPlacementMatrix(transform: string | null, viewport: SVGViewportMapping): Mat3 {
+  const points: Vector[] = []
+  svgpath(mapSVGPathToViewport(applySVGTransformToPath('M0 0M1 0M0 1', transform), viewport))
+    .abs()
+    .iterate((segment) => {
+      if (segment[0] === 'M') points.push({ x: segment[1], y: segment[2] })
+    })
+  const [origin = { x: 0, y: 0 }, unitX = { x: 1, y: 0 }, unitY = { x: 0, y: 1 }] = points
+  return axesMatrix(origin, unitX, unitY)
 }

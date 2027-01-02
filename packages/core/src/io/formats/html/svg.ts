@@ -33,7 +33,7 @@ import { svgIconPaths } from '#core/icons/artwork'
 import type { IconMatcher } from '#core/icons/match'
 import { extractSVGContent } from '#core/icons/svg'
 import { maskContentPresentation } from '#core/icons/svg/masks'
-import { inlineStyles, isElement } from '#core/icons/svg/presentation'
+import { elementName, inlineStyles, isElement } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { createSVGNodes } from '#core/io/formats/svg/import'
 import { parseSVGSize, parseSVGViewBox, svgPictureSize } from '#core/io/formats/svg/metadata'
@@ -219,7 +219,7 @@ function repaint(element: XMLElement, paint: Color): void {
 }
 
 function isMask(element: XMLElement): boolean {
-  return (element.localName || element.tagName) === 'mask'
+  return elementName(element) === 'mask'
 }
 
 /** The outermost `<mask>` an element is or is in, whose colors say how much it lets through. */

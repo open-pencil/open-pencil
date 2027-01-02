@@ -1,4 +1,5 @@
 import type { Fill, VectorNetwork } from '@open-pencil/scene-graph'
+import { svgMatrix } from '@open-pencil/scene-graph/css'
 import {
   computeAccurateBounds,
   intersectVisualBounds,
@@ -17,7 +18,7 @@ import type { SVGElementLayer, SVGMaskInfo } from '#core/icons/types'
 import { objectBoxMatrix } from './boxes'
 import { type VectorizedClip, vectorizeClips } from './clips'
 import type { SVGVectorizeResult, VectorizedPath } from './to-vectors'
-import type { SVGViewportMapping } from './transform'
+import { axesMatrix, type SVGViewportMapping } from './transform'
 
 /** A `<mask>` around one element: what it draws, as vectors in the target space. */
 export interface VectorizedMask extends SVGVectorizeResult {
@@ -66,14 +67,14 @@ function maskedElements(
 }
 
 /** A viewport drawing content in fractions of a box through `box`, the box's matrix. */
-function boxViewport([a, c, e, b, d, f]: Mat3): SVGViewportMapping {
+function boxViewport(box: Mat3): SVGViewportMapping {
   return {
     space: { x: 0, y: 0, width: 1, height: 1 },
     scaleX: 1,
     scaleY: 1,
     offsetX: 0,
     offsetY: 0,
-    transform: `matrix(${a} ${b} ${c} ${d} ${e} ${f})`
+    transform: svgMatrix(box)
   }
 }
 
@@ -105,17 +106,7 @@ function drawnBounds(paths: readonly VectorizedPath[], matrix: Mat3): VisualBoun
 function toRegionSquare({ vertices }: VectorNetwork): Mat3 | null {
   if (vertices.length < 4) return null
   const [origin, alongX, , alongY] = vertices
-  return Matrix.invert([
-    alongX.x - origin.x,
-    alongY.x - origin.x,
-    origin.x,
-    alongX.y - origin.y,
-    alongY.y - origin.y,
-    origin.y,
-    0,
-    0,
-    1
-  ])
+  return Matrix.invert(axesMatrix(origin, alongX, alongY))
 }
 
 /** Rounding a mask's region to its drawing, as exporters do, cuts off nothing that shows. */

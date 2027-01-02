@@ -4,6 +4,7 @@ import type { SVGTextInfo, SVGTextPiece, SVGTextRun } from '#core/icons/types'
 
 import { coordinate } from './lengths'
 import {
+  elementName,
   isElement,
   normalizeSVGPaint,
   opacityValue,
@@ -106,7 +107,7 @@ export function collectTextPieces(element: Element, scope: Scope): SVGTextPiece[
         current.runs.push(textRun(child.nodeValue ?? '', presentation))
         continue
       }
-      if (!isElement(child) || (child.localName || child.tagName) !== 'tspan') continue
+      if (!isElement(child) || elementName(child) !== 'tspan') continue
       const style = presentationFor(child, presentation)
       if (MOVES.some((name) => child.hasAttribute(name))) {
         pieces.push(current)

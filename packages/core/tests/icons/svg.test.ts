@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Fill, VectorNetwork, VectorSegment } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { gradientPoint } from '@open-pencil/scene-graph/gradient'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
@@ -202,6 +203,68 @@ describe('SVG XML parsing', () => {
   test('rejects malformed SVG documents', () => {
     expect(extractPaths('<path d="M0 0"><g>')).toEqual([])
     expect(parseSVGViewBox('<svg viewBox="0 0 20 20">')).toBeNull()
+  })
+})
+
+describe('SVG shapes and lengths', () => {
+  /** The box a shape draws in, in user units. */
+  function box(shape: string) {
+    const [path] = vectorized(`<svg viewBox="0 0 400 400">${shape}</svg>`, scaling(1))
+    return computeAccurateBounds(expectDefined(path, 'shape').vectorNetwork)
+  }
+
+  test.each([
+    ['numbers that touch', 'polygon', '0-5 10-5 10,10', { x: 0, y: -5, width: 10, height: 15 }],
+    ['a number left over', 'polyline', '0,0 10,0 10,10 5', { x: 0, y: 0, width: 10, height: 10 }],
+    ['text that is no number', 'polygon', '0,0 10,5 a,90', { x: 0, y: 0, width: 10, height: 5 }]
+  ])('reads points with %s', (_, name, points, bounds) => {
+    expect(box(`<${name} points="${points}"/>`)).toEqual(bounds)
+  })
+
+  test('draws nothing for fewer than two points', () => {
+    expect(extractPaths('<polygon points="5,5"/><polyline points=""/><polygon/>')).toEqual([])
+  })
+
+  test('closes a polygon whose points end in an error', () => {
+    const [path] = extractPaths('<polygon points="0,0 10,0 10,10 5"/>')
+    expect(path.d).toEndWith('Z')
+  })
+
+  test('converts absolute units to pixels', () => {
+    const rect = '<rect x="1pc" width="1in" height="25.4mm"/>'
+    expect(box(rect)).toEqual({ x: 16, y: 0, width: 96, height: 96 })
+  })
+
+  test('fits a corner radius taken from the other axis to its own side', () => {
+    const rect = '<rect width="10" height="40" ry="15"/>'
+    expect(box(rect)).toEqual({ x: 0, y: 0, width: 10, height: 40 })
+  })
+
+  test('leaves corners square when one radius is zero', () => {
+    const [square] = vectorized('<rect width="40" height="40" rx="0" ry="10"/>', scaling(1))
+    expect(square.vectorNetwork.vertices).toHaveLength(4)
+  })
+
+  test('takes the other radius for a negative one', () => {
+    const radii = (attributes: string) =>
+      extractPaths(`<rect width="40" height="40" ${attributes}/>`)[0].d
+    expect(radii('rx="-3" ry="10"')).toBe(radii('rx="10" ry="10"'))
+  })
+
+  test('fits a symbol as its preserveAspectRatio says', () => {
+    const use = (align: string) =>
+      box(
+        `<defs><symbol id="s" viewBox="0 0 10 10" preserveAspectRatio="${align}"><rect width="10" height="10"/></symbol></defs><use href="#s" width="40" height="20"/>`
+      )
+    expect(use('none')).toEqual({ x: 0, y: 0, width: 40, height: 20 })
+    expect(use('xMaxYMid meet')).toEqual({ x: 20, y: 0, width: 20, height: 20 })
+  })
+
+  test('clips by a clip-path set in a style attribute', () => {
+    const [path] = extractPaths(
+      '<clipPath id="c"><rect width="5" height="5"/></clipPath><rect width="9" height="9" style="clip-path: url(#c)"/>'
+    )
+    expect(path.clipPaths?.map((clip) => clip.id)).toEqual(['c'])
   })
 })
 

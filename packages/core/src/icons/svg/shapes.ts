@@ -1,6 +1,7 @@
 import type { Element } from '@xmldom/xmldom'
+import svgpath from 'svgpath'
 
-import type { Size } from '@open-pencil/scene-graph/primitives'
+import type { Rect, Size } from '@open-pencil/scene-graph/primitives'
 
 import { coordinate } from './lengths'
 
@@ -40,35 +41,47 @@ function ellipseToD(element: Element, viewport: Partial<Size>): string | null {
     : null
 }
 
+/** A rectangle as path data. */
+export function rectPath({ x, y, width, height }: Rect): string {
+  return `M${x},${y}H${x + width}V${y + height}H${x}Z`
+}
+
 function rectToD(element: Element, viewport: Partial<Size>): string | null {
   const x = coordinate(element, 'x', viewport.width)
   const y = coordinate(element, 'y', viewport.height)
   const width = coordinate(element, 'width', viewport.width)
   const height = coordinate(element, 'height', viewport.height)
   if (width <= 0 || height <= 0) return null
-  const rx = Math.min(coordinate(element, 'rx', viewport.width), width / 2)
-  const ry = Math.min(coordinate(element, 'ry', viewport.height, rx), height / 2)
-  if (rx > 0 || ry > 0) {
-    const arcX = rx || ry
-    const arcY = ry || rx
-    return `M${x + arcX},${y}H${x + width - arcX}A${arcX},${arcY},0,0,1,${x + width},${y + arcY}V${y + height - arcY}A${arcX},${arcY},0,0,1,${x + width - arcX},${y + height}H${x + arcX}A${arcX},${arcY},0,0,1,${x},${y + height - arcY}V${y + arcY}A${arcX},${arcY},0,0,1,${x + arcX},${y}Z`
+  // A radius left out, `auto`, or negative takes the other one's, before each fits its own side.
+  const radius = (name: string, size: number | undefined): number | null => {
+    const value = coordinate(element, name, size, -1)
+    return value < 0 ? null : value
   }
-  return `M${x},${y}H${x + width}V${y + height}H${x}Z`
+  const ownX = radius('rx', viewport.width)
+  const ownY = radius('ry', viewport.height)
+  const rx = Math.min(ownX ?? ownY ?? 0, width / 2)
+  const ry = Math.min(ownY ?? ownX ?? 0, height / 2)
+  if (rx === 0 || ry === 0) return rectPath({ x, y, width, height })
+  const right = x + width
+  const bottom = y + height
+  const corner = (endX: number, endY: number) => `A${rx},${ry},0,0,1,${endX},${endY}`
+  return [
+    `M${x + rx},${y}H${right - rx}${corner(right, y + ry)}`,
+    `V${bottom - ry}${corner(right - rx, bottom)}`,
+    `H${x + rx}${corner(x, bottom - ry)}`,
+    `V${y + ry}${corner(x + rx, y)}Z`
+  ].join('')
 }
 
+/** `points` as SVG reads it, up to its first error; null for fewer than two points. */
 function pointsToD(element: Element, close: boolean): string | null {
-  const points = element.getAttribute('points')
-  if (!points) return null
-  const values = points
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number)
-  if (values.length < 4 || values.length % 2 !== 0) return null
-  let path = `M${values[0]},${values[1]}`
-  for (let index = 2; index < values.length; index += 2) {
-    path += `L${values[index]},${values[index + 1]}`
-  }
-  return close ? `${path}Z` : path
+  const path = svgpath(`M${element.getAttribute('points')?.trim() ?? ''}`)
+  let count = 0
+  path.iterate(() => {
+    count++
+  })
+  if (count < 2) return null
+  return `${path.toString()}${close ? 'Z' : ''}`
 }
 
 /**

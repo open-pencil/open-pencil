@@ -1,4 +1,7 @@
 import type { Element, Node } from '@xmldom/xmldom'
+import { clamp } from 'es-toolkit/math'
+
+import { parseCSSFraction } from '@open-pencil/scene-graph/css'
 
 /** SVG presentation attributes as an element inherits them, still as source strings. */
 export interface PresentationAttributes {
@@ -51,6 +54,11 @@ export function isElement(node: Node): node is Element {
   return node.nodeType === node.ELEMENT_NODE
 }
 
+/** An element's name without its namespace prefix. */
+export function elementName(element: Element): string {
+  return element.localName || element.tagName
+}
+
 /** A declaration's `!important`, which wins over the property's later declarations. */
 const IMPORTANT = /\s*!\s*important\s*$/i
 
@@ -73,6 +81,14 @@ export function inlineStyles(element: Pick<Element, 'getAttribute'>): ReadonlyMa
     styles.set(name, value)
   }
   return styles
+}
+
+/** An SVG property an element sets itself: in its `style`, which wins, or as an attribute. */
+export function ownProperty(
+  element: Pick<Element, 'getAttribute'>,
+  name: string
+): string | undefined {
+  return inlineStyles(element).get(name) ?? element.getAttribute(name) ?? undefined
 }
 
 function inheritedAttribute(
@@ -133,18 +149,7 @@ export function presentationVisible(presentation: PresentationAttributes): boole
 
 /** An SVG opacity, a number or a percentage, clamped to 0–1. */
 export function opacityValue(value: string | null | undefined): number {
-  if (!value) return 1
-  const parsed = Number.parseFloat(value)
-  if (!Number.isFinite(parsed)) return 1
-  const opacity = value.trim().endsWith('%') ? parsed / 100 : parsed
-  return Math.min(1, Math.max(0, opacity))
-}
-
-export function num(element: Element, attr: string, fallback = 0): number {
-  const value = element.getAttribute(attr)
-  if (value === null) return fallback
-  const parsed = Number.parseFloat(value)
-  return Number.isFinite(parsed) ? parsed : fallback
+  return clamp(parseCSSFraction(value) ?? 1, 0, 1)
 }
 
 const CURRENT_COLOR = 'currentColor'

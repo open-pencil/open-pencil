@@ -4,7 +4,7 @@ import { find, normalize, svg } from 'property-information'
 
 import { parseCSSURLReferences, parseFragmentReference } from '@open-pencil/scene-graph/css'
 import { parseSVGViewBoxValue } from '@open-pencil/scene-graph/parse-path'
-import type { Size } from '@open-pencil/scene-graph/primitives'
+import type { Rect, Size } from '@open-pencil/scene-graph/primitives'
 
 import { parseSVGFragment } from '#core/io/formats/svg/document'
 import { parseSVGGradients, type SVGGradients } from '#core/vector/vectorize/svg/gradients'
@@ -15,15 +15,16 @@ import { maskContentPresentation, maskReference, maskRegion, maskType } from './
 import {
   combinedTransform,
   DEFAULT_PRESENTATION,
-  inlineStyles,
+  elementName,
   isElement,
   normalizeSVGPaint,
   opacityValue,
+  ownProperty,
   presentationFor,
   presentationVisible
 } from './svg/presentation'
 import { elementLayer, isPastReferenceLimit, type Scope, type Traversal } from './svg/scope'
-import { SHAPE_NAMES, shapeToD } from './svg/shapes'
+import { rectPath, SHAPE_NAMES, shapeToD } from './svg/shapes'
 import { textInfo } from './svg/text'
 import type {
   IconPathInfo,
@@ -71,27 +72,25 @@ function appendShapePath(
   })
 }
 
+/** The transform fitting an element's `viewBox` to `size`, as its `preserveAspectRatio` says. */
+function viewBoxTransform(element: Element, viewBox: Rect, size: Size): string {
+  const { offsetX, offsetY, scaleX, scaleY } = resolveSVGViewportMapping(viewBox, size, {
+    preserveAspectRatio: element.getAttribute('preserveAspectRatio')
+  })
+  return `translate(${offsetX} ${offsetY}) scale(${scaleX} ${scaleY}) translate(${-viewBox.x} ${-viewBox.y})`
+}
+
 /**
  * How a `<use>` draws a `<symbol>` with a viewBox (SVG 2 §5.6): the viewBox fits the `<use>`'s
- * width and height, which percentages take of the viewport, else the whole viewport the
- * outermost `<svg>` sets, centered as the default `preserveAspectRatio` (`xMidYMid meet`)
- * centers it. Other targets draw as they are.
+ * width and height, which percentages take of `viewport`, the one around it, as does a side left
+ * out. Other targets draw as they are.
  */
-function symbolViewBox(use: Element, target: Element, traversal: Traversal): string {
-  if ((target.localName || target.tagName) !== 'symbol') return ''
+function symbolViewBox(use: Element, target: Element, viewport: Partial<Size>): string {
+  if (elementName(target) !== 'symbol') return ''
   const viewBox = parseSVGViewBoxValue(target.getAttribute('viewBox'))
-  if (!viewBox) return ''
-  const svg = traversal.viewport
-  const outer = parseSVGViewBoxValue(svg?.getAttribute('viewBox') ?? null)
-  const viewportWidth = outer?.width ?? lengthAttribute(svg, 'width')
-  const viewportHeight = outer?.height ?? lengthAttribute(svg, 'height')
-  const width = lengthAttribute(use, 'width', viewportWidth ?? undefined) ?? viewportWidth
-  const height = lengthAttribute(use, 'height', viewportHeight ?? undefined) ?? viewportHeight
-  if (!width || !height) return ''
-  const scale = Math.min(width / viewBox.width, height / viewBox.height)
-  const dx = (width - viewBox.width * scale) / 2 - viewBox.x * scale
-  const dy = (height - viewBox.height * scale) / 2 - viewBox.y * scale
-  return `translate(${dx} ${dy}) scale(${scale})`
+  const width = lengthAttribute(use, 'width', viewport.width) ?? viewport.width
+  const height = lengthAttribute(use, 'height', viewport.height) ?? viewport.height
+  return viewBox && width && height ? viewBoxTransform(target, viewBox, { width, height }) : ''
 }
 
 /** Where a nested `<svg>` draws its content, and the viewport its content's percentages refer to. */
@@ -104,9 +103,7 @@ interface NestedViewport {
 
 /** Whether an element lets what it draws show past its viewport (`overflow` `visible` or `auto`). */
 function showsOverflow(element: Element): boolean {
-  const overflow = (inlineStyles(element).get('overflow') ?? element.getAttribute('overflow'))
-    ?.trim()
-    .toLowerCase()
+  const overflow = ownProperty(element, 'overflow')?.trim().toLowerCase()
   return overflow === 'visible' || overflow === 'auto'
 }
 
@@ -128,15 +125,7 @@ function nestedSVGViewport(
   const placed = [parent, x !== 0 || y !== 0 ? `translate(${x} ${y})` : '']
   const viewBox = parseSVGViewBoxValue(element.getAttribute('viewBox'))
   if (viewBox && width && height) {
-    const fitted = resolveSVGViewportMapping(
-      viewBox,
-      { width, height },
-      { preserveAspectRatio: element.getAttribute('preserveAspectRatio') }
-    )
-    placed.push(
-      `translate(${fitted.offsetX} ${fitted.offsetY}) scale(${fitted.scaleX} ${fitted.scaleY})`,
-      `translate(${-viewBox.x} ${-viewBox.y})`
-    )
+    placed.push(viewBoxTransform(element, viewBox, { width, height }))
   }
   const clip: SVGClipPathRegion | undefined =
     width && height && !showsOverflow(element)
@@ -145,7 +134,7 @@ function nestedSVGViewport(
           id: 'viewport',
           paths: [
             {
-              d: `M${x} ${y}h${width}v${height}h${-width}z`,
+              d: rectPath({ x, y, width, height }),
               fillRule: 'NONZERO',
               transform: parent,
               visible: true
@@ -168,7 +157,7 @@ function nestedSVGViewport(
  * with; empty for any other element.
  */
 function useOffset(element: Element, viewport: Partial<Size>): string {
-  if ((element.localName || element.tagName) !== 'use') return ''
+  if (elementName(element) !== 'use') return ''
   const x = coordinate(element, 'x', viewport.width)
   const y = coordinate(element, 'y', viewport.height)
   return x !== 0 || y !== 0 ? `translate(${x} ${y})` : ''
@@ -186,7 +175,7 @@ function collectUsePaths(
   const placed = [
     scope.transform,
     useOffset(element, scope.viewport),
-    target ? symbolViewBox(element, target, traversal) : ''
+    target ? symbolViewBox(element, target, scope.viewport) : ''
   ]
   const transform = compact(placed).join(' ') || null
   if (target && !scope.useStack.has(target) && !isPastReferenceLimit(traversal)) {
@@ -200,14 +189,14 @@ function collectUsePaths(
 }
 
 function collectClipPath(
-  value: string | null,
+  value: string | undefined,
   parentTransform: string | null,
   scope: Pick<Scope, 'useStack' | 'viewport'>,
   traversal: Traversal
 ): SVGClipPathRegion | 'hides-all' | null {
-  const [id] = parseCSSURLReferences(value ?? undefined)
+  const [id] = parseCSSURLReferences(value)
   const target = id ? traversal.elementsById.get(id) : null
-  if (!target || (target.localName || target.tagName) !== 'clipPath') return null
+  if (!target || elementName(target) !== 'clipPath') return null
   // A clip that leads back to itself, through its shapes or a mask, clips nothing.
   if (scope.useStack.has(target)) return null
   if (isPastReferenceLimit(traversal)) return 'hides-all'
@@ -299,12 +288,12 @@ function collectMask(
 
 /** Whether an element is the `<mask>` whose content is being read. */
 function isMaskRoot(element: Element, traversal: Traversal): boolean {
-  return element === traversal.root && (element.localName || element.tagName) === 'mask'
+  return element === traversal.root && elementName(element) === 'mask'
 }
 
 /** Whether an element is an `<svg>` inside the artwork's outermost one. */
 function isNestedSVG(element: Element, traversal: Traversal): boolean {
-  const tagName = element.localName || element.tagName
+  const tagName = elementName(element)
   return tagName === 'svg' && element !== traversal.viewport && element !== traversal.root
 }
 
@@ -354,7 +343,7 @@ function elementClipping(
   const own = nested ? combinedTransform(inherited.transform, element) : transform
   const clipSpace = compact([own, useOffset(element, inherited.viewport)]).join(' ') || null
   const ownClip = collectClipPath(
-    element.getAttribute('clip-path'),
+    ownProperty(element, 'clip-path'),
     clipSpace,
     inherited,
     traversal
@@ -382,7 +371,7 @@ function collectPaths(
   traversal: Traversal,
   result: IconPathInfo[]
 ): void {
-  const tagName = element.localName || element.tagName
+  const tagName = elementName(element)
   const isRoot = element === traversal.root
   if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced && !isRoot) return
   if (inherited.useStack.size > 0) traversal.referenced.count++
@@ -482,7 +471,7 @@ function outermostSVG(root: Element): Element | null {
   const children = Array.from(root.childNodes).filter(isElement)
   if (children.length !== 1) return null
   const [only] = children
-  return (only.localName || only.tagName) === 'svg' ? only : null
+  return elementName(only) === 'svg' ? only : null
 }
 
 function collectDocument(root: Element): SVGContent {

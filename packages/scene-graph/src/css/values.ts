@@ -14,6 +14,14 @@ export function dimension(value: string): { number: number; unit: string } | nul
   return Number.isFinite(number) ? { number, unit: parsed.unit.toLowerCase() } : null
 }
 
+/** A plain number, or a percentage as a fraction, as `scale` and `opacity` take them; else null. */
+export function parseCSSFraction(value: string | null | undefined): number | null {
+  const parsed = dimension(value?.trim() ?? '')
+  if (!parsed) return null
+  if (parsed.unit === '%') return parsed.number / 100
+  return parsed.unit === '' ? parsed.number : null
+}
+
 /** Pixels in a rem, as browsers use by default. */
 const ROOT_FONT_SIZE = 16
 
