@@ -237,7 +237,7 @@ export function openCollabRoom({
         suppressGraphSync = false
       }
     }
-    if (hasDocument) documentSync.follow()
+    if (hasDocument) adopt(documentSync.follow)
     // Newcomers wait for someone who has the file, so peers say whether they do.
     if (presence && awareness.getLocalState()?.hasFile !== hasDocument) {
       awareness.setLocalStateField('hasFile', hasDocument)

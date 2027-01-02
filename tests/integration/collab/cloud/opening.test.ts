@@ -176,4 +176,33 @@ describe('Cloud document rooms, opening', () => {
     expect(updated).toEqual([])
     expect(ada.hasUnsavedChanges()).toBe(false)
   })
+
+  test('a tab whose file lists the room’s plugin data in another order stays saved', async () => {
+    const relay = await startRelay()
+    const documentId = crypto.randomUUID()
+    const entries = ['b', 'a'].map((key) => ({ pluginId: 'plugin', key, value: key }))
+    const stored = await exportFigFile((await openedTwice())[0].graph)
+    const open = async () => {
+      const graph = await parseFigFile(Uint8Array.from(stored).buffer)
+      graph.updateNode(graph.rootId, { pluginData: entries })
+      const store = createEditorStore(graph)
+      cleanups.push(() => store.preparationController.dispose())
+      return store
+    }
+    const [grace, ada] = [await open(), await open()]
+    const first = openRoom(relay, grace, { documentId, name: 'Grace' })
+    await until(() => first.session.roomHasDocument())
+
+    const second = openRoom(relay, ada, { documentId, name: 'Ada' })
+    await until(() => second.session.followsRoomDocument())
+    expect(ada.hasUnsavedChanges()).toBe(false)
+
+    // What someone changed of it since still arrives.
+    const changed = entries.map((entry) => ({ ...entry, value: `${entry.value} changed` }))
+    grace.updateNode(grace.graph.rootId, { pluginData: changed })
+    const values = () =>
+      ada.graph.getNode(ada.graph.rootId)?.pluginData.map((entry) => entry.value) ?? []
+    await until(() => values().includes('a changed'))
+    expect(values().filter((value) => value.endsWith('changed'))).toHaveLength(2)
+  })
 })
