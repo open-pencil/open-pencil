@@ -1,4 +1,4 @@
-import { ALL_TOOLS, toolDeadline } from '@open-pencil/core/tools'
+import { ALL_TOOLS, SLOW_TOOL_DEADLINE_MS, toolDeadline } from '@open-pencil/core/tools'
 import { isRecord } from '@open-pencil/std/records'
 import { MINUTE_MS, SECOND_MS } from '@open-pencil/std/timing'
 
@@ -45,6 +45,12 @@ const TOOL_DEADLINES = new Map(
   })
 )
 
+/**
+ * How long the app may take to open a design file. A large file can take longer than
+ * `APP_RPC_DEADLINE_MS` to read and render, as opening it from the app has no limit.
+ */
+export const DOCUMENT_OPEN_DEADLINE_MS = SLOW_TOOL_DEADLINE_MS
+
 /** The tools that edit the document, and so take turns with other agents' edits to it. */
 const EDITING_TOOLS = new Set(ALL_TOOLS.filter((def) => def.mutates).map((def) => def.name))
 
@@ -62,11 +68,15 @@ function requestedTool(body: Record<string, unknown>): string | undefined {
   return call.name
 }
 
-/** How long the app may take to answer a request: the tool's own limit when it sets a longer one. */
+/**
+ * How long the app may take to answer a request: the tool's own limit when it sets a longer one,
+ * and time to read and render a file when the request opens one.
+ */
 export function appRPCDeadline(body: Record<string, unknown>): number {
   const tool = requestedTool(body)
   const own = tool === undefined ? undefined : TOOL_DEADLINES.get(tool)
-  return Math.max(APP_RPC_DEADLINE_MS, own ?? 0)
+  const opens = body.command === 'open_document' || tool === 'open_document'
+  return Math.max(APP_RPC_DEADLINE_MS, own ?? 0, opens ? DOCUMENT_OPEN_DEADLINE_MS : 0)
 }
 
 /** Whether a request edits the document, as an editing tool or a script does, and so takes a turn. */
