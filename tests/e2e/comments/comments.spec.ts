@@ -381,6 +381,7 @@ test('dragging a region in the Comment tool highlights it, follows its layer, an
   })
   await editor.canvas.waitForRender()
   await commentTool().click()
+  const pinsBefore = await pins().count()
 
   const canvas = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
   const toScreen = (x: number, y: number) => ({
@@ -403,8 +404,9 @@ test('dragging a region in the Comment tool highlights it, follows its layer, an
 
   const region = editor.page.locator('[data-slot="comment-region"]:not([data-draft])')
   await expect(region).toHaveCount(1)
-  await expect(region).toHaveAttribute('data-thread-id', /.+/)
-  await expect(pins()).toHaveCount(1)
+  const regionThreadId = await region.getAttribute('data-thread-id')
+  expect(regionThreadId).toBeTruthy()
+  await expect(pins()).toHaveCount(pinsBefore + 1)
   await expect(thread().locator('[data-slot="comment-region-badge"]')).toHaveText('Region')
   await expect(items().first().locator('[data-slot="comment-region-badge"]')).toHaveText('Region')
   const before = expectDefined(await region.boundingBox(), 'region bounds')
@@ -425,13 +427,21 @@ test('dragging a region in the Comment tool highlights it, follows its layer, an
     .toBe(Math.round(40 * view.zoom))
 
   await editor.page.keyboard.press('Escape')
+  await items().first().hover()
   await items().first().locator('[data-command="comment-resolve"]').click()
   await expect(region).toHaveCount(0)
+  await list().getByRole('button', { name: 'Filter and sort' }).click()
+  await editor.page.getByRole('menuitemcheckbox', { name: 'Show resolved comments' }).click()
+  await items().first().hover()
   await items().first().locator('[data-command="comment-resolve"]').click()
   await expect(region).toHaveCount(1)
-  await pins().first().click({ button: 'right' })
+  await list().getByRole('button', { name: 'Filter and sort' }).click()
+  await editor.page.getByRole('menuitemcheckbox', { name: 'Show resolved comments' }).click()
+  await editor.page.locator(`[data-slot="comment-pin"][data-thread-id="${regionThreadId}"]`).click({
+    button: 'right'
+  })
   await editor.page.getByRole('menu').locator('[data-command="comment-delete"]').click()
   await editor.page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await expect(region).toHaveCount(0)
-  await expect(pins()).toHaveCount(0)
+  await expect(pins()).toHaveCount(pinsBefore)
 })
