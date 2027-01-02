@@ -1,0 +1,1 @@
+- Instances of a component that holds another component follow edits made inside the inner one, and the document saves after such an edit removes or replaces a layer (#3243).

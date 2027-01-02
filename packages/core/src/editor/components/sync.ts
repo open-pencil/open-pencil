@@ -1,22 +1,34 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { computeAllLayouts } from '#core/layout'
 
-const isComponent = (node: SceneNode) => node.type === 'COMPONENT'
+/**
+ * The components holding a layer, or being it, innermost first. A component can sit inside
+ * another, whose instances show copies of its layers too.
+ */
+function componentsHolding(graph: SceneGraph, id: string): string[] {
+  const components: string[] = []
+  // The walk visits every ancestor; `closest` stops on a parent cycle in bad data.
+  graph.closest(id, (node) => {
+    if (node.type === 'COMPONENT') components.push(node.id)
+    return false
+  })
+  return components
+}
 
 /**
- * The components to sync after `seeds` changed, each before the components that hold its
+ * The components to sync after `seeds` changed, each before the components that hold it or its
  * instances, so a copy of an instance syncs from a component already synced.
  */
 export function componentSyncOrder(graph: SceneGraph, seeds: Set<string>): string[] {
   const dependents = new Map<string, Set<string>>()
   const discover = (id: string): void => {
     if (dependents.has(id)) return
-    const parents = new Set<string>()
+    const parents = new Set(componentsHolding(graph, id))
+    parents.delete(id)
     dependents.set(id, parents)
     for (const instance of graph.getInstances(id)) {
-      const parent = instance.parentId ? graph.closest(instance.parentId, isComponent) : undefined
-      if (parent) parents.add(parent.id)
+      for (const parent of componentsHolding(graph, instance.id)) parents.add(parent)
     }
     for (const parent of parents) discover(parent)
   }
@@ -44,8 +56,7 @@ export function componentSyncOrder(graph: SceneGraph, seeds: Set<string>): strin
 export function syncComponentsHolding(graph: SceneGraph, ids: Iterable<string>): Set<string> {
   const componentIds = new Set<string>()
   for (const id of ids) {
-    const component = graph.closest(id, isComponent)
-    if (component) componentIds.add(component.id)
+    for (const component of componentsHolding(graph, id)) componentIds.add(component)
   }
   graph.syncInstancesTogether(componentSyncOrder(graph, componentIds))
   return componentIds
