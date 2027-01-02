@@ -361,7 +361,7 @@ export class TiledSceneController {
   ): { presentation: VisiblePresentation; covered: boolean } {
     const presented = this.levels.present(visible, level, this.navigationActive, panning)
     const { presentation, holding } = this.changes.present(
-      (view) => resolveVisible(this.tileCache, presented, pageId, level, content, view),
+      (view) => resolveVisible(this.tileCache, presented, pageId, level, content, view, viewport),
       viewport
     )
     return { presentation, covered: presentation.exact.length === visible.length && !holding }
@@ -543,7 +543,7 @@ export class TiledSceneController {
       return
     }
     this.tileCache.takeWatchedEvictions()
-    this.tileCache.install(tile, contentGeneration)
+    if (!this.tileCache.install(tile, contentGeneration)) return
     if (visible) {
       this.visibleTilesRendered++
       this.progress.advance()

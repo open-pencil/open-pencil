@@ -75,6 +75,11 @@ export function tiledEditsDriver(page: () => Page) {
         window.openPencil?.getStore?.().undoAction()
       }),
 
+    redo: () =>
+      page().evaluate(() => {
+        window.openPencil?.getStore?.().redoAction()
+      }),
+
     /** The canvas as the tiles show it, then as the scene draws from nothing. */
     async tiledAndRedrawn() {
       await waitForSettledScene(page())

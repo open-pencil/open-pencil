@@ -148,6 +148,34 @@ describe('tile planner', () => {
     cache.clear()
   })
 
+  test('fragmented retired coverage stands in only when other levels fill its holes', () => {
+    const cache = new TileImageCache()
+    const key = { pageId: 'page', level: 1, x: 0, y: 0 }
+    const viewport = { minX: 0, minY: 0, maxX: 512, maxY: 512 }
+    const standsIn = () => standInLookup(cache, 'page', 1, viewport)(key)
+    cache.install(renderedTile(key), 1)
+    // 120 one-unit diagonal moves build a staircase of nonmergeable regions, while
+    // the entire swept rectangle stays inside the 256-world-unit finer tile.
+    for (let i = 0; i < 120; i++) {
+      for (const n of [i, i + 1]) {
+        cache.invalidateBounds(
+          'page',
+          { minX: 10 + n, minY: 10 + n, maxX: 40 + n, maxY: 35 + n },
+          i + 2
+        )
+      }
+      cache.releaseHeld(viewport)
+    }
+    expect(standsIn()).toBe(false)
+    // This one finer tile is not a full stand-in, but fills every hole in the exact tile.
+    cache.install(renderedTile({ ...key, level: 2 }), 121)
+    expect(standsIn()).toBe(true)
+    cache.invalidateBounds('page', { minX: 300, minY: 300, maxX: 320, maxY: 320 }, 122)
+    cache.releaseHeld(viewport)
+    expect(standsIn()).toBe(false)
+    cache.clear()
+  })
+
   test('a tile that lacks only a sharper image stands in for itself, until an edit reaches it', () => {
     const cache = new TileImageCache()
     const key = { pageId: 'page', level: 1, x: 0, y: 0 }
