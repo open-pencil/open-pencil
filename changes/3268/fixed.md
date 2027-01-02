@@ -1,0 +1,1 @@
+- In a shared document, instances on a page opened before the room's data arrives follow edits made inside a component nested in theirs, and the document saves (#3268).
