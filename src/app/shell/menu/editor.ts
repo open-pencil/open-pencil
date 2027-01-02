@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
-import { computed, watch } from 'vue'
+import { useActiveElement } from '@vueuse/core'
+import { computed, watch, type ComputedRef } from 'vue'
 
 import { isAbortError } from '@open-pencil/std/errors'
 import {
@@ -12,7 +13,7 @@ import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { createPlaceMenuActions } from '@/app/document/io/place'
 import { useEditorStore } from '@/app/editor/active-store'
 import { clearRecentFiles, forgetRecentFile, recentLocalFileAt } from '@/app/recent-files'
-import { runFocusedCommand } from '@/app/shell/commands/focused'
+import { runFocusedCommand, textFieldFocused } from '@/app/shell/commands/focused'
 import { createSharedEditorMenuActions } from '@/app/shell/menu/actions/editor'
 import { createSelectionMenuActions } from '@/app/shell/menu/actions/selection'
 import { createTabMenuActions } from '@/app/shell/menu/actions/tabs'
@@ -24,6 +25,7 @@ import { createSaveMenuActions } from '@/app/shell/menu/save-actions'
 import { APP_MENU_SCHEMA, type AppMenuEntry } from '@/app/shell/menu/schema'
 import { SHELL_MENU_IDS } from '@/app/shell/menu/shell'
 import { useAppTheme } from '@/app/shell/theme'
+import { showsDocument } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
 
 function commandMenuIds(entries: readonly AppMenuEntry[]): EditorCommandId[] {
@@ -38,15 +40,26 @@ const COMMAND_MENU_IDS = new Set<EditorCommandId>(
   APP_MENU_SCHEMA.flatMap((group) => commandMenuIds(group.items))
 )
 
+/** The focused field can select its text even when the canvas has nothing to select. */
+export function nativeCommandEnabled(
+  command: Pick<EditorCommand, 'id' | 'enabled'>,
+  fieldFocused: boolean
+): boolean {
+  return (fieldFocused && command.id === 'selection.selectAll') || command.enabled.value
+}
+
 /**
  * Greys out the desktop menu's command items while their command is unavailable, such as Group
  * with nothing selected, as the browser menu does. Item ids are their command ids.
  */
-function watchNativeMenuDisabled(commands: Record<EditorCommandId, EditorCommand>) {
+function watchNativeMenuDisabled(
+  commands: Record<EditorCommandId, EditorCommand>,
+  selectField: ComputedRef<boolean>
+) {
   // A joined key, so the watcher fires when the set changes rather than on every recompute.
   const disabled = computed(() =>
     [...COMMAND_MENU_IDS]
-      .filter((id) => !commands[id].enabled.value)
+      .filter((id) => !nativeCommandEnabled(commands[id], selectField.value))
       .sort()
       .join('\n')
   )
@@ -65,13 +78,16 @@ function watchNativeMenuDisabled(commands: Record<EditorCommandId, EditorCommand
 export function useEditorMenu() {
   if (!isTauri()) return
 
+  // Home and New tabs have no canvas to select, but their search field still needs Cmd+A.
+  const active = useActiveElement({ deep: false, triggerOnRemoval: true })
+  const selectField = computed(() => !showsDocument() && textFieldFocused(active.value))
   watchRecentFilesMenu()
-  watchNativeMenuFeatures()
+  watchNativeMenuFeatures(selectField)
 
   const { setTheme } = useAppTheme()
   const { isMobile } = useViewportKind()
   const { commands, runCommand } = useEditorCommands()
-  watchNativeMenuDisabled(commands)
+  watchNativeMenuDisabled(commands, selectField)
 
   const actions: Partial<Record<string, () => void>> = {
     ...createTabMenuActions(),
@@ -120,6 +136,7 @@ export function useEditorMenu() {
       return
     }
     if (SHELL_MENU_IDS.has(id)) return
+    if (id === 'selection.selectAll' && !showsDocument() && !textFieldFocused()) return
     if (COMMAND_MENU_IDS.has(id as EditorCommandId)) {
       runFocusedCommand(store, runCommand, id as EditorCommandId)
       return

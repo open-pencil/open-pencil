@@ -238,7 +238,7 @@
         "id": "selection.selectAll",
         "label": "Select All",
         "accelerator": "CmdOrCtrl+A",
-        "feature": "document"
+        "feature": "document-or-field"
       },
       {
         "id": "selection.selectInverse",

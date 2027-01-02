@@ -1,0 +1,1 @@
+- In the desktop app, Select All now selects the text in the search field on Home and New tabs.
