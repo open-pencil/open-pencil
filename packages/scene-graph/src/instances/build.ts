@@ -32,7 +32,7 @@ import {
 } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
 import { hasOwnContent, referencesWithoutOwnContent } from './own-content'
-import { claimedPluginData } from './plugin-data-claims'
+import { claimedPluginData } from './plugin-data'
 import { applySyncedStrokeLines } from './synced-fields'
 
 /**

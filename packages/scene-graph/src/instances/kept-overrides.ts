@@ -30,7 +30,7 @@ import {
   recordedModeChanges,
   type Bindings
 } from './overrides/values'
-import { claimedPluginData } from './plugin-data-claims'
+import { claimedPluginData } from './plugin-data'
 import { applySyncedStrokeLines } from './synced-fields'
 
 /** Where a switch runs: the switched instance and the outermost instance that records overrides. */

@@ -44,7 +44,7 @@ import { bindingOverrideField, instanceOverridesAt } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
 import { referencesWithoutOwnContent } from './own-content'
 import { fitCopiedGroup } from './placement'
-import { followedPluginData } from './plugin-data-claims'
+import { followedPluginData } from './plugin-data'
 import {
   copyProtection,
   isProtectedSyncField,
