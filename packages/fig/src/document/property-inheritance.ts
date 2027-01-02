@@ -12,11 +12,16 @@ interface LinkedPropertyDefinition {
 
 /**
  * A record's property definitions with each that names a parent definition completed from the
- * nearest ancestor holding it. `ancestors` run outward and have their own inheritance applied.
+ * nearest ancestor holding it. The ancestors run outward, have their own inheritance applied, and
+ * are read only for a record that names one's definition.
  */
-export function inheritFromAncestors(node: NodeChange, ancestors: readonly NodeChange[]): void {
+export function inheritFromAncestors(
+  node: NodeChange,
+  readAncestors: () => readonly NodeChange[]
+): void {
   const definitions = node.componentPropDefs as LinkedPropertyDefinition[] | undefined
-  if (!definitions) return
+  if (!definitions?.some((definition) => definition.parentPropDefId)) return
+  const ancestors = readAncestors()
   node.componentPropDefs = definitions.map((definition) => {
     if (!definition.parentPropDefId) return definition
     const id = guidToString(definition.parentPropDefId)
@@ -70,7 +75,7 @@ export function inheritComponentPropertyDefinitions(
       ancestors.push(parent)
       parent = sources.get(parentIdOf(parent) ?? '')
     }
-    inheritFromAncestors(node, ancestors)
+    inheritFromAncestors(node, () => ancestors)
     pending.delete(node)
     complete.add(node)
   }

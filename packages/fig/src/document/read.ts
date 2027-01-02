@@ -233,7 +233,8 @@ function archiveRecords(
     try {
       const record = decodeRecord(header)
       normalize(record)
-      inheritFromAncestors(record, ancestorsOf(header, whole))
+      const ancestors = ancestorsOf(header, whole)
+      inheritFromAncestors(record, () => ancestors)
       resolveStyleFields(styles, record, assets)
       return record
     } finally {
@@ -275,9 +276,7 @@ function archiveRecords(
     /** Prepares a record; one whose ancestry is broken refuses only the pages reading it. */
     const prepareIfReadable = (header: NodeChange, record: NodeChange): boolean => {
       try {
-        if (linkedPropertyCopies(record).size > 0) {
-          inheritFromAncestors(record, ancestorsOf(header, ancestor))
-        }
+        inheritFromAncestors(record, () => ancestorsOf(header, ancestor))
         resolveStyleFields(styles, record, assets)
         return true
       } catch {

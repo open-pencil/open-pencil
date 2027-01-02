@@ -20,6 +20,7 @@ const UNUSED = 15
 const OUTER = 16
 const INNER = 17
 const PREFERRING = 18
+const UNNAMED = 24
 const LIBRARY_SET = 21
 const LIBRARY_SMALL = 22
 const LIBRARY_LARGE = 23
@@ -114,6 +115,11 @@ const REFERENCES: Array<[string, object, number[]?]> = [
     'an instance whose preferred value is its parent component’s parent’s',
     instanceOf(PREFERRING),
     [PREFERRING]
+  ],
+  [
+    'an instance whose swap default is its parent component’s, copied without an ID',
+    instanceOf(UNNAMED),
+    [UNNAMED]
   ]
 ]
 
@@ -166,6 +172,12 @@ const documentWith = (layers: readonly object[]) =>
       type: 'SYMBOL',
       componentPropDefs: [{ id: guid(62), parentPropDefId: guid(DEFAULT) }],
       ...childOf(OUTER, '!')
+    },
+    {
+      guid: guid(UNNAMED),
+      type: 'SYMBOL',
+      componentPropDefs: [{ parentPropDefId: guid(DEFAULT) }],
+      ...childOf(OUTER, '#')
     },
     { guid: guid(19), type: 'FRAME', ...childOf(OUTER, '"') },
     {
