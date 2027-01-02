@@ -1,20 +1,16 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { parseFigBuffer } from '@open-pencil/fig'
-import {
-  interpretInstance,
-  mapInstanceSourceChildren,
-  materializeComponentClosure,
-  materializeInstance,
-  type InstanceOccurrence
-} from '@open-pencil/fig/instance-overrides'
+import { materializeFigArchive, parseFigBuffer } from '@open-pencil/fig'
+import { interpretInstance, type InstanceOccurrence } from '@open-pencil/fig/instance-overrides'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 beforeAll(async () => {
+  await initCodec()
   await registerTestFont()
   await new FigmaAPI(new SceneGraph()).loadFontAsync({ family: 'Inter', style: 'Medium' })
 })
@@ -29,7 +25,7 @@ function named(node: InstanceOccurrence, name: string): InstanceOccurrence {
 // Exercise the original archive: no pre-resolved SceneGraph or legacy replay.
 test('Gold Preview input resolves badge visibility and distinct avatar swaps like Figma', async () => {
   const bytes = readFixtureArrayBuffer('gold-preview.fig')
-  const { nodeChanges, blobs } = parseFigBuffer(bytes)
+  const { nodeChanges } = parseFigBuffer(bytes)
   const diagnostics: unknown[] = []
   const input = interpretInstance(nodeChanges, '1:3503', {
     derivedBounds: true,
@@ -64,57 +60,39 @@ test('Gold Preview input resolves badge visibility and distinct avatar swaps lik
   ).toBe(true)
   expect(diagnostics).toEqual([])
 
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const closure = materializeComponentClosure(graph, page.id, nodeChanges, input, blobs, {
-    derivedBounds: true,
-    onUnresolvedProperty: (diagnostic) => diagnostics.push(diagnostic)
-  })
-  const components = new Map(
-    [...closure].map(([id, component]) => [id, component.materialized.root.id])
-  )
-  const materialized = materializeInstance(graph, page.id, input, components, {
-    blobs,
-    sourceChildren: mapInstanceSourceChildren(input, closure)
-  })
-  const labels = content.map((node) => named(named(node, 'Placeholder'), 'Placeholder'))
-  const first = materialized.nodes.get(labels[0])
-  if (!first) throw new Error('Missing first badge label')
-  const before = structuredClone(input)
+  // The same instance as the reader builds it, edited as the app edits it.
+  const { graph } = materializeFigArchive(readFixtureArrayBuffer('gold-preview.fig'))
+  const layer = (id: string) => expectDefined(graph.getNode(id))
+  const below = (node: SceneNode, ...path: string[]) =>
+    path.reduce(
+      (parent, name) =>
+        expectDefined(graph.getChildren(parent.id).find((child) => child.name === name)),
+      node
+    )
+  const root = layer('1:3503')
+  const layers = () => graph.flattenTree(root.id).map(({ node }) => node)
+  const shown = graph
+    .getChildren(below(root, '_input', 'Input', 'Content', 'Tags').id)
+    .filter((node) => node.name === 'Badge')
+    .map((badge) => below(badge, '_badge-and-tag'))
+  const labels = shown.map((node) => below(node, 'Placeholder', 'Placeholder'))
   const api = new FigmaAPI(graph)
-  api.wrapNode(first.id).characters = 'Edited badge'
-  expect(first.text).toBe('Edited badge')
-  expect(materialized.nodes.get(labels[1])?.text).toBe('Badge')
-  expect(materialized.nodes.get(labels[2])?.text).toBe('Badge')
-  expect(input).toEqual(before)
+  api.wrapNode(labels[0].id).characters = 'Edited badge'
+  expect(labels.map((label) => label.text)).toEqual(['Edited badge', 'Badge', 'Badge'])
 
-  const badgeComponent = closure.get('1:935')
-  if (!badgeComponent) throw new Error('Missing real badge component')
-  const sourceLabelOccurrence = named(
-    named(named(badgeComponent.occurrence, '_badge-and-tag'), 'Placeholder'),
-    'Placeholder'
-  )
-  const sourceLabel = badgeComponent.materialized.nodes.get(sourceLabelOccurrence)
-  if (!sourceLabel) throw new Error('Missing badge component label')
+  const badgeComponent = layer('1:935')
+  const sourceLabel = below(badgeComponent, '_badge-and-tag', 'Placeholder', 'Placeholder')
   api.wrapNode(sourceLabel.id).characters = 'Updated component'
-  const beforeIds = [...materialized.nodes.values()].map((node) => node.id)
-  const beforeChildren = [...materialized.nodes.values()].map((node) => [...node.childIds])
-  const avatarIds = content.map(
-    (node) => materialized.nodes.get(named(node, 'Avatar'))?.componentId
-  )
-  graph.syncInstances(badgeComponent.materialized.root.id)
-  expect(first.text).toBe('Edited badge')
+  const beforeChildren = layers().map((node) => [node.id, [...node.childIds]])
+  const avatarIds = shown.map((node) => below(node, 'Avatar').componentId)
+  expect(avatarIds).toEqual(['1:726', '1:1759', '1:1761'])
+  graph.syncInstances(badgeComponent.id)
   // Figma reports characters overrides on source badges 1:1820/1:1821/1:1822.
   // These are inherited explicit overrides, not unoverridden component defaults.
-  expect(materialized.nodes.get(labels[1])?.text).toBe('Badge')
-  expect(materialized.nodes.get(labels[2])?.text).toBe('Badge')
-  expect(beforeIds.every((id) => graph.getNode(id))).toBe(true)
-  expect([...materialized.nodes.values()].map((node) => node.childIds)).toEqual(beforeChildren)
-  expect(content.map((node) => materialized.nodes.get(named(node, 'Avatar'))?.componentId)).toEqual(
-    avatarIds
-  )
-  await initCodec()
-  graph.updateNode(materialized.root.id, { name: 'Gold input acceptance' })
+  expect(labels.map((label) => layer(label.id).text)).toEqual(['Edited badge', 'Badge', 'Badge'])
+  expect(layers().map((node) => [node.id, node.childIds])).toEqual(beforeChildren)
+  expect(shown.map((node) => below(node, 'Avatar').componentId)).toEqual(avatarIds)
+  graph.updateNode(root.id, { name: 'Gold input acceptance' })
   const restored = await reopenFig(graph)
   const restoredInput = [...restored.getAllNodes()].find(
     (node) => node.type === 'INSTANCE' && node.name === 'Gold input acceptance'
@@ -145,8 +123,8 @@ test('Gold Preview input resolves badge visibility and distinct avatar swaps lik
     expect(restored.getNode(restoredByName(contentId, 'chevron-right'))?.visible).toBe(false)
   }
 
-  for (const node of content) {
-    expect(materialized.nodes.get(named(node, 'home'))?.visible).toBe(false)
-    expect(materialized.nodes.get(named(node, 'chevron-right'))?.visible).toBe(false)
+  for (const node of shown) {
+    expect(below(node, 'home').visible).toBe(false)
+    expect(below(node, 'chevron-right').visible).toBe(false)
   }
 })

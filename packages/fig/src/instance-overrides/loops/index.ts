@@ -1,7 +1,7 @@
+import { idOf, parentIdOf } from '#fig/records/identity'
+
 import {
   definitionOf,
-  idOf,
-  parentIdOf,
   terminalComponent,
   type InterpreterIndex,
   type SourceIndex

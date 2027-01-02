@@ -20,6 +20,7 @@ mod component_properties;
 mod geometry;
 mod interactions;
 mod maps;
+mod plugin_data;
 mod records;
 mod references;
 mod replay;

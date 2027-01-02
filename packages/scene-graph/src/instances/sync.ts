@@ -44,6 +44,7 @@ import { bindingOverrideField, instanceOverridesAt } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
 import { referencesWithoutOwnContent } from './own-content'
 import { fitCopiedGroup } from './placement'
+import { followedPluginData } from './plugin-data'
 import {
   copyProtection,
   isProtectedSyncField,
@@ -90,6 +91,40 @@ function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, un
   return layers.size === 0 || path.length === 0
     ? NOTHING_RECORDED
     : instanceOverridesAt(context.owner.instanceOverrides, path)
+}
+
+interface PluginDataSync {
+  overridden: ReadonlyMap<string, unknown>
+  kept: (field: string) => boolean
+  /** Whether the copy shows another component than its layer does. */
+  swapped: boolean
+}
+
+/**
+ * The plugin data a copy has once it follows `layer`, or undefined when it has that already. Each
+ * entry follows the layer's unless the owner claims it, and so do the marks only plugin data
+ * keeps, such as its icon or what it is in a listing, as the paints they belong to follow. A
+ * swapped copy shows another component, so it keeps its own beside what the owner claims.
+ */
+function syncedPluginData(
+  copy: SceneNode,
+  layer: SceneNode,
+  updates: Partial<SceneNode>,
+  { overridden, kept, swapped }: PluginDataSync
+): SceneNode['pluginData'] | undefined {
+  const followed = followedPluginData(copy, swapped ? copy : layer, overridden)
+  const marks = syncedContentMarks({
+    copy: followed ? { ...copy, pluginData: followed } : copy,
+    layer,
+    synced: {
+      fills: updates.fills ?? copy.fills,
+      strokes: updates.strokes ?? copy.strokes,
+      effects: updates.effects ?? copy.effects
+    },
+    kept,
+    swapped
+  })
+  return marks ?? followed
 }
 
 /**
@@ -173,16 +208,8 @@ export function syncCopy(
     sizesFromShownComponent: SIZE_FIELDS.filter((key) => effectiveSource[key] !== compChild[key]),
     recorded
   })
-  // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
-  // paints they belong to follow. A swapped copy shows another component, so keeps its own.
-  const pluginData = syncedContentMarks({
-    copy: instChild,
-    layer: compChild,
-    synced: {
-      fills: updates.fills ?? instChild.fills,
-      strokes: updates.strokes ?? instChild.strokes,
-      effects: updates.effects ?? instChild.effects
-    },
+  const pluginData = syncedPluginData(instChild, compChild, updates, {
+    overridden,
     kept,
     swapped: effectiveSource !== compChild
   })

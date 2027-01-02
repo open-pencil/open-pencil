@@ -21,10 +21,12 @@ import { SLIDE_TRANSITION_STYLES } from '@open-pencil/scene-graph/slides'
 import { isRecord } from '@open-pencil/std/records'
 
 import { float32Decimal } from '../basics'
-import { easingFromAction, variableOf } from '../slides/motion'
-import { guidSchema, motionEntries, variableDataSchema } from '../slides/schema'
+import { guidSchema } from '../schema'
 import { variableValueFromKiwi } from '../variable/value'
+import { easingFromAction } from './easing'
 import { isLinkChange } from './merge'
+import { motionEntries, variableDataSchema } from './schema'
+import { variableOf } from './variables'
 
 type RawRecord = Record<string, unknown>
 

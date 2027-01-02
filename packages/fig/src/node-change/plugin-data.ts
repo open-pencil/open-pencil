@@ -1,3 +1,4 @@
+import { groupBy } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 import * as v from 'valibot'
 
@@ -246,6 +247,38 @@ export function extractPluginData(nc: NodeChange): PluginDataEntry[] {
     key: entry.key,
     value: entry.value
   }))
+}
+
+const recordKey = ({ pluginID, key }: PluginData) => `${pluginID}/${key}`
+
+/** `earlier` with each entry `later` names replaced where it was, and the rest of `later` last. */
+export function mergedPluginRecords(
+  earlier: readonly PluginData[],
+  later: readonly PluginData[]
+): PluginData[] {
+  const claims = groupBy(later, recordKey)
+  const placed = new Set<string>()
+  const merged = earlier.flatMap((entry) => {
+    const key = recordKey(entry)
+    if (!Object.hasOwn(claims, key)) return [entry]
+    if (placed.has(key)) return []
+    placed.add(key)
+    return claims[key]
+  })
+  return [...merged, ...later.filter((entry) => !placed.has(recordKey(entry)))]
+}
+
+/**
+ * What a claim leaves of a layer's plugin data, for a claim that has any. An instance's record
+ * holds only the entries it changes, with an empty value for one it removes.
+ */
+export function claimedPluginRecords(
+  layer: Pick<NodeChange, 'pluginData'>,
+  claim: Pick<NodeChange, 'pluginData'>
+): Pick<NodeChange, 'pluginData'> {
+  if (!claim.pluginData) return {}
+  const merged = mergedPluginRecords(layer.pluginData ?? [], claim.pluginData)
+  return { pluginData: merged.filter(({ value }) => value !== '') }
 }
 
 export function extractLibrarySource(nc: NodeChange): SceneNode['librarySource'] {

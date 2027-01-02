@@ -37,6 +37,32 @@ test('retains external preferred choices separately from required component depe
   expect(result.missingIds.size).toBe(0)
 })
 
+test('takes a preferred choice the file holds by its exact version', () => {
+  const under = (parent: number, position: string) => ({ guid: guid(parent), position })
+  const changes = [
+    { guid: guid(1), type: 'CANVAS' },
+    {
+      guid: guid(2),
+      type: 'SYMBOL',
+      parentIndex: under(1, '!'),
+      componentPropDefs: [
+        {
+          id: guid(90),
+          type: 'INSTANCE_SWAP',
+          preferredValues: { instanceSwapValues: [{ key: 'choice', version: 'v1' }] }
+        }
+      ]
+    },
+    { guid: guid(3), type: 'CANVAS', internalOnly: true },
+    { guid: guid(4), type: 'SYMBOL', key: 'choice', version: 'v1', parentIndex: under(3, '!') },
+    { guid: guid(5), type: 'SYMBOL', key: 'choice', version: 'v2', parentIndex: under(3, '"') }
+  ] as NodeChange[]
+  const result = collectSceneDependencies(sceneOf(changes), undefined)
+  expect(result.contentIds.has('1:4')).toBe(true)
+  expect(result.contentIds.has('1:5')).toBe(false)
+  expect(result.externalPreferredKeys.size).toBe(0)
+})
+
 test('includes component ownership without pulling in unrelated internal definitions', () => {
   const changes: NodeChange[] = [
     ...pageRecords({ document: 1, page: 2, internal: 3 }),

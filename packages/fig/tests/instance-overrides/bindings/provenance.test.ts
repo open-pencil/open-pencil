@@ -1,18 +1,14 @@
 import { expect, test } from 'bun:test'
 
+import { pastedInstance } from '#fig-tests/helpers/instance-overrides/pasted-instance'
 import {
   bindSourceProperties,
   componentBindings,
   instanceBindings,
   type BoundPropertyClaim
 } from '#fig/instance-overrides/bindings/properties'
-import { materializeComponentClosure } from '#fig/instance-overrides/component-closure'
-import { interpretInstance } from '#fig/instance-overrides/interpret'
-import { materializeInstance } from '#fig/instance-overrides/materialize-instance'
-import { mapInstanceSourceChildren } from '#fig/instance-overrides/source-children'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph } from '@open-pencil/scene-graph'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
@@ -36,19 +32,10 @@ test('materialization preserves explicit equal-to-default text', () => {
       }
     } as NodeChange
   ]
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const occurrence = interpretInstance(changes, '3:3')
-  const closure = materializeComponentClosure(graph, page.id, changes, occurrence)
-  const ids = new Map([...closure].map(([id, value]) => [id, value.materialized.root.id]))
-  const result = materializeInstance(graph, page.id, occurrence, ids, {
-    sourceChildren: mapInstanceSourceChildren(occurrence, closure)
-  })
-  const component = closure.get('3:1')
-  if (!component) throw new Error('Missing component')
-  graph.updateNode(graph.getChildren(component.materialized.root.id)[0].id, { text: 'Changed' })
-  graph.syncInstances(component.materialized.root.id)
-  expect(graph.getChildren(result.root.id)[0].text).toBe('Default')
+  const { graph, component, instance } = pastedInstance(changes, '3:1', '3:3')
+  graph.updateNode(graph.getChildren(component.id)[0].id, { text: 'Changed' })
+  graph.syncInstances(component.id)
+  expect(graph.getChildren(instance.id)[0].text).toBe('Default')
 })
 
 const id = { sessionID: 1, localID: 10 }
@@ -59,13 +46,20 @@ for (const assigned of [false, true]) {
       {
         guid: guid(1, 2),
         type: 'SYMBOL',
-        componentPropDefs: [{ id, initialValue: { boolValue: false } }]
+        componentPropDefs: [{ id, name: 'Shown', type: 'BOOL', initialValue: { boolValue: false } }]
       },
       {
         guid: guid(2, 2),
         type: 'RECTANGLE',
         parentIndex: { guid: guid(1, 2), position: '!' },
-        componentPropRefs: [{ defID: id, componentPropNodeField: 'VISIBLE' }]
+        parameterConsumptionMap: {
+          entries: [
+            {
+              variableField: 'VISIBLE',
+              variableData: { dataType: 'PROP_REF', value: { propRefValue: { defId: id } } }
+            }
+          ]
+        }
       },
       {
         guid: guid(3, 2),
@@ -74,15 +68,8 @@ for (const assigned of [false, true]) {
         componentPropAssignments: assigned ? [{ defID: id, value: { boolValue: false } }] : []
       }
     ] as NodeChange[]
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const occurrence = interpretInstance(changes, '2:3')
-    const closure = materializeComponentClosure(graph, page.id, changes, occurrence)
-    const ids = new Map([...closure].map(([id, value]) => [id, value.materialized.root.id]))
-    const result = materializeInstance(graph, page.id, occurrence, ids, {
-      sourceChildren: mapInstanceSourceChildren(occurrence, closure)
-    })
-    const child = graph.getChildren(result.root.id)[0]
+    const { graph, instance } = pastedInstance(changes, '2:1', '2:3')
+    const child = graph.getChildren(instance.id)[0]
     expect(child.visible).toBe(false)
     expect(hasInstanceOverride(graph, child.id, 'visible')).toBe(assigned)
   })

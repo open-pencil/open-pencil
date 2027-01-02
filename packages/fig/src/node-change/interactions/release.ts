@@ -6,7 +6,7 @@ import { guidToString, isUnsetGuid } from '@open-pencil/kiwi/fig/guid'
 import { isRecord } from '@open-pencil/std/records'
 
 import type { KiwiNodeChange } from '../export/context'
-import { guidSchema } from '../slides/schema'
+import { guidSchema } from '../schema'
 
 function withoutTargets(actions: unknown, written: ReadonlySet<string>): unknown {
   if (!Array.isArray(actions)) return actions

@@ -2,6 +2,7 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
+import { idOf } from '../records/identity'
 import {
   bindSourceProperties,
   componentBindings,
@@ -44,7 +45,6 @@ import { applyInstanceLayoutScale } from './scale/layout'
 import {
   createInterpreterIndex,
   findStaticSegment,
-  idOf,
   isSlotFrame,
   recordMatches,
   recordTree,
