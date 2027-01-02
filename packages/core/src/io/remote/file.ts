@@ -1,3 +1,4 @@
+import { parse as parseContentDisposition } from 'content-disposition'
 import { fileTypeFromBuffer } from 'file-type'
 import { basename, extname } from 'pathe'
 import { decode } from 'ufo'
@@ -20,7 +21,10 @@ export type RemoteFileKind = 'html' | 'svg' | 'image' | 'document' | 'pdf' | 'un
 export interface RemoteFile {
   /** The address the file came from, after redirects, which a page's relative URLs resolve against. */
   url: string
-  /** The file name its address ends in, decoded; empty for an address that names no file. */
+  /**
+   * The file name its address ends in, decoded, or the name its download suggests when only that
+   * one is a document's; empty for an address that names no file.
+   */
   name: string
   /**
    * What the document it opens is called: the file name without its extension, or the host for
@@ -60,10 +64,22 @@ function remoteFileName(url: URL): string {
   return decode(basename(url.pathname))
 }
 
+/** The name a download suggests for its file, without any folder it names; empty for none. */
+function attachmentFileName(header: string): string {
+  const { type, parameters } = parseContentDisposition(header)
+  return type === 'attachment' && 'filename' in parameters
+    ? basename(parameters.filename.trim())
+    : ''
+}
+
+/** What a file of this name is called, or the host it came from when it has none. */
+function titleOf(name: string, url: URL): string {
+  return name ? basename(name, extname(name)) : url.hostname
+}
+
 /** What a document fetched from an address is called; see `RemoteFile.title`. */
 export function remoteFileTitle(url: URL): string {
-  const name = remoteFileName(url)
-  return name ? basename(name, extname(name)) : url.hostname
+  return titleOf(remoteFileName(url), url)
 }
 
 /** The essence of a `Content-Type` header, such as `text/html`; none for a missing or bad one. */
@@ -199,13 +215,15 @@ async function fetchOnce(
   if (bytes.byteLength === 0)
     throw new Error(`Failed to fetch ${url.href}: the response carried no body`)
   const finalURL = new URL(response.url || url.href)
-  const name = remoteFileName(finalURL)
-  const title = remoteFileTitle(finalURL)
+  const urlName = remoteFileName(finalURL)
+  const disposition = response.headers.get('content-disposition')
+  const attachment = disposition && !io.findReader(urlName) ? attachmentFileName(disposition) : ''
+  const name = attachment && io.findReader(attachment) ? attachment : urlName
   const contentType = mediaType(response.headers.get('content-type'))
   return {
     url: finalURL.href,
     name,
-    title,
+    title: titleOf(name, finalURL),
     contentType,
     bytes,
     kind: await remoteFileKind({ name, contentType, bytes }, io)
