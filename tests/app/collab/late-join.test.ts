@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import * as Y from 'yjs'
 
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -231,6 +233,65 @@ describe('a tab that loads a page before it knows the room’s document', () => 
     )
     expect(screens).toEqual(['Card', 'Backdrop', 'Panel'])
     expect(third.loaded).toEqual(['Screens'])
+  })
+})
+
+/** A button component on one page, and an instance of it on another. */
+async function buttonFile(): Promise<Uint8Array> {
+  await initCodec()
+  const graph = new SceneGraph()
+  const [cover] = graph.getPages()
+  graph.updateNode(cover.id, { name: 'Cover' })
+  const button = graph.createNode('COMPONENT', graph.addPage('Components').id, { name: 'Button' })
+  graph.createNode('RECTANGLE', button.id, { name: 'Face', width: 20 })
+  graph.createNode('RECTANGLE', button.id, { name: 'Edge', width: 20 })
+  graph.createInstance(button.id, graph.addPage('Screens').id, { name: 'Primary' })
+  return exportFigFile(graph)
+}
+
+describe('a tab that loads a component and then its instances before it hears the room', () => {
+  /** The first tab makes `edit` to the button's face; the second then hears of it. */
+  async function hearAfterLoading(
+    edit: (graph: SceneGraph, face: string) => void,
+    check: (second: Peer) => Promise<void>
+  ) {
+    await withFileTabs(await buttonFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Components'))
+      await settle()
+      edit(first.store.graph, layerNamed(first, 'Face').id)
+      await settle()
+      const room = createDeferred<undefined>()
+      const second = await open({ receiveAfter: room.promise })
+      for (const page of ['Components', 'Screens']) {
+        await second.store.loadPageNodes(pageOf(second, page))
+        await settle()
+      }
+      room.resolve(undefined)
+      await settle()
+      await check(second)
+    })
+  }
+
+  test('shows the room’s edit of the component in the instances', async () => {
+    await hearAfterLoading(
+      (graph, face) => graph.updateNode(face, { width: 77 }),
+      async (second) => {
+        const widths = named(second.store.graph, 'Face').map((layer) => layer.width)
+        expect(widths.length).toBeGreaterThan(1)
+        expect(new Set(widths)).toEqual(new Set([77]))
+      }
+    )
+  })
+
+  test('drops what the room deleted from the component, and saves', async () => {
+    await hearAfterLoading(
+      (graph, face) => graph.deleteNode(face),
+      async (second) => {
+        expect(named(second.store.graph, 'Face')).toEqual([])
+        expect(named(await saved(second), 'Face')).toEqual([])
+      }
+    )
   })
 })
 

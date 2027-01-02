@@ -7,11 +7,14 @@ import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 
 import type { CollabEditor } from './editor'
 import {
+  createFileLoad,
   createHeldBackLayers,
+  isFileLoadEmpty,
   isLayerEdited,
   loadedInstancesToSync,
   markEditedLayers,
   markRoomPages,
+  mergeFileLoad,
   settleFileLoad,
   type FileLoad,
   type FileLoadOutcome,
@@ -82,8 +85,11 @@ export function createYjsGraphSync({
   let shared: SharedTree | null = null
   /** Edits made before this peer knew the room's root, which the room did not take. */
   let heldBack = createLocalEdit()
-  /** Loads from the file made before then, settled with the room once its root is known. */
-  let heldBackLoads: FileLoad[] = []
+  /**
+   * The loads from the file made before then, settled with the room as one once its root is
+   * known: a page's instances follow what the room changed of components another page brought.
+   */
+  let heldBackLoad = createFileLoad()
   const isPagePending = (pageId: string | undefined): pageId is string =>
     pageId !== undefined && getEditor().isPagePending?.(pageId) === true
   /** Whether this peer's file builds the layer yet; without an answer, any on a pending page. */
@@ -222,7 +228,7 @@ export function createYjsGraphSync({
         markTreeFormat(ydoc.getMap('meta'))
       })
       heldBack = createLocalEdit()
-      heldBackLoads = []
+      heldBackLoad = createFileLoad()
       recordLocalLayers(sharedTreeOf(ydoc), ynodes, ydoc.getMap('meta'), ynodes.keys())
     } catch (error) {
       logCollabSyncError('Failed to sync document', error)
@@ -350,7 +356,7 @@ export function createYjsGraphSync({
     // Before this peer knows the room's document, the load waits to be settled with it: sent
     // now, the file's copy would overwrite what peers changed of the same layers.
     if (sharedTreeOf(ydoc).rootId === null) {
-      heldBackLoads.push(load)
+      mergeFileLoad(heldBackLoad, load)
       return null
     }
     const outcome = settleFileLoad(graph, ydoc, ynodes, load)
@@ -438,19 +444,19 @@ export function createYjsGraphSync({
   }
 
   /**
-   * The loads from the file made before the room's root was known, to settle with the room once
+   * What was loaded from the file before the room's root was known, to settle with the room once
    * this peer's document follows that root, as any later load is: the room's copy of a layer
    * wins, and what the room lacks is sent as loaded, which marks no layer as a peer's edit.
    */
-  function takeHeldBackLoads(): FileLoad[] {
+  function takeHeldBackLoad(): FileLoad | null {
     const ydoc = getYdoc()
     const rootId = ydoc ? readRoot(ydoc.getMap('meta')) : undefined
-    if (!ydoc || rootId === undefined) return []
+    if (!ydoc || rootId === undefined) return null
     const tree = sharedTreeOf(ydoc)
     if (tree.rootId === null) tree.setRoot(rootId)
-    const loads = heldBackLoads
-    heldBackLoads = []
-    return loads
+    const load = heldBackLoad
+    heldBackLoad = createFileLoad()
+    return isFileLoadEmpty(load) ? null : load
   }
 
   /**
@@ -486,7 +492,7 @@ export function createYjsGraphSync({
     applyYjsToGraph,
     followEditedLayers: (ids: string[]) => waiting.followEdited(ids),
     syncHeldBackEdits,
-    takeHeldBackLoads,
+    takeHeldBackLoad,
     dropLayersOutsideRoom,
     settleLoad,
     syncLoadedInstances,

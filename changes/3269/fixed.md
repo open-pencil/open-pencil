@@ -1,0 +1,1 @@
+- In a shared document, pages opened before the room's data arrives show its edits to components on each other, and the document saves (#3269).
