@@ -4,11 +4,13 @@ import { isInstanceLayerId, takeOverrideValuesFromLayers } from '@open-pencil/sc
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
-import { createGeneratedLinks } from '../instance-overrides/generated-frames'
 import {
-  reconcileLiveComponentEdits,
-  syncSourceLayers
-} from '../instance-overrides/live-component-edits'
+  captureDerivedSize,
+  type DerivedSize,
+  restoreDerivedSizes
+} from '../instance-overrides/derived-sizes'
+import { createGeneratedLinks } from '../instance-overrides/generated-frames'
+import { reconcileLiveComponentEdits } from '../instance-overrides/live-component-edits'
 import { materializeInstance, recordOwnedSlots } from '../instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
@@ -196,31 +198,6 @@ function createAssemblyState(
   return state
 }
 
-/**
- * Syncing an edited graph's new instances copies their component's sizes over the sizes Figma
- * derived for them, such as a field filling its resized instance. Puts the derived sizes back,
- * except along an axis whose component layer was edited live, which syncing rightly carried over:
- * the layer an owning instance maps it to, or its own component.
- */
-function restoreDerivedSizes(
-  graph: SceneGraph,
-  derivedSizes: ReadonlyMap<string, { width: number; height: number }>
-): void {
-  graph.preserveSourceMetadataDuring(() => {
-    for (const [id, size] of derivedSizes) {
-      const node = graph.getNode(id)
-      if (!node) continue
-      const edited = new Set(
-        syncSourceLayers(graph, node).flatMap((layer) => layer.source.editedFields)
-      )
-      const updates: Partial<SceneNode> = {}
-      if (node.width !== size.width && !edited.has('width')) updates.width = size.width
-      if (node.height !== size.height && !edited.has('height')) updates.height = size.height
-      if (Object.keys(updates).length > 0) graph.updateNode(id, updates)
-    }
-  })
-}
-
 /** How a page load joins a graph that earlier loads built. */
 export interface PageLoad {
   /** The graph may hold edits made since the file loaded, which new instances must take. */
@@ -314,14 +291,14 @@ function assembleReader(
   const links = createGeneratedLinks()
   const savedPlacements = new Set<string>()
   /** The sizes Figma derived for this pass's instance layers, as materialized. */
-  const derivedSizes = new Map<string, { width: number; height: number }>()
+  const derivedSizes = new Map<string, DerivedSize>()
   const rememberRecords = (nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void => {
     for (const [occurrence, node] of nodes) {
       keepMissingComponent(graph, node, occurrence, blobs)
       links.add(node, occurrence.properties)
       if (occurrence.derivedSize) {
         savedSizeNodes.add(node.id)
-        derivedSizes.set(node.id, { width: node.width, height: node.height })
+        if (edited) derivedSizes.set(node.id, captureDerivedSize(node))
       }
       if (occurrence.derivedPlacement) savedPlacements.add(node.id)
       if (occurrence.layoutScale !== undefined) layoutScales.set(node.id, occurrence.layoutScale)
