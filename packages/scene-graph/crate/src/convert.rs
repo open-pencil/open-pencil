@@ -52,6 +52,7 @@ pub use paint::{Fill, GradientStop, ImageFilters, ScaleMode, Shader};
 pub use path_text::TextPathBox;
 pub(crate) use path_text::saved_path_box;
 pub use placement::Placement;
+pub(crate) use plugin_data::claimed_entries;
 pub use plugin_data::{Direction, PluginEntry, RelaunchEntry};
 pub(crate) use relative_size::MAX_LENGTH;
 pub use relative_size::{Basis, RelativeSize};

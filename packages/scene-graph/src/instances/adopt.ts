@@ -32,6 +32,7 @@ import {
   type OverridePath
 } from './overrides'
 import { overriddenInteractionId } from './overrides/interactions'
+import { overriddenPluginDataEntry } from './overrides/plugin-data'
 
 /** A copy of a nested instance about to stand on its own, and its path in its owner. */
 export interface AdoptedInstance {
@@ -233,11 +234,15 @@ export function heldCopy(graph: SceneGraph, owner: SceneNode, id: string): Scene
   return undefined
 }
 
-/** Whether adoption keeps a field: one an edit records, a binding's marker, or an interaction. */
+/**
+ * Whether adoption keeps a field: one an edit records, a binding's marker, an interaction, or a
+ * plugin-data entry.
+ */
 export function isAdoptedField(field: string): boolean {
   return (
     isOverridableField(field) ||
     overriddenBindingField(field) !== null ||
-    overriddenInteractionId(field) !== undefined
+    overriddenInteractionId(field) !== undefined ||
+    overriddenPluginDataEntry(field) !== undefined
   )
 }
