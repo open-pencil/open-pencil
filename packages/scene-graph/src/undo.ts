@@ -171,6 +171,9 @@ export class UndoManager<C = unknown> {
     this.replay(() => this.applyAll(entry.changes, 'after'))
     this.redoStack.pop()
     this.undoStack.push(entry)
+    // Replaying can record the step again, as redoing a page's deletion does, so it is measured again.
+    this.sizes.delete(entry)
+    this.trimHistory()
     this.onChange?.('redo', entry)
     return entry.label
   }

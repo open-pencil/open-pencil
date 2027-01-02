@@ -97,3 +97,17 @@ test('the current step is the newest one trimmed once every step left is undone'
   undo.clear()
   expect(undo.currentStepId).toBeUndefined()
 })
+
+test('a step redo records again is measured again', () => {
+  const sizes = { grown: 20 }
+  const { undo, state } = createValueHistory({
+    sizeOf: ({ key, to }) => (key === 'b' ? sizes.grown : to),
+    sizeLimit: 100
+  })
+  undo.push(setValue(state, 'a', 60))
+  undo.push(setValue(state, 'b', 20))
+  undo.undo()
+  sizes.grown = 90
+  undo.redo()
+  expect(labels(undo)).toEqual(['b'])
+})
