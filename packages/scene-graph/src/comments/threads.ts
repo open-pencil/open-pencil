@@ -2,7 +2,7 @@ import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import type { SceneGraph } from '../graph'
 import type { Color, Vector } from '../primitives'
-import type { CommentReply, CommentThread, SceneNode } from '../types'
+import type { CommentRegion, CommentReply, CommentThread, SceneNode } from '../types'
 
 /** Who writes a comment: their name and, in a collaboration room, their color. */
 export interface CommentAuthor {
@@ -94,7 +94,20 @@ export function commentPosition(graph: SceneGraph, thread: CommentThread): Vecto
   return { x: abs.x + (thread.offsetX ?? 0), y: abs.y + (thread.offsetY ?? 0) }
 }
 
-/** A new thread pinned at a canvas point of a page. */
+/** Where a thread's highlighted region is now, following its anchor layer as its pin does. */
+export function commentRegion(graph: SceneGraph, thread: CommentThread): CommentRegion | undefined {
+  if (!thread.region) return undefined
+  const node = thread.nodeId ? graph.getNode(thread.nodeId) : undefined
+  const origin = node ? graph.getAbsolutePosition(node.id) : { x: 0, y: 0 }
+  return {
+    x: origin.x + thread.region.x,
+    y: origin.y + thread.region.y,
+    width: thread.region.width,
+    height: thread.region.height
+  }
+}
+
+/** A new thread pinned at a canvas point of a page, with an optional highlighted region. */
 export function createCommentThread(
   graph: SceneGraph,
   options: {
@@ -102,17 +115,30 @@ export function createCommentThread(
     at: Vector
     /** Pin it on this layer's top-level layer rather than on whatever is at `at`. */
     node?: SceneNode
+    /** Region in canvas coordinates; its top-left is also where the pin sits. */
+    region?: CommentRegion
     author: CommentAuthor
     text: string
     now: string
   }
 ): CommentThread {
-  const { pageId, at, node, author, text, now } = options
+  const { pageId, at, node, region, author, text, now } = options
+  const anchor = commentAnchor(graph, pageId, at, node)
   return {
     id: newCommentId(),
     pageId,
     pageName: graph.getNode(pageId)?.name,
-    ...commentAnchor(graph, pageId, at, node),
+    ...anchor,
+    ...(region
+      ? {
+          region: {
+            x: anchor.nodeId ? (anchor.offsetX ?? 0) : at.x,
+            y: anchor.nodeId ? (anchor.offsetY ?? 0) : at.y,
+            width: region.width,
+            height: region.height
+          }
+        }
+      : {}),
     author: author.name,
     authorColor: author.color,
     ...(author.agent ? { agent: author.agent } : {}),

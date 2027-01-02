@@ -94,4 +94,31 @@ describe('openpencil comments', () => {
     `)
     await expect(run(figma)).rejects.toThrow('was deleted')
   })
+
+  test('a region comment follows its layer and survives saving and reopening the .fig', async () => {
+    await initCodec()
+    const { graph, figma, card } = await document()
+    const created = await compileScript(`
+      return openpencil.addComment('Keep this card', {
+        region: { x: 110, y: 60, width: 150, height: 80 },
+        author: 'Reviewer'
+      }).toJSON()
+    `)(figma)
+
+    expect(created).toMatchObject({
+      position: { x: 110, y: 60 },
+      region: { x: 110, y: 60, width: 150, height: 80 },
+      node: { id: card.id }
+    })
+
+    graph.updateNode(card.id, { x: 300, y: 200 })
+    const moved = await compileScript(`
+      return openpencil.getComments()[0].toJSON()
+    `)(figma)
+    expect(moved).toMatchObject({ region: { x: 310, y: 210, width: 150, height: 80 } })
+
+    const reopened = await reopenFig(graph)
+    expect(readComments(reopened)).toEqual(readComments(graph))
+    expect(readComments(reopened)[0]?.region).toMatchObject({ x: 10, y: 10, width: 150, height: 80 })
+  })
 })
