@@ -106,6 +106,7 @@
   "regenerate": "Yeniden oluştur",
   "revertAndRegenerate": "Geri alıp yeniden oluştur",
   "retryRequest": "Yeniden dene",
+  "chatLoadFailed": "Sohbet paneli yüklenemedi. Bağlantınızı kontrol edip sayfayı yeniden yükleyin.",
   "editMessage": "Mesajı düzenle",
   "cancelEdit": "İptal",
   "resendMessage": "Yeniden gönder",
