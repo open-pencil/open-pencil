@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+
 import * as v from 'valibot'
 
 import { SceneGraph, type CommentThread } from '@open-pencil/scene-graph'
@@ -44,7 +45,7 @@ describe('comment regions', () => {
           value: JSON.stringify([
             thread('point'),
             thread('region', { region: { x: 12, y: 34, width: 80, height: 40 } }),
-            thread('damaged', { region: 'not a rectangle' })
+            { ...thread('damaged'), region: 'not a rectangle' }
           ])
         }
       ]
@@ -60,7 +61,9 @@ describe('comment regions', () => {
       height: 40
     })
     expect(stored.find((entry) => entry.id === 'damaged')?.region).toBeUndefined()
-    expect(v.parse(commentThreadsSchema, [{ ...thread('partial'), region: { width: 50 } }])[0]?.region).toEqual({
+    expect(
+      v.parse(commentThreadsSchema, [{ ...thread('partial'), region: { width: 50 } }])[0]?.region
+    ).toEqual({
       x: 0,
       y: 0,
       width: 50,

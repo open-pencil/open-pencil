@@ -1,31 +1,33 @@
 import type { CloudComment, CloudCommentThread, CommentAnchor } from '#cloud/contract'
 import { userIdText, type CloudDatabase } from '#cloud/server/db'
+import type { CommentThreadTable } from '#cloud/server/db/tables'
 import { DocumentNotFoundError } from '#cloud/server/documents/errors'
 import { groupBy } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
 export type Source = Kysely<CloudDatabase> | Transaction<CloudDatabase>
 
-export type ThreadRow = {
-  id: string
-  pageId: string
-  pageName: string | null
-  nodeId: string | null
-  nodeName: string | null
-  offsetX: number | null
-  offsetY: number | null
-  x: number
-  y: number
-  regionX: number | null
-  regionY: number | null
-  regionWidth: number | null
-  regionHeight: number | null
-  createdBy: string
-  createdAt: Date
-  updatedAt: Date
-  resolvedAt: Date | null
-  resolvedBy: string | null
-}
+export type ThreadRow = Pick<
+  CommentThreadTable,
+  | 'id'
+  | 'pageId'
+  | 'pageName'
+  | 'nodeId'
+  | 'nodeName'
+  | 'offsetX'
+  | 'offsetY'
+  | 'x'
+  | 'y'
+  | 'regionX'
+  | 'regionY'
+  | 'regionWidth'
+  | 'regionHeight'
+  | 'createdBy'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'resolvedAt'
+  | 'resolvedBy'
+>
 
 type CommentRow = {
   id: string
