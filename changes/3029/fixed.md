@@ -1,0 +1,1 @@
+- Reopening a .fig file finds an installed variable font even when the saved family name omits “Variable”.

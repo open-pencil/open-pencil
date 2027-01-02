@@ -150,6 +150,12 @@ export async function loadSystemFont(
   family: string,
   style = 'Regular'
 ): Promise<ArrayBuffer | null> {
-  const listed = await loadInstalledFace(await familyFaces(family), family, style, readFace)
+  const listed = await loadInstalledFace(
+    await familyFaces(family),
+    family,
+    style,
+    readFace,
+    'family'
+  )
   return listed ?? loadInstalledFace(await allFaces(), family, style, readFace)
 }

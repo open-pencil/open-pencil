@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'bun:test'
 import { readFile } from 'node:fs/promises'
 
-import { fontManager } from '@open-pencil/core/text'
+import { fontFaceName, fontManager } from '@open-pencil/core/text'
 import { FONT_FIXTURES } from '@open-pencil/test-support/fonts/files'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
@@ -95,6 +95,33 @@ describe('Tauri font helpers', () => {
     expect(calls).not.toContain('font_files')
     expect(fontManager.isStyleLoaded('Noto Sans CJK SC', 'Regular')).toBe(true)
   })
+
+  for (const [format, read] of [
+    ['drawable', fixture],
+    ['unsupported', undrawable]
+  ] as const) {
+    test(`the full catalog’s exact family wins over the listed variable face (${format})`, async () => {
+      await serveFonts(
+        {
+          '/fonts/variable.ttf': await read(FONT_FIXTURES.interVariable),
+          '/fonts/exact.ttf': await fixture(FONT_FIXTURES.interSemiBold)
+        },
+        { Inter: ['/fonts/variable.ttf'] }
+      )
+      const { forgetSystemFaces, loadSystemFont } = await import('@/app/editor/fonts/system')
+      forgetSystemFaces()
+      try {
+        const data = await loadSystemFont('Inter', 'SemiBold')
+        expect(data && fontFaceName(data)).toEqual({ family: 'Inter', style: 'SemiBold' })
+        const fallback = await loadSystemFont('Inter', 'Bold')
+        expect(fallback && fontFaceName(fallback)?.family).toBe(
+          format === 'drawable' ? 'Inter Variable' : null
+        )
+      } finally {
+        forgetSystemFaces()
+      }
+    })
+  }
 
   test('records a family listed only in outlines that cannot be drawn', async () => {
     await serveFonts(

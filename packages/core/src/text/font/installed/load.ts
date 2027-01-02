@@ -3,7 +3,8 @@ import {
   describeInstalledFace,
   FACE_DESCRIPTION_TABLES,
   hasOnlyUndrawableFaces,
-  type InstalledFace
+  type InstalledFace,
+  type InstalledFaceScope
 } from '#core/text/font/installed/faces'
 import {
   type FontFileReader,
@@ -46,21 +47,25 @@ export async function readInstalledFaces<Handle>(
  * ones, read through `read`, which gives its file's data and its place in it, or `null` for a
  * file gone since it was listed. `null` too when the face read there is another. A family
  * installed only in outlines the renderer cannot draw throws `UnsupportedFontFormatError`, so
- * it is reported rather than taken as missing.
+ * it is reported rather than taken as missing. Only a full catalog can use a shortened
+ * variable-family name, whether to load a face or to report an unsupported format.
  */
 export async function loadInstalledFace<Handle>(
   faces: readonly InstalledFace<Handle>[],
   family: string,
   style: string,
-  read: (handle: Handle) => Promise<{ data: Uint8Array<ArrayBuffer>; index: number } | null>
+  read: (handle: Handle) => Promise<{ data: Uint8Array<ArrayBuffer>; index: number } | null>,
+  scope: InstalledFaceScope = 'catalog'
 ): Promise<ArrayBuffer | null> {
   const face = chooseInstalledFace(
     faces.filter((candidate) => candidate.drawable),
     family,
-    style
+    style,
+    scope
   )
   if (!face) {
-    if (hasOnlyUndrawableFaces(faces, family)) throw new UnsupportedFontFormatError(family, style)
+    if (hasOnlyUndrawableFaces(faces, family, scope))
+      throw new UnsupportedFontFormatError(family, style)
     return null
   }
   const file = await read(face.handle)

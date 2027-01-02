@@ -119,6 +119,30 @@ describe('chooseInstalledFace', () => {
 })
 
 describe('chooseInstalledFace by the family names a font gives', () => {
+  test('tries the variable family last and only for a style its font can draw', () => {
+    const variable = installed({
+      family: 'Satoshi Variable',
+      style: 'Regular',
+      weightAxis: [300, 900]
+    })
+    const exact = installed({ family: 'Satoshi', style: 'Bold', weight: 700 })
+    expect(chooseInstalledFace([variable, exact], 'Satoshi', 'Bold')).toBe(exact)
+    expect(chooseInstalledFace([variable], 'Satoshi', 'Medium')).toBe(variable)
+    expect(chooseInstalledFace([variable], 'Satoshi', 'Italic')).toBeUndefined()
+    expect(chooseInstalledFace([variable], 'Satoshi', 'Thin')).toBeUndefined()
+    expect(chooseInstalledFace([variable], 'Sat', 'Regular')).toBeUndefined()
+    expect(hasOnlyUndrawableFaces([{ ...variable, drawable: false }], 'Satoshi')).toBe(true)
+    const staticFace = installed({ family: 'Satoshi Variable', style: 'Regular' })
+    expect(chooseInstalledFace([staticFace], 'Satoshi', 'Regular')).toBeUndefined()
+  })
+
+  test('does not infer a family from a name without the saved Variable suffix', () => {
+    for (const family of ['SatoshiVariable', 'Satoshi 9pt']) {
+      const face = installed({ family, style: 'Regular', weightAxis: [100, 900] })
+      expect(chooseInstalledFace([face], 'Satoshi', 'Regular')).toBeUndefined()
+    }
+  })
+
   test("finds a face by its family's name on another platform", () => {
     // macOS names SF by its Unicode-platform name; its Windows English one is "System Font".
     const sf = [installed({ family: 'System Font', aliases: ['.SF NS'], style: 'Regular' })]
