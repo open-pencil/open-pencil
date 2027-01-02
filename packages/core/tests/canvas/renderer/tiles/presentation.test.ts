@@ -235,6 +235,78 @@ test('retired coarse texels cannot leave an outline outside an unaligned old edg
   }
 })
 
+test('coalesces many shown slivers without changing held old or unaffected pixels', () => {
+  const cache = new TileImageCache()
+  const { renderer, surface } = idleRenderer(ck, 'page', { width: 512, height: 512 })
+  const canvas = surface.getCanvas()
+  const bounds = { minX: 0, minY: 0, maxX: 512, maxY: 512 }
+  const shown = { ...bounds, maxY: 256 }
+  const rendered = (x: number): RenderedTile => {
+    const tileSurface = expectDefined(ck.MakeSurface(512, 512), 'moving tile')
+    const tileCanvas = tileSurface.getCanvas()
+    const paint = new ck.Paint()
+    tileCanvas.clear(ck.WHITE)
+    paint.setColor(ck.BLUE)
+    tileCanvas.drawRect(ck.LTRBRect(480, 10, 510, 30), paint)
+    paint.setColor(ck.RED)
+    tileCanvas.drawRect(ck.LTRBRect(x, 245, x + 12, 270), paint)
+    paint.delete()
+    tileSurface.flush()
+    const image = tileSurface.makeImageSnapshot()
+    tileSurface.dispose()
+    return { ...tileMetadata(1), image }
+  }
+  const initial = rendered(10)
+  cache.install(initial, 1)
+  try {
+    for (let step = 1; step <= 30; step++) {
+      const x = 10 + step * 3
+      cache.invalidateBounds('page', { minX: x - 3, minY: 245, maxX: x + 12, maxY: 270 }, step + 1)
+      const next = rendered(x)
+      expect(cache.install(next, step + 1)).not.toBeNull()
+      const before = resolveVisible(
+        cache,
+        [{ key: next.key, tile: cache.get(next.key) }],
+        'page',
+        1,
+        bounds,
+        'previous',
+        bounds
+      )
+      canvas.clear(ck.WHITE)
+      drawPresentation(renderer, canvas, before)
+      const beforePixels = surfacePixels(ck, surface)
+      // The pending move must not replace previously revealed pixels prematurely.
+      expect(beforePixels.at(x - 2, 250)).toEqual([255, 0, 0, 255])
+      expect(beforePixels.at(x + 11, 250)).toEqual([255, 255, 255, 255])
+      cache.releaseHeld(shown)
+      const held = resolveVisible(
+        cache,
+        [{ key: next.key, tile: cache.get(next.key) }],
+        'page',
+        1,
+        bounds,
+        'previous',
+        bounds
+      )
+      expect(held.incompleteContent).toBe(0)
+      canvas.clear(ck.WHITE)
+      drawPresentation(renderer, canvas, held)
+      const pixels = surfacePixels(ck, surface)
+      // The visible half shows the new edit; the unseen half still shows the original.
+      expect(pixels.at(x + 5, 250)).toEqual([255, 0, 0, 255])
+      expect(pixels.at(11, 250)).toEqual([255, 255, 255, 255])
+      expect(pixels.at(15, 260)).toEqual([255, 0, 0, 255])
+      expect(pixels.at(494, 20)).toEqual([0, 0, 255, 255])
+      if (step > 4) expect(pixels.at(x + 5, 260)).toEqual([255, 255, 255, 255])
+      expect(cache.byteSize()).toBeLessThanOrEqual(2 * 512 * 512 * 4)
+    }
+  } finally {
+    cache.clear()
+    renderer.destroy()
+  }
+})
+
 test('fragmented fallback holes draw the changed layer and preserve unaffected content', () => {
   const cache = new TileImageCache()
   const { renderer, surface } = idleRenderer(ck, 'page', { width: 512, height: 512 })

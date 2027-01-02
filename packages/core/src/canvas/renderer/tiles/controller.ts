@@ -543,7 +543,7 @@ export class TiledSceneController {
       return
     }
     this.tileCache.takeWatchedEvictions()
-    this.tileCache.install(tile, contentGeneration)
+    if (!this.tileCache.install(tile, contentGeneration)) return
     if (visible) {
       this.visibleTilesRendered++
       this.progress.advance()

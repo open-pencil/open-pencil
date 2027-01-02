@@ -22,11 +22,12 @@ import {
   deleteTileImages,
   releaseHeldImages,
   revealHeldRegions,
-  tileImageBytes,
+  limitHeldImages,
   transferHeld,
   type HeldTileImage,
   type TileImagePiece
 } from './held-image'
+import { makeTileRoom, releaseTileHistory } from './pressure'
 import type { RenderedTile } from './render'
 import {
   combinedCoverageIsComplete,
@@ -199,7 +200,10 @@ export class TileImageCache {
   }
 
   setBudget(bytes: number): void {
-    if (bytes !== this.entries.capacity) this.entries.resize(bytes)
+    if (bytes === this.entries.capacity) return
+    if (Number.isSafeInteger(bytes) && bytes >= 0)
+      releaseTileHistory(this.entries, this.entries.weight - bytes)
+    this.entries.resize(bytes)
   }
 
   /** Counts evictions of tiles at `levels` from now on. */
@@ -223,31 +227,6 @@ export class TileImageCache {
   markShown(key: TileKey): void {
     const entry = this.entries.peek(tileKeyString(key))
     if (entry) entry.shown = true
-  }
-
-  /**
-   * Frees `bytes` for a tile about to be installed as `id`, least recently used first, from the
-   * tiles no frame presented, outside the watched levels and unused by the current frame. Past
-   * those, the cache's own order evicts the rest, views shown before included.
-   */
-  private makeRoom(id: string, bytes: number): void {
-    let excess = this.entries.weight + bytes - this.entries.capacity
-    if (excess <= 0) return
-    const victims: string[] = []
-    for (const [candidateId, entry] of this.entries.leastRecentFirst()) {
-      if (excess <= 0) break
-      if (
-        entry.shown ||
-        candidateId === id ||
-        entry.lastUsed > this.frameStart ||
-        this.watchedLevels.has(entry.key.level)
-      ) {
-        continue
-      }
-      victims.push(candidateId)
-      excess -= Math.max(1, entry.bytes)
-    }
-    for (const victim of victims) this.entries.delete(victim)
   }
 
   private rememberLevelEntry(id: string, entry: CachedTile): void {
@@ -398,24 +377,31 @@ export class TileImageCache {
       bytes: 0
     }
     if (previous) entry.previous = previous
-    entry.bytes = tileImageBytes(entry)
+    const abandoned = limitHeldImages(entry, this.entries.capacity)
     // A tile drawn again where a frame showed it keeps its place among the shown ones.
     if (replaced?.shown) entry.shown = true
     if (Math.max(1, entry.bytes) > this.entries.capacity) {
       entry.image?.delete()
       return null
     }
-    this.makeRoom(id, Math.max(1, entry.bytes) - (replaced ? Math.max(1, replaced.bytes) : 0))
-    // The replaced tile hands its held image on, so disposing of it must not delete that image.
-    if (replaced && previous) {
-      transferHeld(replaced, previous)
+    const pressureAbandoned = makeTileRoom(
+      this.entries,
+      id,
+      entry,
+      replaced,
+      this.frameStart,
+      this.watchedLevels
+    )
+    // Only transfer history still retained from the replaced entry.
+    if (replaced && entry.previous && !abandoned && !pressureAbandoned) {
+      transferHeld(replaced, entry.previous)
       this.held.delete(id)
     }
     if (!this.entries.set(id, entry)) {
       deleteTileImages(entry)
       return null
     }
-    if (previous) this.held.add(id)
+    if (entry.previous) this.held.add(id)
     this.rememberLevelEntry(id, entry)
     return entry
   }

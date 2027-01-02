@@ -97,7 +97,7 @@ export function regionsCover(area: TileWorldBounds, regions: readonly TileWorldB
 }
 
 /** Combine contained regions and unions that are still rectangles. */
-function includeRegion(regions: TileWorldBounds[], area: TileWorldBounds): void {
+export function includeRegion(regions: TileWorldBounds[], area: TileWorldBounds): void {
   let combined = area
   for (let i = regions.length - 1; i >= 0; i--) {
     const region = regions[i]
